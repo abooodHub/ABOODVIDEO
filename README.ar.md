@@ -88,7 +88,13 @@ For a new local installation accepting prepared HLS/MP4. The installer creates p
 
 ### Studio — Windows
 
-Download the Windows portable ZIP or setup package from [Releases](https://github.com/abooodHub/ABOODVIDEO/releases). Configure **your own server URL** and Studio API key in Settings. A new installation has no server address saved.
+**Studio 1.1.1 - Windows x64**
+
+- [Portable ZIP](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/ABOODVIDEO-Studio-1.1.1-windows-x64-portable.zip)
+- [Setup.exe](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/ABOODVIDEO-Studio-Setup-v1.1.1.exe)
+- [SHA256SUMS.txt](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/SHA256SUMS.txt)
+
+For Portable, extract the whole ZIP and run `ABOODVIDEO Studio.exe`. Setup installs for the current Windows user. Close Studio before upgrading. Settings, processing history, queue records and upload-resume data live in `%LOCALAPPDATA%\ABOODVIDEO Studio`; uninstalling Setup leaves this user data in place. Compare the downloaded ZIP or Setup hash with `SHA256SUMS.txt` using `Get-FileHash -Algorithm SHA256` before running it. Setup includes Microsoft's signed WebView2 Evergreen bootstrapper for the runtime prerequisite. Configure **your own server URL** and Studio API key in Settings; no production server address is preconfigured. The Studio executable and Setup are unsigned.
 
 To run from source:
 
@@ -133,7 +139,7 @@ flowchart LR
 
 ## Release status
 
-Platform source is **1.1.8-final3-rc4**. Studio keeps its own version metadata; do not infer or change it from the Platform version. Automated tests and Windows portable-launch checks are documented with their scope and limitations in [Current state](docs/CURRENT_STATE.md). The project executable and installer are **unsigned**. A clean Windows installer / upgrade / uninstall cycle, including a machine without WebView2, remains unverified.
+Platform source is **1.1.8-final3-rc4**; Studio remains **1.1.1** (Windows file version `1.1.1.0`) and was built from clean source commit `376e75a08f2c7ee51f4af5ce7879c16984e77ec7`. The published x64 Portable and Setup packages were launched and tested through fresh install, in-place Setup upgrade and uninstall with a disposable profile and synthetic media. Settings, processing/queue records, upload-session fields and the encrypted test credential survived upgrade and uninstall; no production server was contacted. The existing WebView2 Runtime was present during this test, so the missing-runtime path was not exercised. The application executable and Setup are **unsigned**. See [Current state](docs/CURRENT_STATE.md) for validation scope.
 
 Runtime databases, media, private settings, local backups and development history are excluded from this repository. The screenshot generator uses offline fixtures only; [regenerate the gallery](scripts/generate_documentation_visuals.py) without accessing a deployment.
 

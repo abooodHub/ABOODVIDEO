@@ -1,6 +1,6 @@
 # Current source state
 
-Updated 2026-12-14. This document describes the local RC4 source tree; it does not assert that a new GitHub commit or GitHub Release has been published.
+Updated 2026-12-14. Platform RC4 source and the Studio 1.1.1 Windows x64 release assets are published on GitHub Releases. Studio package build source: clean commit `376e75a08f2c7ee51f4af5ce7879c16984e77ec7`.
 
 | Component | Version / state |
 | --- | --- |
@@ -22,7 +22,7 @@ Updated 2026-12-14. This document describes the local RC4 source tree; it does n
 
 The full automated suite on a clean RC4 source export completed with **726 passed, 74 skipped, 15 warnings, and 2 subtests passed**. The separate Chromium subset used by CI completed with **11 passed, 1 warning**. The 74 skips include opt-in browser tests, special-host acceptance, unavailable original fonts/long media, and packaged Studio/Docker scenarios; skips are not counted as passes. The warnings are third-party deprecations from OpenTelemetry, Starlette/httpx and websockets/uvicorn. The default suite migrated an isolated database through 0021; neither run is a fresh Windows installer test. Base, Public and LAN Docker Compose configurations passed syntax validation with temporary test-only settings.
 
-The Windows executable and installer are unsigned. A fresh Windows installation/upgrade/uninstall cycle on a clean machine without WebView2 remains unverified. The browser suite is run separately from the default suite. Its 11 acceptance cases passed after updating offline synthetic fixtures and adding missing English strings for subscription history and active playback sessions. The WordPress production site is not part of this repository and its live configuration is not included.
+The Studio 1.1.1 x64 executable and Setup are unsigned. The published Portable ZIP launched successfully. Setup fresh install, same-version in-place upgrade and uninstall passed in a disposable install directory/profile using synthetic media and a local unreachable test endpoint. Settings, SQLite batch/episode history including upload-session fields, and the encrypted test credential matched before and after upgrade and uninstall; uninstall removed the program and its registration while leaving profile data intact. No production endpoint was contacted. WebView2 Runtime was already installed on the test machine, so the installer missing-runtime path and a clean machine without WebView2 remain unverified. The browser suite is run separately from the default suite. Its 11 acceptance cases passed after updating offline synthetic fixtures and adding missing English strings for subscription history and active playback sessions. The WordPress production site is not part of this repository and its live configuration is not included.
 
 ## Source and local data boundaries
 
