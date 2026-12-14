@@ -32,6 +32,7 @@ from app.api.watch_routes import render_watch_template, render_not_found_page
 
 ARTIFACTS_DIR = Path(r"C:\Users\abood\.gemini\antigravity\brain\dce23a9a-79eb-4d6e-8726-1e716ffab914")
 STATIC_DIR = Path(__file__).resolve().parent.parent / "backend" / "app" / "static"
+I18N_DIR = Path(__file__).resolve().parent.parent / "shared" / "i18n" / "web"
 
 
 def get_mock_catalog_data():
@@ -265,6 +266,11 @@ def test_viewer_website_comprehensive_acceptance_and_screenshots():
             if path in pages_map:
                 route.fulfill(status=404 if path == "/error" else 200, content_type="text/html; charset=utf-8", body=pages_map[path], headers={"Content-Security-Policy": csp_header})
                 return
+            elif path.startswith("/static/i18n/"):
+                i18n_file = I18N_DIR / Path(path).name
+                if i18n_file.is_file():
+                    route.fulfill(status=200, content_type="application/javascript; charset=utf-8", body=i18n_file.read_text(encoding="utf-8"))
+                    return
             elif path.endswith(".css"):
                 css_file = STATIC_DIR / Path(path.replace("/static/", "", 1))
                 if not css_file.exists():

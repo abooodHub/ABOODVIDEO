@@ -3,7 +3,7 @@ import os
 import logging
 import re
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
@@ -25,6 +25,7 @@ class ImportBatchRequest(BaseModel):
     mode: Optional[str] = "SEQUENTIAL"
     encoder_choice: Optional[str] = None
     default_preset: Optional[str] = None
+    video_codec: Optional[Literal["h264", "h265"]] = None
 
 
 class ImportSeriesRequest(BaseModel):
@@ -32,6 +33,7 @@ class ImportSeriesRequest(BaseModel):
     destination_label: Optional[str] = ""
     encoder_choice: Optional[str] = None
     default_preset: Optional[str] = None
+    video_codec: Optional[Literal["h264", "h265"]] = None
 
 
 class ImportFileRequest(BaseModel):
@@ -96,6 +98,7 @@ async def import_season_batch(req: ImportBatchRequest):
             req.mode or "SEQUENTIAL",
             req.encoder_choice,
             req.default_preset,
+            req.video_codec,
         )
         if not data.get("episodes"):
             raise ValueError("لم تُضف أي حلقات إلى قائمة الانتظار.")
@@ -149,7 +152,7 @@ async def import_series(req: ImportSeriesRequest):
         logger.info("IMPORT_FOLDER_SELECTED path=%s kind=series", req.folder_path)
         data = await run_in_threadpool(
             batch_runner.import_series_folder, req.folder_path, req.destination_label or "",
-            req.encoder_choice, req.default_preset,
+            req.encoder_choice, req.default_preset, req.video_codec,
         )
         logger.info("ADD_QUEUE_CLICKED source=series")
         logger.info("DATABASE_COMMIT series_jobs=%d", data.get("new_episode_count", len(data.get("episodes", []))))

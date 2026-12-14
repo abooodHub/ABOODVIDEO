@@ -41,7 +41,7 @@ datas = [
 
 # Preserve the notices distributed with this exact FFmpeg build. Do not bundle
 # executables copied out of a distribution without their license/source details.
-for notice, target in [("LICENSE", "LICENSE"), ("README.txt", "README.txt")]:
+for notice, target in [("LICENSE.txt", "LICENSE")]:
     notice_path = ffmpeg_root.parent / notice
     if not notice_path.is_file():
         raise RuntimeError(f"Missing FFmpeg distribution notice: {notice_path}")

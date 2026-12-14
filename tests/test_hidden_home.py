@@ -251,6 +251,11 @@ async def test_watch_hls_mp4_and_private_access_are_preserved(
             stored = await db.get(Video, video.id)
             stored.visibility = VideoVisibility.PRIVATE
             await db.commit()
+        # Simulate the cache invalidation performed by the admin visibility
+        # update route after committing the authoritative change.
+        from app.core.redis import get_session_client
+        from app.security.playback_session import invalidate_playback_authz_video
+        await invalidate_playback_authz_video(get_session_client(), str(video.id))
         if visibility != VideoVisibility.PRIVATE:
             assert (await client.get(playback_url)).status_code == 403
 
@@ -339,3 +344,17 @@ def test_legacy_error_template_never_exposes_page_or_navigation(status_code, exp
     assert response.status_code == expected
     assert response.body == b""
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_viewer_template_failure_does_not_return_internal_exception(monkeypatch):
+    from app.api import viewer_routes
+
+    def fail_render(_template_name):
+        raise RuntimeError("private-path /srv/app/templates/secret.html")
+
+    monkeypatch.setattr(viewer_routes.jinja_env, "get_template", fail_render)
+    response = viewer_routes.render_viewer_template("browse.html")
+
+    assert response.status_code == 500
+    assert response.body == b"Page unavailable"
+    assert b"/srv/app/templates/secret.html" not in response.body

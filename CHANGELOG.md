@@ -1,5 +1,18 @@
 # Release notes
 
+## 1.1.8-final3-rc4 — 2026-12-14
+
+Source release for the deployed RC4 platform. This tag covers the source and configuration required by the platform release; it does not package production settings, images, databases, user media, or WordPress installation files.
+
+- PostgreSQL-backed subscriptions and playback entitlements, with Redis restricted to safely rebuildable data.
+- Protected HLS and embed playback with short-lived playback JWTs, subscription and session checks, and fail-closed behavior when trusted authorization data is unavailable.
+- WordPress membership synchronization and private-media bridge components remain optional and disabled until an operator supplies the matching HTTPS origin and signing configuration.
+- Subscription administration, migration chain through 0021, deployment/rollback compatibility documentation, and security regression coverage.
+- 720p H.264 CRF 20 with VBV limits and H.265/NVENC equivalents in Platform and Studio; original media and source quality remain preserved.
+- Arabic/English player and administration localization, ASS/SSA subtitle styling and font support, and SRT/WebVTT playback.
+
+Validation scope and known limitations are recorded in [Current state](docs/CURRENT_STATE.md). This source release does not claim that an unsigned Windows installer has passed a clean machine install/upgrade/uninstall cycle.
+
 ## 1.1.0 — 2026-10-19
 
 - Arabic/English selection in Platform administration, login, player controls and Windows Studio.

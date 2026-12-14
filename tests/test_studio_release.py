@@ -33,9 +33,25 @@ def test_release_manifest_excludes_profiles_and_media():
     assert not any('/data/' in n or n.endswith(('jobs.db', 'secrets.dat', '.env')) for n in names)
 
 
+def test_release_payload_filter_allows_library_data_but_rejects_user_roots():
+    payload_filter = builder().contains_user_payload
+    assert not payload_filter('_internal/boto3/data/cloudformation/resources.json')
+    assert payload_filter('data/uploads/source.mp4')
+    assert payload_filter('_internal/data/videos/source.mp4')
+    assert payload_filter('_internal/package/.git/config')
+
+
 def test_installer_has_versioned_name_and_never_auto_closes_existing_studio():
     text = (builder().ROOT / 'installer.iss').read_text(encoding='utf-8-sig')
     assert 'OutputBaseFilename=ABOODVIDEO-Studio-Setup-v{#MyAppVersion}' in text
     assert 'VersionInfoVersion={#MyAppNumericVersion}' in text
     assert 'ArchitecturesAllowed=x64compatible' in text
     assert 'CloseApplications=no' in text and 'RestartApplications=no' in text
+
+
+def test_inno_installer_version_matches_studio_binary_metadata():
+    version, numeric = builder().release_version()
+    text = (builder().ROOT / 'installer.iss').read_text(encoding='utf-8-sig')
+    numeric_text = '.'.join(str(part) for part in numeric)
+    assert f'#define MyAppVersion "{version}"' in text
+    assert f'#define MyAppNumericVersion "{numeric_text}"' in text

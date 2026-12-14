@@ -13,6 +13,8 @@ The FastAPI application exposes an OpenAPI document at `/docs` in a configured d
 | Studio processing heartbeat | `POST /api/v1/studio/processing/heartbeat` | Accept path-free local Studio status with `packages:write` API-key scope |
 | Admin Studio processing | `GET /api/v1/admin/transcodes/local-studio` | Read recent local Studio statuses for owner/admin sessions |
 | Playback | `/api/v1/playback/{session_or_token}/master.m3u8` and `/api/v1/playback/{session_or_token}/{path}` | Authorize master/rendition playlists and media access |
+| Subscription administration | `/api/v1/admin/subscriptions/...` | Manage plans and subscriptions using authenticated administrator routes |
+| External membership sync | `/api/v1/identity/external/...` | Accept signed external identity and membership updates when explicitly configured |
 
 Exact request and response schemas are defined in the FastAPI route modules and generated OpenAPI document. Administrative endpoints and credentials are intentionally not reproduced here.
 

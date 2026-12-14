@@ -22,7 +22,8 @@ import json
 import re
 import urllib.parse
 from pathlib import Path
-from typing import Optional
+from types import SimpleNamespace
+from typing import Any, Optional
 from datetime import datetime, timezone
 import uuid
 
@@ -30,8 +31,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy import select, and_, update, text
 import redis.asyncio as aioredis
+from redis.exceptions import RedisError
 
 from app.core.config import settings
 from app.core.database import get_db
@@ -119,13 +122,63 @@ _M3U8 = "application/vnd.apple.mpegurl"
 _PLAYBACK_QUALITY_SETTING = "playback_quality_policy"
 
 
+def _codec_allowed(quality: str, codec: Optional[str], allowed_codecs: set[str] | list[str] | tuple[str, ...]) -> bool:
+    """Check codec independently from resolution; unknown metadata fails closed."""
+    label = (quality or "").lower()
+    codec_name = (codec or "").lower()
+    if any(marker in label for marker in ("h264", "avc")):
+        codec_name = "h264"
+    elif any(marker in label for marker in ("h265", "hevc", "hvc1", "hev1")):
+        codec_name = "h265"
+    aliases = {"h264": "h264", "avc": "h264", "avc1": "h264", "avc3": "h264",
+               "libx264": "h264", "x264": "h264", "h265": "h265", "hevc": "h265",
+               "hvc1": "h265", "hev1": "h265", "libx265": "h265", "x265": "h265"}
+    return aliases.get(codec_name) in set(allowed_codecs)
+
+
+def _direct_source_allowed(session: dict, principal: dict, rendition: Optional[VideoRendition],
+                           globally_enabled: set[str]) -> bool:
+    """Apply plan and codec checks to direct MP4 sources, which have no quality path prefix."""
+    if rendition is None or not rendition.is_ready:
+        return False
+    if rendition.is_vip_only and not _plan_can_access_vip_renditions(principal):
+        return False
+    rank = int(rendition.resolution_height or 0)
+    if not rank:
+        return False
+    quality = f"{rank}p"
+    try:
+        allowed = [quality_rank(item) for item in json.loads(session.get("allowed_qualities", "[]"))]
+    except (TypeError, ValueError):
+        allowed = []
+    if not allowed:
+        allowed = [int(session.get("max_quality_rank") or 0)]
+    cap = max(allowed, default=0)
+    if rank > cap:
+        return False
+    # Imported originals can be below the lowest named rung (for example a
+    # 160x90 preview). Permit them when they fit the plan's lowest rung.
+    if rank >= 360 and quality not in globally_enabled:
+        return False
+    try:
+        allowed_codecs = json.loads(session.get("allowed_codecs", '["h264","h265"]'))
+    except (TypeError, ValueError):
+        allowed_codecs = []
+    return _codec_allowed(quality, rendition.video_codec, allowed_codecs)
+
+
 async def _viewer_quality_policy(db: AsyncSession) -> set[str]:
     """Return configured viewer renditions (separate from transcode generation)."""
     row = await db.get(SystemSetting, _PLAYBACK_QUALITY_SETTING)
-    if not row:
+    return _parse_viewer_quality_policy(row.value if row else None)
+
+
+def _parse_viewer_quality_policy(value: Optional[str]) -> set[str]:
+    """Parse a value already read with the request's authoritative DB snapshot."""
+    if value is None:
         return {"360p", "480p", "720p", "1080p", "1440p", "2160p"}
     try:
-        configured = json.loads(row.value)
+        configured = json.loads(value)
         if isinstance(configured, list) and configured:
             allowed = {str(value) for value in configured}
             if not settings.ENABLE_4K_TRANSCODING:
@@ -158,7 +211,28 @@ async def _authorize_session(
 ) -> dict:
     """Authorize a session-scoped playback request and return its context."""
     secret = request.cookies.get(settings.PLAYBACK_COOKIE_NAME)
-    ctx, reason = await verify_playback_session(db, redis_conn, sid, secret)
+    try:
+        ctx, reason = await verify_playback_session(db, redis_conn, sid, secret)
+    except RedisError as exc:
+        # Redis holds the live session capability. If it is unavailable, deny
+        # playback with a controlled service error; never infer authorization.
+        logger.warning("Playback authorization store unavailable: %s", type(exc).__name__)
+        _auth_log(sid, "-", asset, "deny:authorization_store_unavailable", 503)
+        raise HTTPException(
+            status_code=503,
+            detail="Playback authorization is temporarily unavailable",
+            headers={"Retry-After": "2"},
+        ) from exc
+    except SQLAlchemyError as exc:
+        # PostgreSQL owns subscription and durable revocation state. A database
+        # outage means the current entitlement cannot be established safely.
+        logger.warning("Playback authorization database unavailable: %s", type(exc).__name__)
+        _auth_log(sid, "-", asset, "deny:authorization_database_unavailable", 503)
+        raise HTTPException(
+            status_code=503,
+            detail="Playback authorization is temporarily unavailable",
+            headers={"Retry-After": "2"},
+        ) from exc
     if not ctx:
         status = 401 if reason in (
             "missing_credentials", "session_not_found", "session_expired",
@@ -167,8 +241,49 @@ async def _authorize_session(
         ) else 403
         _auth_log(sid, "-", asset, f"deny:{reason}", status)
         raise HTTPException(status_code=status, detail="Playback session invalid or expired")
+    # New session URLs require the scoped signed capability in addition to the
+    # legacy browser identity cookie. Old, already-issued Redis sessions remain
+    # compatible during their short TTL.
+    if ctx.get("requires_signed_capability"):
+        from app.security.playback_jwt import (
+            verify_playback_jwt, playback_jwt_cookie_name, issue_playback_jwt,
+            build_playback_jwt_cookie,
+        )
+        signed = request.cookies.get(playback_jwt_cookie_name(sid))
+        claims = verify_playback_jwt(signed or "", video_id=str(ctx["video"].id), session_id=sid)
+        if claims is None or claims.get("sub") != (ctx["principal"].get("user_id") or "anonymous"):
+            _auth_log(sid, str(ctx["video"].id), asset, "deny:invalid_signed_capability", 401)
+            raise HTTPException(status_code=401, detail="Playback capability missing, invalid or expired")
+        try:
+            current_allowed = set(json.loads(ctx["session"].get("allowed_qualities", "[]")))
+        except (TypeError, ValueError):
+            current_allowed = set()
+        # A signed token can never grant anything beyond the live Redis/DB
+        # snapshot. Refresh it transparently as policy versions evolve.
+        claim_allowed = set(claims.get("allowedQualities", []))
+        try:
+            current_codecs = set(json.loads(ctx["session"].get("allowed_codecs", '["h264","h265"]')))
+        except (TypeError, ValueError):
+            current_codecs = set()
+        refresh_due = int(claims.get("exp", 0)) - int(datetime.now(timezone.utc).timestamp()) < 300
+        policy_changed = int(claims.get("policyVersion", 0)) != int(ctx["session"].get("policy_version") or 1)
+        if (claim_allowed != current_allowed or set(claims.get("allowedCodecs", [])) != current_codecs
+                or refresh_due or policy_changed):
+            request.state.playback_jwt_cookie_refresh = build_playback_jwt_cookie(
+                sid, issue_playback_jwt(
+                    user_id=ctx["principal"].get("user_id") or None,
+                    video_id=str(ctx["video"].id), session_id=sid,
+                    plan=ctx["principal"].get("plan", "free"),
+                    allowed_qualities=sorted(current_allowed, key=lambda q: quality_rank(q) or 0),
+                    allowed_codecs=sorted(current_codecs),
+                    allow_hdr=ctx["session"].get("allow_hdr") == "1",
+                    allow_dolby_vision=ctx["session"].get("allow_dolby_vision") == "1",
+                    policy_version=int(ctx["session"].get("policy_version") or 1),
+                ), settings.PLAYBACK_SESSION_TTL_SECONDS,
+            )
     if (ctx["session"].get("authorization_type") == "admin"
-            or ctx["video"].visibility == VideoVisibility.PRIVATE):
+            or (ctx["video"].visibility == VideoVisibility.PRIVATE
+                and ctx["session"].get("authorization_type") != "wordpress")):
         # Owner previews must retain their live login authority. The separate
         # playback cookie alone must not survive logout or account revocation.
         from app.security.auth import get_current_user
@@ -179,11 +294,16 @@ async def _authorize_session(
                 or (user.role != UserRole.ADMIN and ctx["video"].user_id != user.id)):
             raise HTTPException(status_code=403, detail="Playback preview authority is no longer valid")
     else:
-        await enforce_geo_policy(request, db, redis_conn)
+        await enforce_geo_policy(
+            request, db, redis_conn,
+            current_policy=(ctx.get("authz_snapshot") or {}).get("geo_policy"),
+        )
     if ctx.get("renew_cookie"):
         # Redis has a sliding lifetime; the browser credential needs the same
         # renewal. Mark it only after live login/ownership/geo checks succeed.
         request.state.playback_cookie_refresh = secret
+    if hasattr(db, "in_transaction") and db.in_transaction():
+        await db.commit()
     return ctx
 
 
@@ -196,33 +316,76 @@ async def _enforce_quality(ctx: dict, subpath: str, sid: str, db: AsyncSession) 
         _auth_log(sid, str(video.id), subpath, f"deny:quality_cap:{req_rank}>{session.get('max_quality_rank')}", 403)
         raise HTTPException(status_code=403, detail="Quality not permitted for this session")
     quality = (subpath or "").split("/", 1)[0]
-    global_allowed = await _viewer_quality_policy(db)
     rank = quality_rank(quality)
+    authz_snapshot = ctx.get("authz_snapshot") or {}
+    global_allowed = set(authz_snapshot.get("global_allowed") or []) if authz_snapshot else await _viewer_quality_policy(db)
+    rendition_rows = authz_snapshot.get("renditions") if authz_snapshot else None
+    if rank is None and (subpath or "").lower().endswith(".mp4"):
+        if rendition_rows is not None:
+            source_data = next((row for row in rendition_rows if row.get("quality_label") == "source"), None)
+            source_rendition = SimpleNamespace(**source_data) if source_data else None
+        else:
+            source_rendition = await db.scalar(select(VideoRendition).where(
+                VideoRendition.video_id == ctx["video"].id,
+                VideoRendition.quality_label == "source",
+                VideoRendition.is_ready.is_(True),
+            ))
+        if not _direct_source_allowed(session, ctx.get("principal", {}), source_rendition, global_allowed):
+            _auth_log(sid, str(ctx["video"].id), subpath, "deny:direct_source_policy", 403)
+            raise HTTPException(status_code=403, detail="Source playback is not permitted for this plan")
+        return
     canonical_quality = f"{rank}p" if rank else quality
     if rank is not None and canonical_quality not in global_allowed:
         _auth_log(sid, str(ctx["video"].id), subpath, f"deny:viewer_quality_policy:{canonical_quality}", 403)
         raise HTTPException(status_code=403, detail="This quality is disabled by platform policy")
-    rendition = await db.scalar(select(VideoRendition).where(
-        VideoRendition.video_id == ctx["video"].id,
-        VideoRendition.quality_label == quality,
-        VideoRendition.is_ready.is_(True),
-    ))
+    if rendition_rows is not None:
+        rendition_data = next((row for row in rendition_rows if row.get("quality_label") == quality), None)
+        rendition = SimpleNamespace(**rendition_data) if rendition_data else None
+    else:
+        rendition = await db.scalar(select(VideoRendition).where(
+            VideoRendition.video_id == ctx["video"].id,
+            VideoRendition.quality_label == quality,
+            VideoRendition.is_ready.is_(True),
+        ))
     if rendition and rendition.is_vip_only and not _plan_can_access_vip_renditions(ctx.get("principal")):
         _auth_log(sid, str(ctx["video"].id), subpath, "deny:vip_rendition", 403)
         raise HTTPException(status_code=403, detail="VIP entitlement required for this rendition")
+    try:
+        allowed_codecs = json.loads(session.get("allowed_codecs", '["h264","h265"]'))
+    except (TypeError, ValueError):
+        allowed_codecs = []
+    # Codec entitlement applies only to rendition media. Non-quality assets
+    # (subtitles, fonts, posters, keys, etc.) do not carry a video codec and
+    # must remain available when the plan permits the rendition itself.
+    if rank is not None and not _codec_allowed(quality, rendition.video_codec if rendition else None, allowed_codecs):
+        _auth_log(sid, str(ctx["video"].id), subpath, "deny:free_codec_policy", 403)
+        raise HTTPException(status_code=403, detail="Video codec is not permitted for this plan")
 
 
 
-def _filter_master_variants(master_text: str, max_rank: Optional[int], denied_ranks: Optional[set[int]] = None) -> str:
+def _filter_master_variants(master_text: str, max_rank: Optional[int], denied_ranks: Optional[set[int]] = None,
+                            allowed_ranks: Optional[set[int]] = None, h264_only: bool = False,
+                            allowed_codecs: Optional[set[str]] = None) -> str:
     """Remove renditions above the session's entitlement from the master playlist."""
     lines = master_text.splitlines()
     out = []
     skip_next_uri = False
+    skip_h264_variant = False
     for line in lines:
         if line.startswith("#EXT-X-STREAM-INF:"):
             m = re.search(r"RESOLUTION=\d+x(\d+)", line)
             height = int(m.group(1)) if m else None
-            if height and ((max_rank is not None and height > max_rank) or height in (denied_ranks or set())):
+            stream_line = line.lower()
+            skip_h264_variant = h264_only and any(codec in stream_line for codec in ("hvc1", "hev1", "h265"))
+            codec_denied = False
+            if allowed_codecs is not None:
+                is_h264 = any(codec in stream_line for codec in ("avc1", "avc3", "h264"))
+                is_h265 = any(codec in stream_line for codec in ("hvc1", "hev1", "h265", "hevc"))
+                codec_denied = (is_h264 and "h264" not in allowed_codecs) or (is_h265 and "h265" not in allowed_codecs)
+            if height and ((max_rank is not None and height > max_rank)
+                           or height in (denied_ranks or set())
+                           or (allowed_ranks is not None and height not in allowed_ranks)
+                           or skip_h264_variant or codec_denied):
                 skip_next_uri = True
                 continue
         if skip_next_uri:
@@ -241,6 +404,11 @@ async def _build_master_playlist(
     active_gen_id: uuid.UUID,
     max_quality_rank: Optional[int] = None,
     allow_vip_renditions: bool = True,
+    allowed_ranks: Optional[set[int]] = None,
+    h264_only: bool = False,
+    allowed_codecs: Optional[set[str]] = None,
+    available_renditions: Optional[list[Any]] = None,
+    available_subtitles: Optional[list[Any]] = None,
 ) -> str:
     """Dynamically build the master playlist with subtitle integration."""
     master_disk_path = (
@@ -259,29 +427,39 @@ async def _build_master_playlist(
 
     denied_vip_ranks: set[int] = set()
     if not allow_vip_renditions:
-        vip_rows = await db.execute(select(VideoRendition.resolution_height).where(
-            VideoRendition.video_id == video.id,
-            VideoRendition.is_ready.is_(True),
-            VideoRendition.is_vip_only.is_(True),
-        ))
-        denied_vip_ranks = {int(row[0]) for row in vip_rows.all() if row[0]}
-    if max_quality_rank or denied_vip_ranks:
-        raw_master = _filter_master_variants(raw_master, max_quality_rank, denied_vip_ranks)
+        if available_renditions is not None:
+            denied_vip_ranks = {
+                int(row.resolution_height) for row in available_renditions
+                if getattr(row, "is_vip_only", False) and getattr(row, "resolution_height", None)
+            }
+        else:
+            vip_rows = await db.execute(select(VideoRendition.resolution_height).where(
+                VideoRendition.video_id == video.id,
+                VideoRendition.is_ready.is_(True),
+                VideoRendition.is_vip_only.is_(True),
+            ))
+            denied_vip_ranks = {int(row[0]) for row in vip_rows.all() if row[0]}
+    if max_quality_rank or denied_vip_ranks or allowed_ranks is not None or h264_only or allowed_codecs is not None:
+        raw_master = _filter_master_variants(raw_master, max_quality_rank, denied_vip_ranks,
+                                             allowed_ranks, h264_only, allowed_codecs)
 
     # Fetch active playable subtitles
-    subs_stmt = (
-        select(VideoSubtitle)
-        .where(
-            and_(
-                VideoSubtitle.video_id == video.id,
-                VideoSubtitle.is_playable == True,
-                VideoSubtitle.webvtt_path.is_not(None),
+    if available_subtitles is None:
+        subs_stmt = (
+            select(VideoSubtitle)
+            .where(
+                and_(
+                    VideoSubtitle.video_id == video.id,
+                    VideoSubtitle.is_playable == True,
+                    VideoSubtitle.webvtt_path.is_not(None),
+                )
             )
+            .order_by(VideoSubtitle.is_default.desc(), VideoSubtitle.created_at.asc())
         )
-        .order_by(VideoSubtitle.is_default.desc(), VideoSubtitle.created_at.asc())
-    )
-    subs_res = await db.execute(subs_stmt)
-    subtitles = subs_res.scalars().all()
+        subs_res = await db.execute(subs_stmt)
+        subtitles = subs_res.scalars().all()
+    else:
+        subtitles = available_subtitles
 
     if not subtitles:
         return raw_master if raw_master.endswith("\n") else raw_master + "\n"
@@ -457,6 +635,8 @@ async def _serve_subtitle_file(
     }
     if sid:
         _auth_log(sid, str(video.id), f"subtitles/{subtitle_id}/file", "allow", 200)
+    if hasattr(db, "in_transaction") and db.in_transaction():
+        await db.commit()
     if settings.SERVE_MEDIA_VIA_NGINX:
         headers["X-Accel-Redirect"] = internal_redirect
         return Response(status_code=200, headers=headers)
@@ -499,6 +679,8 @@ async def _serve_font_asset(
     }
     if sid:
         _auth_log(sid, str(video.id), f"fonts/{font_asset_id}", "allow", 200)
+    if hasattr(db, "in_transaction") and db.in_transaction():
+        await db.commit()
     if settings.SERVE_MEDIA_VIA_NGINX:
         headers["X-Accel-Redirect"] = internal_redirect
         return Response(status_code=200, headers=headers)
@@ -609,12 +791,45 @@ async def session_master_playlist(
     ctx = await _authorize_session(request, db, redis_conn, sid, "master.m3u8")
     video: Video = ctx["video"]
     max_rank = int(ctx["session"].get("max_quality_rank") or 0) or None
-    global_allowed = await _viewer_quality_policy(db)
+    authz_snapshot = ctx.get("authz_snapshot") or {}
+    global_allowed = set(authz_snapshot.get("global_allowed") or []) if authz_snapshot else await _viewer_quality_policy(db)
     global_denied = {quality_rank(q) for q in {"360p", "480p", "720p", "1080p", "1440p", "2160p"} - global_allowed}
     # _build_master_playlist filters VIP and session max rank; also remove
     # globally hidden renditions before returning the master playlist.
-    content = await _build_master_playlist(db, video, video.active_generation_id, max_rank, allow_vip_renditions=_plan_can_access_vip_renditions(ctx.get("principal")))
-    content = _filter_master_variants(content, None, {rank for rank in global_denied if rank is not None})
+    try:
+        allowed_labels = json.loads(ctx["session"].get("allowed_qualities", "[]"))
+    except (TypeError, ValueError):
+        allowed_labels = []
+    allowed_label_ranks = {quality_rank(q) for q in allowed_labels if quality_rank(q)} if allowed_labels else None
+    if authz_snapshot.get("renditions") is not None:
+        available_rows = [SimpleNamespace(**row) for row in authz_snapshot["renditions"]]
+    else:
+        available_rows = (await db.scalars(select(VideoRendition).where(
+            VideoRendition.video_id == video.id, VideoRendition.is_ready.is_(True)
+        ))).all()
+    allowed_ranks = {
+        int(r.resolution_height) for r in available_rows
+        if r.resolution_height
+        and (allowed_label_ranks is None
+             or quality_rank(r.quality_label) in allowed_label_ranks
+             or (quality_rank(r.quality_label) is not None
+                 and quality_rank(r.quality_label) < min(allowed_label_ranks, default=0))
+             or (quality_rank(r.quality_label) is None
+                 and int(r.resolution_height) <= max(allowed_label_ranks, default=0)))
+    }
+    content = await _build_master_playlist(
+        db, video, video.active_generation_id, max_rank,
+        allow_vip_renditions=_plan_can_access_vip_renditions(ctx.get("principal")),
+        allowed_ranks=allowed_ranks,
+        allowed_codecs=set(json.loads(ctx["session"].get("allowed_codecs", '["h264","h265"]'))),
+        available_renditions=available_rows,
+        available_subtitles=[SimpleNamespace(**row) for row in authz_snapshot.get("subtitles", [])],
+    )
+    denied_heights = {r.resolution_height for r in available_rows
+                      if quality_rank(r.quality_label) in global_denied and r.resolution_height}
+    content = _filter_master_variants(content, None, denied_heights)
+    if hasattr(db, "in_transaction") and db.in_transaction():
+        await db.commit()
     _auth_log(sid, str(video.id), "master.m3u8", "allow", 200)
     return Response(
         content=content,
@@ -623,6 +838,39 @@ async def session_master_playlist(
     )
 
 
+@router.get("/s/{sid}/policy")
+async def session_playback_policy(
+    sid: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    redis_conn: aioredis.Redis = Depends(get_redis),
+):
+    """Expose only the current viewer's live quality labels for player UI refresh."""
+    ctx = await _authorize_session(request, db, redis_conn, sid, "policy")
+    snapshot = ctx.get("authz_snapshot") or {}
+    renditions = snapshot.get("renditions") or []
+    allowed = set(json.loads(ctx["session"].get("allowed_qualities", "[]")))
+    codecs = set(json.loads(ctx["session"].get("allowed_codecs", '[]')))
+    global_allowed = set(snapshot.get("global_allowed") or [])
+    ranks = sorted({quality_rank(row.get("quality_label")) or int(row.get("resolution_height") or 0)
+                    for row in renditions} - {0})
+    allowed_ranks = {quality_rank(value) for value in allowed if quality_rank(value)}
+    minimum = min(allowed_ranks, default=0)
+    plan = str(ctx["session"].get("plan", "free")).lower()
+    available, locked = [], []
+    for rank in ranks:
+        label = f"{rank}p"
+        rows = [row for row in renditions
+                if (quality_rank(row.get("quality_label")) or int(row.get("resolution_height") or 0)) == rank]
+        codec_ok = any(_codec_allowed(label, row.get("video_codec"), codecs) for row in rows)
+        policy_ok = label in global_allowed and (rank in allowed_ranks or (minimum and rank < minimum))
+        vip_only = any(row.get("is_vip_only") for row in rows)
+        (available if policy_ok and codec_ok and (plan in {"vip", "owner", "admin"} or not vip_only) else locked).append(label)
+    return Response(
+        content=json.dumps({"availableQualities": available, "lockedQualities": locked, "plan": plan}),
+        media_type="application/json",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
 @router.get("/direct-download/{video_id}")
 async def admin_direct_download(
     video_id: uuid.UUID,
@@ -675,6 +923,8 @@ async def session_subtitle_media_playlist(
         duration_seconds=duration,
         vtt_filename=f"../{sub.id}.vtt",
     )
+    if hasattr(db, "in_transaction") and db.in_transaction():
+        await db.commit()
     _auth_log(sid, str(video.id), f"subtitles/{sub_id}/index.m3u8", "allow", 200)
     return Response(
         content=playlist_content,
@@ -762,8 +1012,14 @@ async def session_serve_media(
 
     if subpath.endswith(".m3u8") and "/" in subpath:
         return _variant_playlist_response(ctx, sid, subpath, resolved)
-    from app.api.v1.admin_transfer_settings import get_transfer_policy
-    transfer_policy = await get_transfer_policy(db)
+    transfer_policy = (ctx.get("authz_snapshot") or {}).get("transfer_policy")
+    if transfer_policy is None:
+        # Compatibility for legacy contexts only. Session routes read this
+        # non-authoritative delivery setting in the media metadata query.
+        from app.api.v1.admin_transfer_settings import get_transfer_policy
+        transfer_policy = await get_transfer_policy(db)
+        if hasattr(db, "in_transaction") and db.in_transaction():
+            await db.commit()
     return _media_file_response(ctx["video"], resolved, internal, sid, subpath,
                                 playback_kbps=transfer_policy["playback_kbps"])
 

@@ -65,7 +65,7 @@ def test_compact_studio_http_workflow(tmp_path):
             assert page.locator("#import-mode,[data-import-mode],[data-mode]").count() == 0
             assert page.locator("#import-encoder-cpu").is_visible()
             assert page.locator(".review-season").count() == 1
-            assert page.locator(".review-season").evaluate("el=>el.tagName==='SECTION'")
+            assert page.locator(".review-season").evaluate("el=>el.tagName==='DETAILS'")
             assert "S01E01.mp4" in page.locator(".review-row").inner_text()
             if os.getenv("ABV_STUDIO_CAPTURE_UI") == "1":
                 capture = Path(os.environ["ABV_STUDIO_CAPTURE_DIR"])
@@ -97,20 +97,20 @@ def test_compact_studio_http_workflow(tmp_path):
                 assert page.locator(f"#page-{name}").is_visible()
                 assert page.locator("#cpu-value").is_visible()
             page.locator('[data-page="settings"]').click()
-            for tab in ("general", "connection", "processing", "fonts", "advanced"):
+            for tab in ("paths", "connection", "conversion", "maintenance"):
                 page.locator(f'[data-settings-tab="{tab}"]').click()
                 assert page.locator(f'[data-tab-panel="{tab}"]:not(.hidden)').count() > 0
-            page.locator('[data-settings-tab="advanced"]').press("ArrowLeft")
-            assert page.locator('[data-settings-tab="general"]').get_attribute("aria-selected") == "true"
+            page.locator('[data-settings-tab="maintenance"]').press("ArrowLeft")
+            assert page.locator('[data-settings-tab="connection"]').get_attribute("aria-current") == "location"
             if os.getenv("ABV_STUDIO_CAPTURE_UI") == "1":
                 page.screenshot(path=str(capture / "settings-1920.png"), full_page=True)
-            page.locator('[data-settings-tab="processing"]').click()
+            page.locator('[data-settings-tab="conversion"]').click()
             page.locator("#cpu-jobs").fill("2")
             page.locator("#save-settings").click()
             page.wait_for_function("() => state.config.cpu_concurrent_jobs === 2")
             page.reload()
             page.locator('[data-page="settings"]').click()
-            page.locator('[data-settings-tab="processing"]').click()
+            page.locator('[data-settings-tab="conversion"]').click()
             page.wait_for_function("() => document.querySelector('#cpu-jobs').value === '2'", timeout=10000)
             assert page.locator("#cpu-jobs").input_value() == "2"
             page.locator('[data-page="library"]').click()

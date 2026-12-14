@@ -25,6 +25,7 @@ from app.api.v1.admin_users import router as admin_users_router
 from app.api.v1.admin_audit import router as admin_audit_router
 from app.api.v1.external_identity import router as external_identity_router
 from app.api.v1.admin_storage import router as admin_storage_router
+from app.api.v1.admin_subscriptions import router as admin_subscriptions_router
 api_router = APIRouter()
 from app.api.v1.studio_sources import router as studio_sources_router
 api_router.include_router(studio_sources_router)
@@ -59,3 +60,4 @@ api_router.include_router(admin_audit_router)
 api_router.include_router(external_identity_router)
 
 api_router.include_router(admin_storage_router)
+api_router.include_router(admin_subscriptions_router)

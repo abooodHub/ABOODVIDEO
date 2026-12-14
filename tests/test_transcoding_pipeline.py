@@ -479,7 +479,7 @@ def test_verification_engine_catches_missing_or_corrupt_files(tmp_path):
     assert exc1.value.error_code == "VERIFY_MASTER_MISSING"
 
     # Create dummy master
-    (tmp_path / "master.m3u8").write_text("#EXTM3U\n#EXT-X-STREAM-INF\n360p/index.m3u8")
+    (tmp_path / "master.m3u8").write_text("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000,RESOLUTION=640x360\n360p/index.m3u8")
 
     # Case 2: Missing index.m3u8
     q_dir = tmp_path / "360p"

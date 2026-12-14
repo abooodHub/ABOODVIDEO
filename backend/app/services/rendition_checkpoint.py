@@ -24,7 +24,7 @@ from app.core.logging import logger
 
 # Bump when ladder presets, encoder flags, segmenting, or audio semantics change.
 # A mismatch forces re-encoding of the affected rendition.
-TRANSCODE_PROFILE_VERSION = "1"
+TRANSCODE_PROFILE_VERSION = "2"
 
 CHECKPOINT_FILENAME = "checkpoint.json"
 
@@ -66,7 +66,9 @@ def build_rendition_fingerprint(
             "quality_label": rendition["quality_label"],
             "width": rendition["width"],
             "height": rendition["height"],
-            "video_codec": "h264",
+            "video_codec": rendition.get("video_codec_family", encoding_config.get("codec_family", "h264")),
+            "video_codec_expected": rendition.get("video_codec_expected", "h264"),
+            "copy_source_video": bool(rendition.get("copy_source_video")),
             "video_bitrate_kbps": rendition["video_bitrate_kbps"],
             "audio_bitrate_kbps": rendition.get("audio_bitrate_kbps"),
             "audio_codec": "aac" if probe_info.get("has_audio") else None,
@@ -77,7 +79,7 @@ def build_rendition_fingerprint(
             "playlist_type": "vod",
             "encoder_preset": encoding_config.get("preset", settings.FFMPEG_PRESET),
             "ffmpeg_threads": encoding_config.get("threads", settings.FFMPEG_THREADS),
-            "video_codec": encoding_config.get("video_codec", "libx264"),
+            "video_codec": "copy" if rendition.get("copy_source_video") else rendition.get("video_codec", encoding_config.get("video_codec", "libx264")),
             "audio_codec": encoding_config.get("audio_codec", "aac"),
         },
     }
@@ -244,7 +246,7 @@ def prepare_rendition_expectations(ladder: List[Dict[str, Any]]) -> Dict[str, Di
     expectations: Dict[str, Dict[str, Any]] = {}
     for rendition in ladder:
         entry = dict(rendition)
-        entry["video_codec_expected"] = "h264"
+        entry.setdefault("video_codec_expected", "h264")
         expectations[rendition["quality_label"]] = entry
     return expectations
 
@@ -281,6 +283,7 @@ def find_reusable_renditions(
     exclude_generation: Optional[str] = None,
     base_temp_dir: Optional[Path] = None,
     probe_media: bool = True,
+    encoding_config: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Dict[str, Any]]:
     """
     Scan previous temp generations for a video, newest first, and return the first
@@ -308,7 +311,7 @@ def find_reusable_renditions(
                 continue
             fingerprint = None
             if source_sha256:
-                fingerprint = build_rendition_fingerprint(source_sha256, probe_info, expected)
+                fingerprint = build_rendition_fingerprint(source_sha256, probe_info, expected, encoding_config=encoding_config)
             result = verify_rendition_checkpoint(
                 generation / label, expected, duration, fingerprint=fingerprint, probe_media=probe_media,
             )

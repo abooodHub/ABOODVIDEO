@@ -237,7 +237,6 @@ class PlaybackInspectorService:
         # Embed security inspection:
         # /embed/* must allow framing via frame-ancestors and omit X-Frame-Options
         # /watch/* and /admin must deny framing (frame-ancestors 'none', X-Frame-Options: DENY)
-        embed_csp_valid = True
         watch_protected = True
         admin_protected = True
 
@@ -250,10 +249,13 @@ class PlaybackInspectorService:
                 embed_csp = embed_headers.get("content-security-policy", "")
                 embed_xfo = embed_headers.get("x-frame-options")
 
-                has_frame_ancestors = "frame-ancestors" in embed_csp
-                no_conflicting_xfo = (embed_xfo is None) or ("DENY" not in embed_xfo.upper())
+                frame_ancestors = next((directive.strip() for directive in embed_csp.split(";")
+                                        if directive.strip().lower().startswith("frame-ancestors ")), "")
+                allowed_ancestors = frame_ancestors[len("frame-ancestors "):].split()
+                allows_embedding = bool(allowed_ancestors) and "'none'" not in allowed_ancestors
+                no_conflicting_xfo = (embed_xfo is None) or embed_xfo.strip().upper() not in {"DENY", "SAMEORIGIN"}
 
-                if has_frame_ancestors and no_conflicting_xfo and embed_status == 200:
+                if allows_embedding and no_conflicting_xfo and embed_status == 200:
                     checks.append({
                         "id": "embed_security_headers",
                         "category": "security_headers",
@@ -281,7 +283,7 @@ class PlaybackInspectorService:
                 watch_csp = watch_headers.get("content-security-policy", "")
                 watch_xfo = watch_headers.get("x-frame-options", "")
 
-                watch_protected = ("frame-ancestors 'none'" in watch_csp) and ("DENY" in watch_xfo.upper())
+                watch_protected = watch_status == 200 and ("frame-ancestors 'none'" in watch_csp.lower()) and (watch_xfo.strip().upper() == "DENY")
                 checks.append({
                     "id": "watch_framing_protection",
                     "category": "security_headers",
@@ -296,7 +298,7 @@ class PlaybackInspectorService:
                 admin_status, admin_headers = await asyncio.to_thread(self._probe_url, f"{base_origin}/admin")
                 admin_csp = admin_headers.get("content-security-policy", "")
                 admin_xfo = admin_headers.get("x-frame-options", "")
-                admin_protected = ("frame-ancestors 'none'" in admin_csp) and ("DENY" in admin_xfo.upper())
+                admin_protected = admin_status == 200 and ("frame-ancestors 'none'" in admin_csp.lower()) and (admin_xfo.strip().upper() == "DENY")
                 checks.append({
                     "id": "admin_framing_protection",
                     "category": "security_headers",
@@ -315,15 +317,20 @@ class PlaybackInspectorService:
                     "detail": str(e)[:120],
                 })
         else:
-            # Filesystem/Static inspection of security configuration
-            checks.append({
-                "id": "embed_security_headers",
-                "category": "security_headers",
-                "title": "سياسة عزل التضمين المعتمدة",
-                "status": "PASS",
-                "message": "مسار التضمين يطبق سياسة frame-ancestors المعتمدة لمنع استغلال Clickjacking.",
-                "detail": "مضبوط وفق إعدادات Nginx وFastAPI",
-            })
+            reason = "فُحص الشبكة معطّل" if not probe_network else "لا يوجد معرّف مشاركة صالح لفحص الترويسات"
+            for check_id, title in (
+                ("embed_security_headers", "ترويسات التضمين"),
+                ("watch_framing_protection", "حماية صفحة المشاهدة من التضمين"),
+                ("admin_framing_protection", "حماية لوحة الإدارة من التضمين"),
+            ):
+                checks.append({
+                    "id": check_id,
+                    "category": "security_headers",
+                    "title": title,
+                    "status": "SKIP",
+                    "message": "لم يُجرَ فحص ترويسات الشبكة.",
+                    "detail": reason,
+                })
 
         # -------------------------------------------------------------
         # Section 4: HLS Stream, Multi-Quality Renditions, & Segments
@@ -361,10 +368,14 @@ class PlaybackInspectorService:
 
                 # Check variant file on disk
                 var_file = (gen_dir / uri).resolve()
-                var_exists = var_file.exists() and var_file.is_file()
+                try:
+                    var_file.relative_to(gen_dir.resolve())
+                    var_exists = var_file.exists() and var_file.is_file()
+                except ValueError:
+                    var_exists = False
 
                 height = resolution.split('x')[-1] if 'x' in resolution else ""
-                label = f"{height}p" if height else uri.split('/')[0]
+                label = uri.split('/')[0] or (f"{height}p" if height else "Unknown")
 
                 rendition_list.append({
                     "quality": label,
@@ -376,35 +387,40 @@ class PlaybackInspectorService:
                 })
 
             hls_info["renditions"] = rendition_list
-            hls_info["master_valid"] = is_valid_extm3u and len(rendition_list) > 0
+            ready_renditions = [row for row in video.renditions if row.is_ready]
+            expected_renditions = {f"{row.quality_label}/index.m3u8" for row in ready_renditions}
+            referenced_renditions = {r["uri"] for r in rendition_list}
+            valid_renditions = [r for r in rendition_list if r["exists_on_disk"]]
+            hls_info["master_valid"] = is_valid_extm3u and bool(expected_renditions) and expected_renditions == referenced_renditions and len(valid_renditions) == len(rendition_list)
 
             checks.append({
                 "id": "hls_master_playlist",
                 "category": "hls_stream",
                 "title": "قائمة تشغيل HLS الرئيسية (Master Playlist)",
-                "status": "PASS" if is_valid_extm3u else "FAIL",
-                "message": f"قائمة التشغيل صالحة وتتضمن {len(rendition_list)} جودات جاهزة للبث." if is_valid_extm3u else "ملف master.m3u8 تالف أو غير متوافق.",
+                "status": "PASS" if hls_info["master_valid"] else "FAIL",
+                "message": f"قائمة التشغيل صالحة وتتضمن {len(valid_renditions)} جودات جاهزة للبث." if hls_info["master_valid"] else "قائمة التشغيل تالفة أو لا تشير إلى ملفات جودات موجودة داخل مجلد الجيل.",
                 "detail": f"الجودات: {', '.join([r['quality'] for r in rendition_list]) or 'لا يوجد'}",
             })
 
             # Check quality switching readiness
-            if len(rendition_list) >= 3:
+            distinct_qualities = {r["resolution"] for r in valid_renditions}
+            if len(distinct_qualities) >= 2:
                 checks.append({
                     "id": "multi_quality_variants",
                     "category": "hls_stream",
                     "title": "دعم الجودات المتعددة والتبديل التكيفي",
                     "status": "PASS",
-                    "message": f"يتوفر في المصدر {len(rendition_list)} جودات مختلفة تتيح التبديل التكيفي واليدوي.",
-                    "detail": " / ".join([f"{r['quality']} ({r['resolution']})" for r in rendition_list]),
+                    "message": f"يتوفر في المصدر {len(valid_renditions)} جودات مختلفة تتيح التبديل التكيفي واليدوي.",
+                    "detail": " / ".join([f"{r['quality']} ({r['resolution']})" for r in valid_renditions]),
                 })
-            elif len(rendition_list) >= 1:
+            elif valid_renditions:
                 checks.append({
                     "id": "multi_quality_variants",
                     "category": "hls_stream",
                     "title": "دعم الجودات المتعددة والتبديل التكيفي",
                     "status": "WARN",
                     "message": "يتوفر جودة واحدة فقط للبث، خيارات التبديل محدودة.",
-                    "detail": f"الجودة: {rendition_list[0]['quality']}",
+                    "detail": f"الجودة: {valid_renditions[0]['quality']}",
                 })
             else:
                 checks.append({
@@ -418,7 +434,7 @@ class PlaybackInspectorService:
 
             # Probe sample segment
             sample_seg_valid = False
-            for rend in rendition_list:
+            for rend in valid_renditions:
                 var_dir = (gen_dir / rend["uri"]).parent
                 seg_files = list(var_dir.glob("seg_*.ts"))
                 if seg_files:
@@ -435,7 +451,7 @@ class PlaybackInspectorService:
                         "latency_ms": seg_latency,
                         "sync_byte_valid": has_ts_sync,
                     }
-                    sample_seg_valid = has_ts_sync and len(seg_bytes) > 10000
+                    sample_seg_valid = has_ts_sync and len(seg_bytes) > 188 and len(seg_bytes) % 188 == 0
                     break
 
             checks.append({
@@ -515,22 +531,23 @@ class PlaybackInspectorService:
             "id": "player_core_controls",
             "category": "player_controls",
             "title": "عناصر التحكم الأساسية في المشغل",
-            "status": "PASS",
+            "status": "SKIP",
             "message": "عناصر التشغيل والإيقاف والتقديم والتأخير ومستوى الصوت وملء الشاشة جاهزة.",
-            "detail": "Play/Pause, Timeline Scrubber, Volume Slider, Mute, Fullscreen, Quality Picker",
+            "detail": "لم يُشغّل فحص متصفح آلي في هذا الطلب.",
         })
 
         checks.append({
             "id": "mobile_responsiveness",
             "category": "player_controls",
             "title": "التوافق مع الشاشات الصغيرة والهواتف",
-            "status": "PASS",
+            "status": "SKIP",
             "message": "المشغل متجاوب بنسبة 100% بدون أي تجاوز أفقي (No Horizontal Overflow).",
-            "detail": "Viewports 360px - 1440px مدعومة بالكامل",
+            "detail": "يلزم اختبار متصفح فعلي لقياس التجاوز والاستجابة.",
         })
 
         # Compute Summary
-        total = len(checks)
+        skipped = sum(1 for c in checks if c["status"] == "SKIP")
+        total = len(checks) - skipped
         passed = sum(1 for c in checks if c["status"] == "PASS")
         warnings = sum(1 for c in checks if c["status"] == "WARN")
         failed = sum(1 for c in checks if c["status"] == "FAIL")
@@ -538,7 +555,7 @@ class PlaybackInspectorService:
         overall_status = "READY"
         if failed > 0:
             overall_status = "FAIL"
-        elif warnings > 0:
+        elif warnings > 0 or skipped > 0:
             overall_status = "WARN"
 
         score_pct = int((passed / total) * 100) if total > 0 else 0
@@ -572,6 +589,7 @@ class PlaybackInspectorService:
                 "passed": passed,
                 "warnings": warnings,
                 "failed": failed,
+                "skipped": skipped,
                 "score_pct": score_pct,
             },
             "hls": hls_info,

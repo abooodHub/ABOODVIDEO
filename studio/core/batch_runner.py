@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 from contextlib import nullcontext
 import time
@@ -63,6 +64,47 @@ from studio.core.subtitle_metadata import normalize_subtitle
 from studio.core.processing_reporter import LocalProcessingReporter
 
 logger = logging.getLogger("studio.batch_runner")
+_ENCODER_HISTORY_LOCK = threading.Lock()
+
+
+def _persist_encoder_history_sample(profile_path: Path, profile_key: str, profile: Dict[str, Any]) -> None:
+    """Merge and atomically persist a benchmark sample across concurrent encodes."""
+    profile_path = Path(profile_path)
+    profile_path.parent.mkdir(parents=True, exist_ok=True)
+    with _ENCODER_HISTORY_LOCK:
+        try:
+            history = json.loads(profile_path.read_text(encoding="utf-8")) if profile_path.exists() else {}
+        except (OSError, ValueError):
+            history = {}
+        history = _as_dict(history)
+        prior = _as_dict(history.get(profile_key))
+        prior_samples = int(prior.get("samples", 0))
+        prior_mean = float(prior.get("mean_speed_multiplier", 0) or 0)
+        # Preserve the unrounded accumulator so repeated samples do not drift
+        # from rounding the running mean at every write. Older history files
+        # only have a mean, so reconstruct a best available starting sum.
+        prior_sum = float(prior.get("sum_speed_multiplier", prior_mean * prior_samples) or 0)
+        measured_speed = float(profile.get("speed_multiplier") or 0)
+        updated = dict(profile)
+        updated["samples"] = prior_samples + 1
+        speed_sum = prior_sum + measured_speed
+        updated["sum_speed_multiplier"] = round(speed_sum, 12)
+        updated["mean_speed_multiplier"] = round(speed_sum / (prior_samples + 1), 4)
+        history[profile_key] = updated
+        temp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=profile_path.parent,
+                prefix=f".{profile_path.name}.", suffix=".tmp", delete=False,
+            ) as temp_file:
+                temp_path = Path(temp_file.name)
+                json.dump(history, temp_file, indent=2)
+                temp_file.flush()
+                os.fsync(temp_file.fileno())
+            os.replace(temp_path, profile_path)
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
 
 class EncodingControlStop(RuntimeError):
     """A user pause/shutdown revoked permission before the next FFmpeg launch."""
@@ -492,16 +534,16 @@ class BatchRunner:
         return True, ""
 
     def import_season_folder(self, folder_path, destination_label="", mode="SEQUENTIAL",
-                             encoder_choice=None, default_preset=None):
-        return self._import_source(folder_path, "season", destination_label, encoder_choice, default_preset, mode=mode)
+                             encoder_choice=None, default_preset=None, video_codec=None):
+        return self._import_source(folder_path, "season", destination_label, encoder_choice, default_preset, video_codec, mode=mode)
 
-    def import_series_folder(self, folder_path, destination_label="", encoder_choice=None, default_preset=None):
-        return self._import_source(folder_path, "series", destination_label, encoder_choice, default_preset)
+    def import_series_folder(self, folder_path, destination_label="", encoder_choice=None, default_preset=None, video_codec=None):
+        return self._import_source(folder_path, "series", destination_label, encoder_choice, default_preset, video_codec)
 
     def import_media_file(self, file_path, destination_label=""):
         return self._import_source(file_path, "file", destination_label)
 
-    def _import_source(self, path, kind, destination_label="", encoder_choice=None, default_preset=None, *, mode="SEQUENTIAL"):
+    def _import_source(self, path, kind, destination_label="", encoder_choice=None, default_preset=None, video_codec=None, *, mode="SEQUENTIAL"):
         from studio.core.import_discovery import discover_import, season_number
         from studio.core.episode_scanner import _episode_label
         # Serialize discovery/persistence so two clicks cannot allocate the same output.
@@ -532,6 +574,9 @@ class BatchRunner:
             order = max((int(e["order_index"]) for e in self.store.get_episodes(existing["id"])), default=0) if existing else 0
             encoder = str(encoder_choice or config.get("default_encoder") or "auto")
             preset = normalize_preset_name(default_preset or config.get("default_preset") or "balanced")
+            codec = str(video_codec or config.get("default_video_codec") or "h264").casefold()
+            if codec not in {"h264", "h265"}:
+                raise ValueError("صيغة الفيديو يجب أن تكون h264 أو h265.")
             # Allocate stable order/output identities before scanning, then commit
             # each completed scan. A later probe failure must not lose earlier work.
             planned = {}
@@ -567,6 +612,7 @@ class BatchRunner:
                            output_estimate_bytes=snapshot["expected_output_bytes"])
                 row["settings_json"] = {**_as_dict(row.get("settings_json")), **snapshot,
                     "import_version": 2, "encoder_choice": encoder, "default_preset": preset,
+                    "video_codec": codec,
                     "processing_mode": config.get("processing_mode", "local"),
                     "series_name": discovery["series_name"],
                     "season_number": f"{entry['season_number']:02d}" if entry["season_number"] is not None else "",
@@ -1409,12 +1455,15 @@ class BatchRunner:
         configured_choice = episode_settings.get("encoder_choice") or config.get("default_encoder", "auto")
         if str(configured_choice) != str(identity.get("encoder_choice", "auto")):
             return {"compatible": False, "reason": "إعداد المشفر تغير عن إعداد إنشاء الحزمة."}
+        configured_codec = str(episode_settings.get("video_codec") or config.get("default_video_codec", "h264")).casefold()
+        if configured_codec != str(identity.get("codec", "h264")).casefold():
+            return {"compatible": False, "reason": "صيغة الفيديو مختلفة عن صيغة إنشاء الحزمة."}
         try:
             from studio.core.hardware import get_full_telemetry, resolve_encoder_choice
             current_gpu = (get_full_telemetry().get("hardware") or {}).get("gpu", {}).get("gpu_name", "unknown")
             if identity.get("gpu", "unknown") not in ("unknown", current_gpu):
                 return {"compatible": False, "reason": "بطاقة GPU مختلفة عن بطاقة إنشاء الحزمة."}
-            expected_encoder = resolve_encoder_choice(configured_choice)
+            expected_encoder = resolve_encoder_choice(configured_choice, codec_family=configured_codec)
             if identity.get("encoder_used") != expected_encoder:
                 return {"compatible": False, "reason": "المشفر الفعلي مختلف عن مشفر إنشاء الحزمة."}
         except Exception:
@@ -1790,12 +1839,14 @@ class BatchRunner:
     def _resource_kind(self, ep):
         if _as_dict(ep.get("settings")).get("processing_mode", self._execution_config["processing_mode"]) == "server":
             return "cpu"
-        choice = _as_dict(ep.get("settings")).get("encoder_choice", "auto")
+        settings = _as_dict(ep.get("settings"))
+        choice = settings.get("encoder_choice", "auto")
+        codec = str(settings.get("video_codec") or "h264")
         if choice in {"cpu", "libx264"}:
             return "cpu"
         if choice == "auto":
             from studio.core.hardware import resolve_encoder_choice
-            return "cpu" if resolve_encoder_choice(choice) == "libx264" else "gpu"
+            return "cpu" if resolve_encoder_choice(choice, codec_family=codec) in {"libx264", "libx265"} else "gpu"
         return "gpu"
 
     def _configured_worker_loop(self, pipelined=False):
@@ -2058,6 +2109,7 @@ class BatchRunner:
                     raise RuntimeError("لا توجد جودة إخراج مدعومة لهذا المصدر؛ تحقق من إعدادات الجودة والدقة.")
 
                 encoder_choice = settings.get("encoder_choice") or cfg.get("default_encoder", "auto")
+                video_codec = str(settings.get("video_codec") or cfg.get("default_video_codec", "h264")).casefold()
                 hls_segment_duration = cfg.get("hls_segment_duration", 6)
 
                 # -------------------------------------------------------------
@@ -2152,22 +2204,7 @@ class BatchRunner:
                                 "gpu", "encoder", "source_resolution", "output_resolution", "codec", "subtitle_mode", "quality"
                             ))
                             profile_path = TEMP_DIR / "encoder_history.json"
-                            try:
-                                history = json.loads(profile_path.read_text(encoding="utf-8")) if profile_path.exists() else {}
-                            except Exception:
-                                history = {}
-                            history = _as_dict(history)
-                            prior = _as_dict(history.get(profile_key))
-                            prior_samples = int(prior.get("samples", 0))
-                            prior_mean = float(prior.get("mean_speed_multiplier", 0) or 0)
-                            profile["samples"] = prior_samples + 1
-                            profile["mean_speed_multiplier"] = round(
-                                ((prior_mean * prior_samples) + measured_speed) / (prior_samples + 1), 4
-                            )
-                            history[profile_key] = profile
-                            temp_path = profile_path.with_suffix(".tmp")
-                            temp_path.write_text(json.dumps(history, indent=2), encoding="utf-8")
-                            temp_path.replace(profile_path)
+                            _persist_encoder_history_sample(profile_path, profile_key, profile)
                         return
                     if p_data.get("stage") == "transcoding":
                         mapped_pct = 10.0 + (p_data.get("overall_progress_pct", 0.0) * 0.70)
@@ -2240,6 +2277,7 @@ class BatchRunner:
                     output_dir=work_dir,
                     selected_qualities=allowed_qualities,
                     encoder_choice=encoder_choice,
+                    video_codec=video_codec,
                     hls_segment_duration=hls_segment_duration,
                     progress_callback=on_transcode_progress,
                     cancel_event=self._episode_cancel_events.get(ep_id, self._current_cancel_event),
@@ -2431,7 +2469,7 @@ class BatchRunner:
                         "gpu": _as_dict(_as_dict(next(iter(_as_dict(attempt.get("renditions")).values()), {})).get("profile")).get("gpu", "unknown"),
                         "subtitle_source": sub_src,
                         "subtitle_stream_index": sub_stream_idx,
-                        "codec": "h264",
+                        "codec": video_codec,
                         "hls_segment_duration": hls_segment_duration,
                         "subtitle_mode": "softsub",
                         "subtitle_path": str(sub_path_str or ""),

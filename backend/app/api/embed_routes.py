@@ -1,5 +1,6 @@
 """Minimal public embed surface, separate from catalog and admin routes."""
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, HTTPException
+from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -7,6 +8,12 @@ from sqlalchemy.orm import selectinload
 from urllib.parse import urlparse
 import re
 import uuid
+import base64
+import hashlib
+import hmac
+import json
+import time
+from urllib.parse import parse_qs, urlsplit
 
 from app.api.watch_routes import (
     VIEWER_COOKIE_NAME,
@@ -24,11 +31,176 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.redis import get_redis
 from app.models.video import Video, VideoStatus, VideoVisibility
+from app.models.subscription import ExternalIdentityLink
+from app.models.user import User
 from app.security.playback_token import ViewerSessionManager
+from app.api.wp_private_media import _key as _wp_private_media_key
 
 from app.services.embed_settings import get_all_embed_settings, build_frame_ancestors, is_embed_host_allowed
 
 router = APIRouter(include_in_schema=False)
+
+_WP_EMBED_DOMAIN = b"okdonghua/player-embed/v1."
+
+
+def _approved_parent_origin(value: str, allowed_domains: list[str]) -> bool:
+    try:
+        parsed = urlsplit(value)
+        if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+                or parsed.username or parsed.password or parsed.path not in {"", "/"}
+                or parsed.query or parsed.fragment):
+            return False
+        if parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
+            return False
+        return is_embed_host_allowed(parsed.hostname.lower(), allowed_domains)
+    except (TypeError, ValueError):
+        return False
+
+
+def _valid_wp_player_post_origin(
+    request_origin: str, platform_origin: str, parent_origin: str, allowed_domains: list[str],
+    fetch_dest: str = "", fetch_mode: str = "", fetch_site: str = "",
+) -> bool:
+    same_origin = request_origin == platform_origin
+    opaque_form = (
+        request_origin == "null" and fetch_dest.lower() == "iframe"
+        and fetch_mode.lower() == "navigate" and fetch_site.lower() == "same-origin"
+    )
+    return (
+        (same_origin or opaque_form)
+        and _approved_parent_origin(parent_origin, allowed_domains)
+    )
+
+
+def _verify_wp_player_ticket(ticket: str) -> dict:
+    if not isinstance(ticket, str) or len(ticket) > 4096:
+        raise HTTPException(401, "Invalid WordPress player ticket")
+    try:
+        encoded, signature = ticket.split(".", 1)
+        raw = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+        claims = json.loads(raw)
+        canonical = json.dumps(claims, separators=(",", ":"), ensure_ascii=False)
+        canonical_encoded = base64.urlsafe_b64encode(canonical.encode()).decode().rstrip("=")
+        if canonical_encoded != encoded:
+            raise ValueError("noncanonical")
+        if not isinstance(claims, dict) or list(claims) != ["v", "kid", "iss", "sub", "vid", "ep", "origin", "iat", "exp", "jti"]:
+            raise ValueError("claims")
+        key = _wp_private_media_key(claims["kid"])
+        expected = hmac.new(key, _WP_EMBED_DOMAIN + encoded.encode(), hashlib.sha256).hexdigest()
+        now = int(time.time())
+        if (not hmac.compare_digest(expected, signature) or claims["v"] != 1
+                or claims["iss"] != settings.EXTERNAL_IDENTITY_ISSUER
+                or not isinstance(claims["sub"], str) or not claims["sub"].isdigit()
+                or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", claims["vid"])
+                or type(claims["ep"]) is not int or claims["ep"] < 1
+                or type(claims["iat"]) is not int or type(claims["exp"]) is not int
+                or claims["iat"] > now + 10 or claims["exp"] <= now
+                or claims["exp"] - claims["iat"] > 45
+                or not re.fullmatch(r"[a-f0-9]{32}", claims["jti"])
+                or not isinstance(claims["origin"], str)):
+            raise ValueError("invalid")
+        return claims
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(401, "Invalid WordPress player ticket") from exc
+
+
+@router.get("/embed/wp-bootstrap", response_class=HTMLResponse)
+async def wordpress_embed_bootstrap(request: Request, db: AsyncSession = Depends(get_db)):
+    """Small, non-secret bootstrap document; the signed ticket is POSTed in the iframe."""
+    cfg = await get_all_embed_settings(db)
+    allowed = cfg.get("allowed_domains", ["localhost", "127.0.0.1"])
+    parent_origin = request.query_params.get("origin", "")
+    if not _approved_parent_origin(parent_origin, allowed):
+        return render_unauthorized_domain_page("غير معروف")
+    request.state.embed_frame_ancestors = build_frame_ancestors(allowed)
+    try:
+        video_id = str(uuid.UUID(request.query_params.get("video", "")))
+        episode_id = int(request.query_params.get("episode", "0"))
+        if episode_id < 1:
+            raise ValueError
+    except (ValueError, TypeError):
+        return render_not_found_page(embed_mode=True)
+    from html import escape
+    body = (
+        '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">'
+        '<meta name="referrer" content="no-referrer"><title>ABOODVIDEO</title>'
+        '<body><p>جارٍ تهيئة المشغل…</p><div id="abv-wp-bootstrap" data-parent-origin="'
+        + escape(parent_origin, quote=True) + '" data-video="' + escape(video_id, quote=True)
+        + '" data-episode="' + str(episode_id) + '"></div>'
+        '<script src="/static/js/wp_embed_bootstrap.js" defer></script></body></html>'
+    )
+    return HTMLResponse(body, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@router.post("/embed/wp-session", response_class=HTMLResponse)
+async def wordpress_embed_session(request: Request, db: AsyncSession = Depends(get_db), redis_conn=Depends(get_redis)):
+    """Consume a one-use WP assertion and render the existing protected ABOODVIDEO player."""
+    try:
+        form = parse_qs((await request.body()).decode("utf-8"), strict_parsing=True)
+        ticket = form.get("assertion", [""])[0]
+    except (UnicodeDecodeError, ValueError):
+        raise HTTPException(400, "Malformed player launch request")
+    claims = _verify_wp_player_ticket(ticket)
+    cfg = await get_all_embed_settings(db)
+    allowed = cfg.get("allowed_domains", ["localhost", "127.0.0.1"])
+    request_origin = request.headers.get("origin", "")
+    platform_origin = f"{request.url.scheme}://{request.url.netloc}"
+    parent_origin = claims["origin"]
+    # The POST is initiated inside the platform iframe. Its Origin is the
+    # platform itself; the short-lived signed ticket binds the WordPress parent.
+    # Never trust a caller-supplied parent origin.
+    if not _valid_wp_player_post_origin(
+        request_origin, platform_origin, parent_origin, allowed,
+        request.headers.get("sec-fetch-dest", ""),
+        request.headers.get("sec-fetch-mode", ""),
+        request.headers.get("sec-fetch-site", ""),
+    ):
+        raise HTTPException(403, "Embed origin denied")
+    origin = parent_origin
+
+    video = await db.scalar(select(Video).options(selectinload(Video.renditions)).where(Video.id == uuid.UUID(claims["vid"])))
+    if (not video or video.trashed_at is not None or video.status != VideoStatus.READY
+            or not video.active_generation_id or video.visibility != VideoVisibility.PRIVATE
+            or video.share_revoked):
+        return render_not_found_page(embed_mode=True)
+    link = await db.scalar(select(ExternalIdentityLink).where(
+        ExternalIdentityLink.provider == claims["iss"],
+        ExternalIdentityLink.external_subject == claims["sub"],
+    ))
+    user = await db.scalar(select(User).where(User.id == link.user_id, User.is_active.is_(True))) if link else None
+    if not user:
+        raise HTTPException(403, "Linked WordPress identity unavailable")
+    try:
+        accepted = await redis_conn.set(f"abv:wp-player-ticket:{claims['jti']}", "1", nx=True,
+                                        ex=max(1, claims["exp"] - int(time.time())))
+    except Exception as exc:
+        raise HTTPException(503, "Player launch verification unavailable") from exc
+    if not accepted:
+        raise HTTPException(409, "Player launch ticket already used")
+
+    request.state.embed_frame_ancestors = build_frame_ancestors(allowed)
+    token, cookie_header = await _init_playback_session(
+        request=request, db=db, redis_conn=redis_conn, video=video, admin_user=None,
+        playback_user=user, share_id=video.share_id, authorization_type="wordpress",
+        external_identity_provider=claims["iss"], external_identity_subject=claims["sub"],
+    )
+    subtitles = await get_watch_subtitles(db, video.id)
+    is_4k = any(r.quality_label in ("2160p", "4K") or (r.resolution_height and r.resolution_height >= 2160) for r in (video.renditions or []))
+    has_ass = any((s.get("format") or "").lower() in ("ass", "ssa") or s.get("renderer") == "libass" for s in subtitles)
+    return render_watch_template(
+        title=video.title, share_id=video.share_id or str(video.id), playback_token=token,
+        direct_media_url=direct_mp4_playback_url(video, token), cookie_header=cookie_header,
+        playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
+        playback_policy=getattr(request.state, "playback_policy", {}),
+        poster_url=f"/api/v1/playback/{token}/poster.webp" if video.poster_path else "",
+        subtitles=subtitles, library_meta=get_library_meta(video), series_name=video.series_name,
+        season_number=video.season_number, episode_number=video.episode_number,
+        description=video.description, is_4k=is_4k, has_ass=has_ass, embed_mode=True,
+        primary_color=cfg.get("default_color"), watermark_text=cfg.get("default_watermark", "ABOODVIDEO"),
+        skip_intro_seconds=cfg.get("default_skip_intro", 85), embed_parent_origin=origin,
+    )
 
 
 @router.get("/embed/{share_id}")
@@ -196,6 +368,8 @@ async def embed_video_page(
         playback_token=token,
         direct_media_url=direct_mp4_playback_url(video, token),
         cookie_header=cookie_header,
+        playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
+        playback_policy=getattr(request.state, "playback_policy", {}),
         poster_url=f"/api/v1/playback/{token}/poster.webp" if video.poster_path else "",
         subtitles=subtitles,
         library_meta=get_library_meta(video),

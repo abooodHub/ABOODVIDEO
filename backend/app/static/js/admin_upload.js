@@ -5,7 +5,10 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
  * Contextual cancellation, and Real-time telemetry.
  */
 
-document.addEventListener('DOMContentLoaded', () => {
+window.initializeAdminUpload = function initializeAdminUpload() {
+    const dropzone = document.getElementById('dropzone');
+    if (!dropzone || dropzone.dataset.uploadInitialized === 'true') return;
+    dropzone.dataset.uploadInitialized = 'true';
     if (window.location.hash === '#transcoding' && window.parent === window) {
         window.location.replace('/admin/settings#encoder');
         return;
@@ -88,7 +91,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- DOM Elements ---
     const dropzoneSection = document.getElementById('dropzone-section');
-    const dropzone = document.getElementById('dropzone');
     const btnPickFiles = document.getElementById('btn-pick-files');
     const btnPickFolder = document.getElementById('btn-pick-folder');
     const fileInputFiles = document.getElementById('file-input-files');
@@ -184,7 +186,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const policy = encoderProfile.value === 'saved' ? uploadEncoderDefaults : uploadProfiles[encoderProfile.value];
         const enabled = Array.from(outputOptions.querySelectorAll('input')).filter(input => input.checked && !input.disabled).map(input => input.value);
         if (!policy || !enabled.length) return null;
-        return { options: { preset: policy.preset, video_bitrate_percent: policy.video_bitrate_percent, enabled_qualities: enabled } };
+        return { options: { video_codec: policy.video_codec || uploadEncoderDefaults.video_codec, acceleration: policy.acceleration || uploadEncoderDefaults.acceleration, preset: policy.preset, video_bitrate_percent: policy.video_bitrate_percent, enabled_qualities: enabled } };
     }
 
     function updateProcessingChoice() {
@@ -295,8 +297,13 @@ document.addEventListener('DOMContentLoaded', () => {
         return destinationReady;
     }
 
+    window.setAdminUploadDestination = (id, type) => {
+        if (queue.some(item => !['COMPLETED', 'CANCELLED'].includes(item.status))) return;
+        selectDestination(id, type);
+    };
+
     function initDestinationFromUrl() {
-        const params = new URLSearchParams(window.location.search);
+        const params = new URLSearchParams(window.__AVUploadParams?.toString() || window.location.search);
         const type = params.has('season_id') ? 'season' : params.has('series_id') ? 'series' : params.has('folder_id') ? 'folder' : params.get('scope_type') || 'root';
         const id = params.get('season_id') || params.get('series_id') || params.get('folder_id') || params.get('scope_id') || 'root';
         // Preserve links from the existing legacy series detail page.
@@ -478,6 +485,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 file: file,
                 filename: file.name,
                 size: file.size,
+                previewUrl: /^(video\/(mp4|webm|ogg))$/i.test(file.type || '') ? URL.createObjectURL(file) : '',
                 status: 'READY', // READY, QUEUED, UPLOADING, PAUSED, FINALIZING, COMPLETED, FAILED, CANCELLED
                 uploadId: null,
                 videoId: null,
@@ -694,6 +702,7 @@ document.addEventListener('DOMContentLoaded', () => {
         el.innerHTML = `
             <div class="item-main-row">
                 <div class="item-file-info">
+                    ${item.previewUrl ? `<video class="upload-source-preview" src="${escapeHtml(item.previewUrl)}" preload="metadata" controls playsinline aria-label="معاينة ${escapeHtml(item.filename)}"></video>` : ''}
                     <div class="item-icon" aria-hidden="true">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
                     </div>
@@ -1164,8 +1173,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- Initialize ---
+    loadUploadEncoder();
     initDestinationFromUrl().then(() => {
-        const params = new URLSearchParams(window.location.search);
+        const params = new URLSearchParams(window.__AVUploadParams?.toString() || window.location.search);
         const pick = params.get('pick');
         if (pick === 'file' || pick === 'multiple') {
             setTimeout(() => {
@@ -1177,4 +1187,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }, 300);
         }
     });
-});
+};
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => window.initializeAdminUpload(), { once: true });
+} else if (document.getElementById('dropzone')) {
+    window.initializeAdminUpload();
+}

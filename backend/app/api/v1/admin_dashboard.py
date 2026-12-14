@@ -68,8 +68,8 @@ def _is_test(text: Optional[str]) -> bool:
 def _non_test(video_cls=Video) -> Any:
     """Mirror the test-data isolation used by the admin list endpoints."""
     cond = (
-        video_cls.title.op("~*")(TEST_TITLE_PATTERN)
-        | video_cls.source_filename.op("~*")(TEST_TITLE_PATTERN)
+        func.coalesce(video_cls.title, "").regexp_match(TEST_TITLE_PATTERN, flags="i")
+        | func.coalesce(video_cls.source_filename, "").regexp_match(TEST_TITLE_PATTERN, flags="i")
     )
     return ~cond
 

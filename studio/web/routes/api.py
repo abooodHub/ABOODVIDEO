@@ -46,6 +46,7 @@ class ConfigUpdateRequest(BaseModel):
     server_url: Optional[str] = None
     api_key: Optional[str] = None
     default_encoder: Optional[str] = None
+    default_video_codec: Optional[Literal['h264', 'h265']] = None
     hls_segment_duration: Optional[int] = None
     auto_cleanup_package: Optional[bool] = None
     encoder_preference: Optional[str] = None
@@ -79,6 +80,7 @@ class StartJobRequest(BaseModel):
     title: Optional[str] = None
     selected_qualities: List[str]
     encoder_choice: str = "auto"
+    video_codec: Optional[Literal['h264', 'h265']] = None
     subtitle_mode: str = "none"
     subtitle_path: Optional[str] = None
     embedded_subtitle_index: Optional[int] = None
@@ -122,7 +124,7 @@ async def get_config():
 @router.post("/config")
 async def update_config(req: ConfigUpdateRequest):
     """Update Studio configuration."""
-    update_data = {k: v for k, v in req.dict().items() if v is not None}
+    update_data = {k: v for k, v in req.model_dump().items() if v is not None}
     if "converted_output_folder" in update_data:
         output = validate_converted_output_folder(update_data["converted_output_folder"])
         update_data["converted_output_folder"] = str(output)
@@ -435,6 +437,7 @@ async def start_job(req: StartJobRequest):
         title=req.title or Path(req.video_path).stem,
         selected_qualities=req.selected_qualities,
         encoder_choice=req.encoder_choice,
+        video_codec=req.video_codec or cfg.get("default_video_codec", "h264"),
         subtitle_mode=req.subtitle_mode,
         subtitle_path=req.subtitle_path,
         embedded_subtitle_index=req.embedded_subtitle_index,

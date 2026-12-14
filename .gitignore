@@ -74,6 +74,16 @@ test-results/
 
 # Local-only audit and generated workspace data
 /backups/
+/artifacts/
+/releases/
+/docker-compose.production.yml
+/docs/RC_FINAL3_DEPLOY_ROLLBACK_AR.md
+/docs/RC_FINAL3_TEST_REPORT_AR.md
+/tests/benchmark_storage_rc4/
+/tests/hls_worker_profile/
+/tests/rc3_image_snapshot/
+/tests/rc3_image_snapshot2/
+/tests/*.log
 /scratch/
 /screenshots/
 /scratch_fonts_s1/

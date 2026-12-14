@@ -8,11 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.redis import get_redis
+import redis.asyncio as aioredis
 from app.models.setting import SystemSetting
 from app.security.auth import require_owner_or_admin
 from app.security.csrf import check_csrf_protection
 from app.services.quality_settings import SETTING_KEY, QUALITY_ORDER, normalize_qualities
 from app.services.encoder_settings import ENCODER_SETTING_KEY, ENCODER_PRESETS, EncoderPolicy, read_transcode_controls, encoder_ladder_presets
+from app.security.playback_session import invalidate_all_playback_authz
 
 router = APIRouter(
     prefix="/admin/quality-settings",
@@ -75,8 +78,10 @@ async def encoder_settings_response(db):
         "enabled_qualities": enabled,
         "available_qualities": list(QUALITY_ORDER),
         "available_presets": list(ENCODER_PRESETS),
+        "available_video_codecs": ["h264", "h265"],
+        "available_acceleration": ["cpu", "nvidia"],
         "four_k_allowed": settings.ENABLE_4K_TRANSCODING,
-        "video_codec": "H.264 (libx264 / CPU)", "audio_codec": "AAC",
+        "video_encoder": f"{policy.video_codec.upper()} ({'NVIDIA' if policy.acceleration == 'nvidia' else 'CPU'})", "audio_codec": "AAC",
         "quality_presets": encoder_ladder_presets(policy),
     }
 
@@ -95,7 +100,7 @@ async def update_encoder_settings(payload: EncoderSettingsPayload, response: Res
     if "2160p" in payload.enabled_qualities and not settings.ENABLE_4K_TRANSCODING:
         raise HTTPException(status_code=422, detail="4K transcoding is disabled by deployment policy")
     enabled = normalize_qualities(",".join(payload.enabled_qualities))
-    policy = EncoderPolicy(preset=payload.preset, video_bitrate_percent=payload.video_bitrate_percent)
+    policy = EncoderPolicy(video_codec=payload.video_codec, acceleration=payload.acceleration, preset=payload.preset, video_bitrate_percent=payload.video_bitrate_percent)
     values = {SETTING_KEY: ",".join(enabled), ENCODER_SETTING_KEY: policy.model_dump_json()}
     for key, value in values.items():
         row = await db.get(SystemSetting, key)
@@ -130,7 +135,9 @@ async def read_playback_quality(response: Response, db: AsyncSession = Depends(g
 
 
 @router.put("/playback")
-async def update_playback_quality(payload: PlaybackQualityPayload, response: Response, db: AsyncSession = Depends(get_db)):
+async def update_playback_quality(payload: PlaybackQualityPayload, response: Response,
+                                  db: AsyncSession = Depends(get_db),
+                                  redis_conn: aioredis.Redis = Depends(get_redis)):
     response.headers["Cache-Control"] = "no-store"
     if len(payload.enabled_qualities) != len(set(payload.enabled_qualities)):
         raise HTTPException(status_code=422, detail="Duplicate rendition")
@@ -143,5 +150,7 @@ async def update_playback_quality(payload: PlaybackQualityPayload, response: Res
                              description="Renditions visible to viewers; enforced on HLS requests"))
     else:
         row.value = value
+    await invalidate_all_playback_authz(redis_conn)
     await db.commit()
+    await invalidate_all_playback_authz(redis_conn)
     return {"enabled_qualities": json.loads(value)}

@@ -23,6 +23,16 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def contains_user_payload(relative_path):
+    """Reject app-owned media/profile roots without banning library data assets."""
+    parts = tuple(part.casefold() for part in Path(relative_path).parts)
+    return (
+        ".git" in parts
+        or bool(parts and parts[0] == "data")
+        or (len(parts) > 1 and parts[0] == "_internal" and parts[1] == "data")
+    )
+
+
 def release_version():
     tree = ast.parse((ROOT / 'studio/__init__.py').read_text(encoding='utf-8-sig'))
     version = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
@@ -75,7 +85,7 @@ def validate_payload(folder, version, numeric):
                 '_internal/webview/lib/runtimes/win-x64/native/WebView2Loader.dll',
                 '_internal/studio/web/static/js/studio_v3.js', '_internal/studio/web/static/css/studio_v3.css',
                 '_internal/studio/web/templates/index_v3.html', '_internal/app.ico']
-    required += ['_internal/licenses/ffmpeg/LICENSE', '_internal/licenses/ffmpeg/README.txt',
+    required += ['_internal/licenses/ffmpeg/LICENSE.txt',
                  '_internal/licenses/project/LICENSE', '_internal/licenses/project/THIRD_PARTY_NOTICES.md']
     required += ['_internal/shared/i18n/en.json', '_internal/shared/i18n/web/runtime.js',
                  '_internal/shared/i18n/web/catalog.js', '_internal/shared/i18n/web/direction.css']
@@ -86,7 +96,7 @@ def validate_payload(folder, version, numeric):
     for path in folder.rglob('*'):
         if path.is_file():
             assert path.name.casefold() not in {'config.json', 'secrets.dat', 'jobs.db', '.env', 'studio.lock'}
-            assert not {'data', '.git'} & set(path.relative_to(folder).parts)
+            assert not contains_user_payload(path.relative_to(folder))
     for relative in ['static/js/studio_v3.js', 'static/css/studio_v3.css', 'templates/index_v3.html']:
         assert sha256(folder / '_internal/studio/web' / relative) == sha256(ROOT / 'studio/web' / relative)
     pe = pefile.PE(str(folder / 'ABOODVIDEO Studio.exe'))

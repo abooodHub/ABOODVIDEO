@@ -60,6 +60,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             response.headers.append("Set-Cookie", build_playback_cookie(
                 playback_secret, settings.PLAYBACK_SESSION_TTL_SECONDS,
             ))
+        playback_jwt_cookie = getattr(request.state, "playback_jwt_cookie_refresh", None)
+        if playback_jwt_cookie and 200 <= response.status_code < 400:
+            response.headers.append("Set-Cookie", playback_jwt_cookie)
 
         csp_nonce = response.headers.get("X-AV-CSP-Nonce") or secrets.token_urlsafe(18)
         if "X-AV-CSP-Nonce" in response.headers:
@@ -72,14 +75,17 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         if path in {"/", "/preview", "/admin"} or path.startswith("/admin/"):
             response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
         embed_path = request.url.path.startswith("/embed/")
-        if not embed_path:
+        upload_embed = path == "/admin/upload" and request.query_params.get("embed") == "1"
+        if not (embed_path or upload_embed):
             response.headers["X-Frame-Options"] = "DENY"
         response.headers["Permissions-Policy"] = (
             "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
         )
 
         # Content Security Policy: frame-ancestors configuration
-        if embed_path:
+        if upload_embed:
+            frame_ancestors_directive = "frame-ancestors 'self'"
+        elif embed_path:
             frame_ancestors_directive = getattr(request.state, "embed_frame_ancestors", "frame-ancestors 'self'")
         else:
             frame_ancestors_directive = "frame-ancestors 'none'"

@@ -76,7 +76,7 @@ def test_cancel_error_and_validation_do_not_destroy_selection(workflow_server):
     with sync_playwright() as pw:
         browser=pw.chromium.launch();page=browser.new_page();page.goto(url)
         page.route('**/api/system/select-video',lambda r:r.fulfill(json={'path':str(source/'Season 01'/'S01E01.mp4'),'cancelled':False}))
-        page.locator('#add-file').click();page.wait_for_function('()=>state.selection?.type==="file"');original=page.locator('#import-source-label').inner_text()
+        page.locator('#add-file').click();page.wait_for_function('()=>state.selection?.type==="file"');page.locator('#import-encoder-cpu').check();original=page.locator('#import-source-label').inner_text()
         page.route('**/api/batch/browse-folder?kind=season',lambda r:r.fulfill(json={'cancelled':True}))
         page.locator('#add-season').click();page.wait_for_function('()=>!state.selectionBusy');assert page.locator('#import-source-label').inner_text()==original;assert page.locator('#queue-selection').is_enabled()
         page.unroute('**/api/batch/browse-folder?kind=season');page.route('**/api/batch/browse-folder?kind=season',lambda r:r.fulfill(status=500,json={'detail':'Fixture picker error'}));page.locator('#add-season').click();page.wait_for_function('()=>!state.selectionBusy');assert 'Fixture picker error' in page.locator('#import-validation').inner_text();assert page.locator('.review-row').count()==1

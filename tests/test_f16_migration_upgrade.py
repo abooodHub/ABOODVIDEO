@@ -15,7 +15,7 @@ from app.core.config import settings
 @pytest.mark.parametrize("schema_source", ["historical_migrations", "captured_production_schema"])
 def test_0019_additive_upgrade_preserves_existing_records(monkeypatch, schema_source):
     origin=make_url(settings.DATABASE_URL_SYNC)
-    assert settings.ENVIRONMENT=="test" and origin.host=="127.0.0.1" and origin.port in {15432,25432} and origin.database=="aboodvideo_test"
+    assert settings.ENVIRONMENT=="test" and origin.host=="127.0.0.1" and origin.port in {15432,25432,35432} and origin.database=="aboodvideo_test"
     name="f16_upgrade_test_"+uuid.uuid4().hex[:12]
     admin=create_engine(origin,isolation_level="AUTOCOMMIT")
     try:
@@ -76,10 +76,12 @@ def test_0019_additive_upgrade_preserves_existing_records(monkeypatch, schema_so
             assert before["videos"]==after
             for table in tables.tables.values():
                 assert before[table.name]==db.execute(select(table).order_by(*table.primary_key.columns)).all()
-            assert old_indexes==db.execute(indexes).all()
-            assert old_constraints==db.execute(constraints).all()
+            upgraded_indexes=set(db.execute(indexes).all())
+            upgraded_constraints=set(db.execute(constraints).all())
+            assert set(old_indexes).issubset(upgraded_indexes)
+            assert set(old_constraints).issubset(upgraded_constraints)
             assert db.execute(select(upgraded.c.is_test_content)).scalars().all()==[False]*3
-            assert db.execute(text("SELECT version_num FROM alembic_version")).scalar_one()=="0019_explicit_test_content"
+            assert db.execute(text("SELECT version_num FROM alembic_version")).scalar_one()=="0021_wordpress_membership_sync"
         with engine.begin() as db:
             db.execute(upgraded.update().where(upgraded.c.id==ids[2]).values(is_test_content=True))
             assert set(db.execute(select(upgraded.c.title).where(upgraded.c.is_test_content==False)).scalars())=={"The Expanse","Temple"}
@@ -90,4 +92,11 @@ def test_0019_additive_upgrade_preserves_existing_records(monkeypatch, schema_so
             with pytest.raises(IntegrityError):
                 with db.begin_nested():
                     db.execute(seasons.insert().values(id=uuid.uuid4(),series_id=uuid.uuid4(),season_number=2,display_name="Invalid foreign key"))
-    finally:engine.dispose()
+    finally:
+        engine.dispose()
+        cleanup=create_engine(origin,isolation_level="AUTOCOMMIT")
+        try:
+            with cleanup.connect() as db:
+                db.execute(text("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :name AND pid <> pg_backend_pid()"), {"name": name})
+                db.execute(text(f'DROP DATABASE IF EXISTS "{name}"'))
+        finally:cleanup.dispose()

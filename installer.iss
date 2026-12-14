@@ -8,10 +8,10 @@
 
 #define MyAppName "ABOODVIDEO Studio"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.0"
+  #define MyAppVersion "1.1.1"
 #endif
 #ifndef MyAppNumericVersion
-  #define MyAppNumericVersion "1.1.0.0"
+  #define MyAppNumericVersion "1.1.1.0"
 #endif
 #define MyAppPublisher "ABOODVIDEO"
 #define MyAppExeName "ABOODVIDEO Studio.exe"

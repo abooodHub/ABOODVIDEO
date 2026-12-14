@@ -8,6 +8,7 @@ from typing import Any
 from app.core.config import LADDER_PRESETS, settings
 from app.services.encoder_settings import EncoderPolicy, EncoderSelection, read_transcode_controls, encoder_ladder_presets
 from app.services.quality_settings import QUALITY_ORDER
+from app.v2.domain.encoding import EncoderDevice, EncoderProfile, VideoCodec
 
 SNAPSHOT_VERSION = 1
 
@@ -18,8 +19,9 @@ async def build_transcode_configuration_snapshot(db, selection: EncoderSelection
         enabled, policy = await read_transcode_controls(db)
     else:
         enabled = [quality for quality in QUALITY_ORDER if quality in selection.enabled_qualities]
-        policy = EncoderPolicy(preset=selection.preset, video_bitrate_percent=selection.video_bitrate_percent)
+        policy = EncoderPolicy(video_codec=selection.video_codec, acceleration=selection.acceleration, preset=selection.preset, video_bitrate_percent=selection.video_bitrate_percent)
     all_presets = encoder_ladder_presets(policy)
+    profile = EncoderProfile(VideoCodec(policy.video_codec), EncoderDevice(policy.acceleration))
     presets = {label: deepcopy(all_presets[label]) for label in enabled}
     return {
         "schema_version": SNAPSHOT_VERSION,
@@ -28,7 +30,9 @@ async def build_transcode_configuration_snapshot(db, selection: EncoderSelection
         "quality_presets": presets,
         "source_fallback_presets": all_presets,
         "encoder": {
-            "video_codec": "libx264",
+            "video_codec": profile.ffmpeg_encoder,
+            "codec_family": profile.catalog_codec,
+            "acceleration": policy.acceleration,
             "audio_codec": "aac",
             "preset": policy.preset,
             "video_bitrate_percent": policy.video_bitrate_percent,
@@ -55,7 +59,10 @@ def validate_transcode_configuration_snapshot(snapshot: Any) -> dict[str, Any]:
     if (not isinstance(enabled, list) or not enabled or len(set(enabled)) != len(enabled)
             or any(label not in LADDER_PRESETS for label in enabled)
             or not isinstance(presets, dict) or set(presets) != set(enabled)
-            or not isinstance(encoder, dict) or encoder.get("video_codec") != "libx264"
+            or not isinstance(encoder, dict)
+            or encoder.get("video_codec", "libx264") not in {"libx264", "libx265", "h264_nvenc", "hevc_nvenc"}
+            or encoder.get("codec_family", "h264") not in {"h264", "h265"}
+            or encoder.get("acceleration", "cpu") not in {"cpu", "nvidia"}
             or encoder.get("audio_codec") != "aac"
             or not isinstance(encoder.get("preset"), str) or not encoder["preset"]
             or not isinstance(encoder.get("threads"), int) or encoder["threads"] < 1
@@ -63,6 +70,12 @@ def validate_transcode_configuration_snapshot(snapshot: Any) -> dict[str, Any]:
             or hls["segment_duration_seconds"] < 1
             or not isinstance(policy, dict) or policy.get("upscaling") is not False):
         raise ValueError("Invalid transcode configuration snapshot")
+    encoder_name = encoder.get("video_codec", "libx264") if isinstance(encoder, dict) else None
+    codec_family = encoder.get("codec_family", "h264") if isinstance(encoder, dict) else None
+    acceleration = encoder.get("acceleration", "cpu") if isinstance(encoder, dict) else None
+    expected_encoder = {("h264", "cpu"): "libx264", ("h265", "cpu"): "libx265", ("h264", "nvidia"): "h264_nvenc", ("h265", "nvidia"): "hevc_nvenc"}.get((codec_family, acceleration))
+    if encoder_name != expected_encoder:
+        raise ValueError("Encoder codec, acceleration, and FFmpeg encoder do not match")
     for label in enabled:
         preset = presets[label]
         if (not isinstance(preset, dict)
@@ -89,8 +102,9 @@ def build_legacy_transcode_configuration_snapshot() -> dict[str, Any]:
         "captured_at": None,
         "enabled_qualities": enabled,
         "quality_presets": {label: deepcopy(LADDER_PRESETS[label]) for label in enabled},
-        "encoder": {"video_codec": "libx264", "audio_codec": "aac",
-                    "preset": settings.FFMPEG_PRESET, "threads": settings.FFMPEG_THREADS},
+        "encoder": {"video_codec": "libx265", "codec_family": "h265", "acceleration": "cpu",
+                    "audio_codec": "aac", "preset": settings.FFMPEG_PRESET,
+                    "video_bitrate_percent": 100, "threads": settings.FFMPEG_THREADS},
         "hls": {"segment_duration_seconds": settings.HLS_SEGMENT_DURATION_SECONDS},
         "policy": {"allow_4k_transcoding": settings.ENABLE_4K_TRANSCODING,
                    "upscaling": False, "source_bitrate_cap_multiplier": 1.2},

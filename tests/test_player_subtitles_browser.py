@@ -43,8 +43,9 @@ def test_playable_subtitle_cue_appears_and_archive_track_is_disabled(tmp_path: P
             elif path.endswith("hls.min.js"):
                 route.fulfill(status=200, content_type="application/javascript", body="window.Hls={isSupported:()=>false};")
             elif path.endswith(".css"):
-                stylesheet = app_root / "static" / "css" / Path(path.split("/static/css/", 1)[-1])
-                route.fulfill(status=200, content_type="text/css", body=stylesheet.read_text(encoding="utf-8"))
+                stylesheet = app_root / "static" / Path(path.removeprefix("/static/"))
+                route.fulfill(status=200, content_type="text/css",
+                              body=stylesheet.read_text(encoding="utf-8") if stylesheet.is_file() else "")
             elif path.endswith(".vtt"):
                 route.fulfill(status=200, content_type="text/vtt", body="WEBVTT\n\n00:00:00.000 --> 00:00:02.500\nمرحبا بالعالم\n")
             elif path.endswith("sample.mp4"):

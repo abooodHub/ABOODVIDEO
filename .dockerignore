@@ -33,6 +33,8 @@ tests/test_storage/
 **/.ruff_cache/
 *.log
 backups/
+artifacts/
+releases/
 storage/uploads/
 storage/videos/
 storage/temp/

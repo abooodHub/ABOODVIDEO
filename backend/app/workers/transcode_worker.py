@@ -26,6 +26,7 @@ from app.services.transcoder import (
     TranscodeCancelledError,
     probe_source,
     select_quality_ladder,
+    plan_codec_renditions,
     calculate_peak_disk_requirement,
     check_disk_headroom,
     derive_rfc6381_codecs,
@@ -263,10 +264,16 @@ def process_transcode_job(job_id_str: str) -> None:
                 job.configuration_snapshot = snapshot
                 db.commit()
             snapshot = validate_transcode_configuration_snapshot(snapshot)
-            encoding_config = {**snapshot["encoder"], "segment_duration_seconds": snapshot["hls"]["segment_duration_seconds"]}
+            encoding_config = {
+                **snapshot["encoder"],
+                "segment_duration_seconds": snapshot["hls"]["segment_duration_seconds"],
+                "probe_info": probe_info,
+                "video_bitrate_percent": snapshot["encoder"].get("video_bitrate_percent", 100),
+            }
             ladder = select_quality_ladder(
                 probe_info["width"], probe_info["height"], probe_info["bitrate"], snapshot["enabled_qualities"], snapshot["quality_presets"], allow_4k=snapshot["policy"]["allow_4k_transcoding"], fallback_presets=snapshot.get("source_fallback_presets"),
             )
+            ladder = plan_codec_renditions(ladder, probe_info, snapshot["encoder"].get("codec_family", "h264"))
             logger.info(f"[{job.id}] Quality ladder selected: {[r['quality_label'] for r in ladder]}")
 
             # 3. Peak Disk Reservation Check
@@ -300,6 +307,7 @@ def process_transcode_job(job_id_str: str) -> None:
 
             reusable_renditions = find_reusable_renditions(
                 video.id, ladder, probe_info, source_sha256, exclude_generation=job.id,
+                encoding_config=encoding_config,
             )
             if reusable_renditions:
                 recovered_labels = sorted(reusable_renditions.keys())
@@ -474,8 +482,8 @@ def process_transcode_job(job_id_str: str) -> None:
                         quality_label=r["quality_label"],
                         resolution_width=r["width"],
                         resolution_height=r["height"],
-                        video_codec="h264",
-                        audio_codec="aac" if probe_info["has_audio"] else None,
+                        video_codec=r.get("video_codec_family", snapshot["encoder"].get("codec_family", "h264")),
+                        audio_codec=(probe_info["audio_codec"] if r.get("copy_source_audio") else "aac") if probe_info["has_audio"] else None,
                         video_bitrate=r["video_bitrate_kbps"] * 1000,
                         audio_bitrate=(r["audio_bitrate_kbps"] * 1000) if probe_info["has_audio"] else None,
                         playlist_path=f"videos/{video.id}/generations/{job.id}/{r['quality_label']}/index.m3u8",
@@ -487,8 +495,8 @@ def process_transcode_job(job_id_str: str) -> None:
                 else:
                     rendition_db.resolution_width = r["width"]
                     rendition_db.resolution_height = r["height"]
-                    rendition_db.video_codec = "h264"
-                    rendition_db.audio_codec = "aac" if probe_info["has_audio"] else None
+                    rendition_db.video_codec = r.get("video_codec_family", snapshot["encoder"].get("codec_family", "h264"))
+                    rendition_db.audio_codec = (probe_info["audio_codec"] if r.get("copy_source_audio") else "aac") if probe_info["has_audio"] else None
                     rendition_db.video_bitrate = r["video_bitrate_kbps"] * 1000
                     rendition_db.audio_bitrate = (r["audio_bitrate_kbps"] * 1000) if probe_info["has_audio"] else None
                     rendition_db.playlist_path = f"videos/{video.id}/generations/{job.id}/{r['quality_label']}/index.m3u8"
@@ -496,17 +504,25 @@ def process_transcode_job(job_id_str: str) -> None:
                     rendition_db.is_ready = True
                     rendition_db.is_vip_only = r.get("is_vip_only", False)
 
+            try:
+                from app.security.playback_session import invalidate_playback_authz_video_sync
+                session_redis = redis.Redis.from_url(settings.REDIS_SESSION_URL, decode_responses=True)
+                invalidate_playback_authz_video_sync(session_redis, str(video.id))
+                session_redis.close()
+            except Exception as cache_exc:
+                logger.error("Failed to pre-invalidate playback authorization before generation publish video=%s error=%s",
+                             video.id, type(cache_exc).__name__)
+                raise
             db.commit()
+            try:
+                from app.security.playback_session import invalidate_playback_authz_video_sync
+                session_redis = redis.Redis.from_url(settings.REDIS_SESSION_URL, decode_responses=True)
+                invalidate_playback_authz_video_sync(session_redis, str(video.id))
+                session_redis.close()
+            except Exception as cache_exc:
+                logger.error("Failed to invalidate playback authorization after generation publish video=%s error=%s",
+                             video.id, type(cache_exc).__name__)
             logger.info(f"[{job.id}] Transcoding successfully published generation {job.id} for video {video.id}")
-
-            # Optional source deletion
-            if settings.DELETE_SOURCE_AFTER_SUCCESS and source_path.exists():
-                try:
-                    source_path.unlink()
-                    video.source_path = None
-                    db.commit()
-                except Exception as e:
-                    logger.warning(f"Could not remove source video file: {e}")
 
         except TranscodeCancelledError:
             logger.warning(f"[{job.id}] Transcode cancelled for video {video.id}")
@@ -536,7 +552,10 @@ def run_worker():
     logger.info("=== [ABOODVIDEO Worker] Starting Background Transcode Worker ===")
     check_worker_capabilities()
 
-    worker_id = f"worker-{socket.gethostname()}-{os.getpid()}"
+    # PID 1 is reused on container restarts. RQ can keep the previous process
+    # registered until its stale-worker timeout, so each process incarnation
+    # needs a distinct name to avoid a restart loop on duplicate registration.
+    worker_id = f"worker-{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     redis_conn = redis.from_url(settings.REDIS_QUEUE_URL)
 
     heartbeat = WorkerHeartbeat(redis_conn, worker_id)

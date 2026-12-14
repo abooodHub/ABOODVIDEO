@@ -233,7 +233,7 @@ function renderConfig(){
   const cfg=state.config;$("#jobs-db-path").textContent=cfg.jobs_db_path||"—";$("#appdata-path").textContent=cfg.appdata_root||"—";$("#logs-path").textContent=cfg.logs_path||"—";$("#output-folder").value=cfg.converted_output_folder||"";
   $("#font-library-folder").value=cfg.font_library_folder||"";
   const encoderValue=["auto","cpu","gpu"].includes(cfg.default_encoder)?cfg.default_encoder:cfg.default_encoder==="libx264"?"cpu":cfg.default_encoder?"gpu":"auto";
-  const defaultPreset=cfg.default_preset==="quality"?"quality":"balanced";$("#output-organization").value=cfg.output_organization||"automatic";$("#default-encoder").value=encoderValue;$$('[name="import-encoder"]').forEach(input=>input.checked=input.value===encoderValue);$("#default-preset").value=defaultPreset;$("#cpu-jobs").value=cfg.cpu_concurrent_jobs||1;$("#gpu-jobs").value=cfg.gpu_concurrent_jobs||1;
+  const defaultPreset=cfg.default_preset==="quality"?"quality":"balanced";$("#output-organization").value=cfg.output_organization||"automatic";$("#default-encoder").value=encoderValue;$$('[name="import-encoder"]').forEach(input=>input.checked=input.value===encoderValue);$("#default-video-codec").value=cfg.default_video_codec==="h265"?"h265":"h264";$("#default-preset").value=defaultPreset;$("#cpu-jobs").value=cfg.cpu_concurrent_jobs||1;$("#gpu-jobs").value=cfg.gpu_concurrent_jobs||1;
   syncImportDevice();
   $("#first-run-modal").classList.toggle("visible",!cfg.converted_output_folder);$("#first-run-modal").setAttribute("aria-hidden",String(Boolean(cfg.converted_output_folder)));
 }
@@ -280,6 +280,7 @@ function importEntryKey(ep){return pathKey(ep.source_path||ep.relative_source_pa
 function selectedImportEntries(){return importEntries().filter(ep=>!state.importExcluded.has(importEntryKey(ep)));}
 function importPreset(){return ["economy","balanced","quality"].includes(state.config.default_preset)?state.config.default_preset:"balanced";}
 function importEncoder(){return document.querySelector('input[name="import-encoder"]:checked')?.value||"";}
+function importVideoCodec(){return state.config.default_video_codec==="h265"?"h265":"h264";}
 function syncImportDevice(){
   $("#import-device-help").textContent={cpu:window.AVi18n.t("CPU: يستخدم المعالج لتحويل الحلقات."),gpu:window.AVi18n.t("GPU: يستخدم بطاقة الرسوميات عند توفر مشفّر مدعوم.")}[importEncoder()]||window.AVi18n.t("اختر CPU أو GPU للتحويل.");
   syncImportSelection();
@@ -346,8 +347,8 @@ async function queueSelection(){
       result={episodes:saved,new_episode_count:added,skipped_episode_count:skipped};
     }
     else if(selection.type==="file")result=await api("/api/batch/import-file",{method:"POST",body:JSON.stringify({file_path:selection.path,destination_label:destination})});
-    else if(selection.type==="series")result=await api("/api/batch/import-series",{method:"POST",body:JSON.stringify({folder_path:selection.path,destination_label:destination,encoder_choice:importEncoder(),default_preset:importPreset()})});
-    else result=await api("/api/batch/import",{method:"POST",body:JSON.stringify({folder_path:selection.path,destination_label:destination,mode:"SEQUENTIAL",encoder_choice:importEncoder(),default_preset:importPreset()})});
+    else if(selection.type==="series")result=await api("/api/batch/import-series",{method:"POST",body:JSON.stringify({folder_path:selection.path,destination_label:destination,encoder_choice:importEncoder(),default_preset:importPreset(),video_codec:importVideoCodec()})});
+    else result=await api("/api/batch/import",{method:"POST",body:JSON.stringify({folder_path:selection.path,destination_label:destination,mode:"SEQUENTIAL",encoder_choice:importEncoder(),default_preset:importPreset(),video_codec:importVideoCodec()})});
     if(!Array.isArray(result.episodes)||result.episodes.length===0)throw new Error(window.AVi18n.t("لم يُرجع الاستيراد أي حلقات محفوظة."));
     const queue=await api("/api/batch/current");
     const expected=Number(result.new_episode_count??result.episodes.length);
@@ -399,6 +400,7 @@ async function saveSettings({silent=false,source="settings"}={}){
     processing_mode:fromImport?"local":(state.config.processing_mode||"local"),
     default_encoder:(fromImport?importEncoder():$("#default-encoder").value)||"auto",
     default_preset:(fromImport?importPreset():$("#default-preset").value)||"balanced",
+    default_video_codec:$("#default-video-codec").value||"h264",
     include_360p:true,
     output_organization:$("#output-organization").value||"automatic",
     cpu_concurrent_jobs:Number($("#cpu-jobs").value||1),gpu_concurrent_jobs:Number($("#gpu-jobs").value||1),

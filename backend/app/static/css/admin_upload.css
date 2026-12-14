@@ -524,5 +524,36 @@
 .season-item-fields input:disabled{opacity:.65}
 @media(max-width:640px){.upload-destination-button{flex-wrap:wrap;gap:8px}.upload-destination-button strong{flex-basis:60%}}
 
+/* Compact upload workspace: keep selection, processing and queue in one view. */
+.upload-source-preview{width:150px;height:86px;flex:0 0 150px;object-fit:contain;background:#080f12;border:1px solid #28383a;border-radius:7px}
+body.upload-embed-mode .upload-layout{display:block;max-width:none}
+body.upload-embed-mode .upload-main{gap:9px}
+body.upload-embed-mode .upload-source-card{border:1px solid #293b3d;border-radius:10px;background:#111b1d}
+body.upload-embed-mode .upload-source-card .upload-dropzone{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:2px 12px;min-height:0;padding:14px 16px;text-align:start}
+body.upload-embed-mode .dropzone-icon{grid-row:1/3;margin:0;opacity:.9}
+body.upload-embed-mode .dropzone-icon svg{width:29px;height:29px}
+body.upload-embed-mode .dropzone-title{align-self:end;margin:0;font-size:13px}
+body.upload-embed-mode .dropzone-desc{align-self:start;margin:0;font-size:10px}
+body.upload-embed-mode .dropzone-actions{grid-column:3;grid-row:1/3;gap:6px;justify-content:flex-end}
+body.upload-embed-mode .dropzone-actions .btn{min-height:34px;padding:0 10px;font-size:10px}
+body.upload-embed-mode .upload-processing-controls{margin:8px 12px 12px;padding:11px;border-color:#293b3d}
+body.upload-embed-mode .upload-processing-controls legend{font-size:11px}
+body.upload-embed-mode #upload-conversion-options{display:grid;grid-template-columns:minmax(150px,.7fr) minmax(0,1.3fr);align-items:center;gap:10px;margin-top:4px}
+body.upload-embed-mode .upload-output-details{margin:0}
+body.upload-embed-mode .upload-output-details summary{font-size:11px}
+body.upload-embed-mode .upload-output-options label{padding:5px 7px;font-size:10px}
+body.upload-embed-mode .upload-queue{border-radius:10px}
+body.upload-embed-mode .upload-queue-header{padding:8px 10px;flex-wrap:wrap}
+body.upload-embed-mode .upload-queue-header__title{font-size:11px}
+body.upload-embed-mode .upload-item{padding:8px 10px;gap:8px}
+body.upload-embed-mode .upload-item-name{font-size:11px}
+body.upload-embed-mode .item-file-info{gap:9px}
+body.upload-embed-mode .item-filename{max-width:320px;font-size:11px}
+body.upload-embed-mode .item-filesize{font-size:9px}
+body.upload-embed-mode .item-trailing-box{gap:7px}
+body.upload-embed-mode .upload-progress-card{padding:8px 10px}
+body.upload-embed-mode .upload-destination{margin:0 12px 12px;padding-top:9px}
+@media(max-width:600px){body.upload-embed-mode .upload-source-card .upload-dropzone{grid-template-columns:30px 1fr;padding:12px}.upload-source-preview{width:116px;height:66px;flex-basis:116px}body.upload-embed-mode .dropzone-actions{grid-column:1/-1;grid-row:auto;justify-content:flex-start;margin-top:8px}body.upload-embed-mode #upload-conversion-options{grid-template-columns:1fr}}
+
 .upload-processing-controls{margin:0 24px 24px;padding:16px;border:1px solid var(--border-subtle,#293244);border-radius:10px;min-width:0}
 .upload-processing-controls legend{padding-inline:6px;font-size:.9rem;font-weight:600}.upload-processing-controls label{display:grid;gap:8px;font-size:.85rem}.upload-processing-controls>.input,.upload-processing-controls select{width:100%;min-width:0}.upload-processing-controls>p{font-size:.8rem;color:var(--text-secondary,#a8b3c7);margin:12px 0 0;line-height:1.7;overflow-wrap:anywhere}#upload-conversion-options{margin-top:14px}.upload-output-details{margin-top:14px}.upload-output-details summary{font-size:.85rem;cursor:pointer}.upload-output-options{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.upload-output-options label{display:flex;align-items:center;gap:6px;padding:8px;border:1px solid var(--border-subtle,#293244);border-radius:6px}.upload-output-options input{accent-color:var(--primary,#00d2be)}.upload-processing-controls:disabled{opacity:.65}@media(max-width:640px){.upload-processing-controls{margin-inline:14px;padding:12px}}

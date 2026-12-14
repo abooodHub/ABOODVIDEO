@@ -15,6 +15,8 @@ ENCODER_PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast", "medi
 
 class EncoderPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    video_codec: Literal["h264", "h265"] = "h265"
+    acceleration: Literal["cpu", "nvidia"] = "cpu"
     preset: Literal["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"]
     video_bitrate_percent: int = Field(default=100, ge=50, le=150, strict=True)
 

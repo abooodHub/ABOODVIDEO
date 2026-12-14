@@ -16,6 +16,7 @@ from app.core.middleware import (
     PublicHTTPSRedirectMiddleware,
 )
 from app.api.router import api_router
+from app.v2.api import router as v2_api_router
 from app.api.wp_private_media import router as wp_private_media_router
 from app.api.admin_routes import router as admin_ui_router
 from app.api.watch_routes import router as watch_ui_router
@@ -97,6 +98,7 @@ def create_application() -> FastAPI:
 
     # 5. Include API Routers
     app.include_router(api_router, prefix=settings.API_V1_STR)
+    app.include_router(v2_api_router, prefix="/api/v2")
     app.include_router(wp_private_media_router)
 
     # 6. Include Admin UI Routes (Server-side Protected)

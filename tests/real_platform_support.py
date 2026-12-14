@@ -35,10 +35,12 @@ def assert_owned(name):
 class RealPlatform:
     api_name="abv-real-e2e-api"
     workers=["abv-real-e2e-worker-1","abv-real-e2e-worker-2"]
-    base="http://127.0.0.1:28080"
 
     def __init__(self):
         assert os.environ.get("ABV_RUN_REAL_INTEGRATION")=="1"
+        self.pg_port=int(os.environ.get("ABV_TEST_PG_PORT","25432"))
+        self.api_port=int(os.environ.get("ABV_TEST_HTTP_PORT","28080"))
+        self.base=f"http://127.0.0.1:{self.api_port}"
         assert_owned("abv-f16-pg");assert_owned("abv-f16-redis")
         self.temp=Path(tempfile.mkdtemp(prefix="abv-real-platform-"))
         self.env_file=self.temp/"fixture.env"
@@ -53,7 +55,7 @@ class RealPlatform:
              "STORAGE_TEMP_PATH":"/storage/temp","STORAGE_PACKAGES_STAGING_PATH":"/storage/staging/packages",
              "SERVE_MEDIA_VIA_NGINX":"false","FFMPEG_PRESET":"ultrafast","HLS_SEGMENT_DURATION_SECONDS":"2","FFMPEG_THREADS":"1"}
         self.env_file.write_text("\n".join(f"{k}={v}" for k,v in env.items()),encoding="utf-8")
-        self.engine=create_engine("postgresql+psycopg://fixture:fixture_only@127.0.0.1:25432/aboodvideo_e2e_test")
+        self.engine=create_engine(f"postgresql+psycopg://fixture:fixture_only@127.0.0.1:{self.pg_port}/aboodvideo_e2e_test")
         self.session=sessionmaker(self.engine,expire_on_commit=False)
         self.created=[]
         self.identities={}
@@ -63,6 +65,7 @@ class RealPlatform:
         # image. The default fast regression image instead mounts current source.
         source_mounts=[] if os.getenv("ABV_INTEGRATION_IMAGE") else [
                 "--mount",f"type=bind,src={ROOT/'backend/app'},dst=/app/app,readonly",
+                "--mount",f"type=bind,src={ROOT/'shared'},dst=/app/shared,readonly",
                 "--mount",f"type=bind,src={ROOT/'backend/migrations'},dst=/app/migrations,readonly",
                 "--mount",f"type=bind,src={ROOT/'backend/alembic.ini'},dst=/app/alembic.ini,readonly"]
         return ["--network",NETWORK,"--env-file",str(self.env_file),"--label",f"abv.purpose={LABEL}",
@@ -70,8 +73,15 @@ class RealPlatform:
                 *source_mounts,"--mount",f"type=volume,src={VOLUME},dst=/storage"]
 
     def start(self):
+        # The RC4 candidate runs as UID 10001. A freshly created test volume
+        # mounted at /storage starts root-owned, so provision this disposable
+        # volume explicitly before Alembic or the API writes to it.
+        docker("run", "--rm", "--user", "0:0", *self.options(), IMAGE,
+               "sh", "-lc",
+               "mkdir -p /storage/uploads /storage/videos /storage/temp /storage/staging/packages "
+               "&& chown -R 10001:10001 /storage")
         docker("run","--rm",*self.options(),IMAGE,"python","-m","alembic","upgrade","head")
-        docker("run","-d","--name",self.api_name,*self.options(),"-p","127.0.0.1:28080:8000",IMAGE,
+        docker("run","-d","--name",self.api_name,*self.options(),"-p",f"127.0.0.1:{self.api_port}:8000",IMAGE,
                "python","-m","uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--workers","2","--no-access-log")
         self.created.append(self.api_name)
         for name in self.workers:self.start_worker(name)

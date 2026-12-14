@@ -1,0 +1,30 @@
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:35432:5432"
+  redis:
+    ports:
+      - "127.0.0.1:36379:6379"
+  backend:
+    image: aboodvideo-backend:1.1.8-final3-rc3
+  worker:
+    image: aboodvideo-backend:1.1.8-final3-rc3
+  reconciler:
+    image: aboodvideo-backend:1.1.8-final3-rc3
+  nginx:
+    image: aboodvideo-nginx:1.0.0-final3-rc3
+    build: !reset null
+networks:
+  aboodvideo_net:
+    external: true
+    name: abv2_net
+volumes:
+  aboodvideo_postgres_data:
+    external: true
+    name: abv2_postgres_data
+  aboodvideo_redis_data:
+    external: true
+    name: abv2_redis_data
+  aboodvideo_storage:
+    external: true
+    name: abv2_storage

@@ -42,7 +42,7 @@ def configure(path, *, domain=None, ready_only=False):
         'SECURITY_MODE': 'public' if domain else 'lan',
         'FORCE_HTTPS': 'true' if domain else 'false',
         'SESSION_COOKIE_SECURE': 'true' if domain else 'false',
-        'TRUSTED_PROXIES': '127.0.0.1,::1,172.28.0.0/16',
+        'TRUSTED_PROXIES': '127.0.0.1,::1,172.30.0.0/16',
         'REDIS_QUEUE_URL': 'redis://redis:6379/0',
         'REDIS_SESSION_URL': 'redis://redis:6379/1',
         'REDIS_CACHE_URL': 'redis://redis:6379/2',
@@ -65,6 +65,15 @@ def configure(path, *, domain=None, ready_only=False):
     else:
         path.chmod(0o600)
     return origin
+
+
+def compose_command(env_path, *, include_public=False):
+    """Select the default Compose profile so its backend dependencies resolve."""
+    command = ['docker', 'compose', '--env-file', str(env_path), '--profile', 'default',
+               '-f', str(ROOT / 'docker-compose.yml')]
+    if include_public:
+        command += ['-f', str(ROOT / 'compose.public.yml')]
+    return command
 
 
 def main():
@@ -92,9 +101,7 @@ def main():
     except (ValueError, FileExistsError) as error:
         parser.error(str(error))
     print('Created private configuration with unique secrets. No secret values were printed.')
-    command = ['docker', 'compose', '--env-file', str(env_path), '-f', str(ROOT / 'docker-compose.yml')]
-    if args.domain:
-        command += ['-f', str(ROOT / 'compose.public.yml')]
+    command = compose_command(env_path, include_public=bool(args.domain))
     if args.start:
         subprocess.run(command + ['config', '--quiet'], check=True, cwd=ROOT)
         services = ['postgres', 'redis', 'backend', 'nginx']

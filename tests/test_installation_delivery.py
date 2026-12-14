@@ -41,6 +41,14 @@ def test_first_install_never_replaces_existing_configuration(tmp_path):
     assert path.read_bytes() == b'preserved private configuration'
 
 
+def test_install_compose_command_selects_default_profile_for_dependencies(tmp_path):
+    command = installer.compose_command(tmp_path / 'private.env', include_public=True)
+    profile = command.index('--profile')
+    assert command[profile + 1] == 'default'
+    assert str(ROOT / 'docker-compose.yml') in command
+    assert str(ROOT / 'compose.public.yml') in command
+
+
 @pytest.mark.parametrize('domain', ['http://example.com', 'example.com/path', 'example.com:443',
                                      '127.0.0.1', 'user@example.com', 'example.com\nSECRET_KEY=oops', '-bad.example'])
 def test_public_domain_rejects_urls_addresses_and_config_injection(domain):

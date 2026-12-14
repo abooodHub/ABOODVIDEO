@@ -5,7 +5,7 @@
 <p align="center"><img src="docs/assets/hero.svg" alt="ABOODVIDEO — Styled subtitles. No burn-in." width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Release 1.1.0" src="https://img.shields.io/badge/release-1.1.0-65dfc7?style=flat-square&labelColor=10212b"></a>
+  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Release 1.1.8 final3 RC4" src="https://img.shields.io/badge/release-1.1.8--final3--rc4-65dfc7?style=flat-square&labelColor=10212b"></a>
   <a href="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml"><img alt="Project checks" src="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-8aa8ba?style=flat-square&labelColor=10212b"></a>
   <img alt="Arabic and English" src="https://img.shields.io/badge/languages-Arabic_RTL_%2B_English_LTR-10212b?style=flat-square">
@@ -35,6 +35,8 @@
 | Playback | Authorized HLS, MP4 and embeds | Prepare and upload to your own server |
 | Administration | Accounts, roles, storage and analytics | Connection settings and Windows DPAPI credentials |
 | Languages | Arabic RTL and English LTR | Arabic RTL and English LTR |
+
+Playback entitlements are checked against PostgreSQL for each protected media request. Redis is used only for data that can be safely rebuilt; a restored stale authorization decision is never accepted.
 
 No public homepage or catalog. `/`, `/browse` and `/watch/` return empty HTTP 404 responses. Valid `/watch/<id>` and embed links retain their authorization, including PRIVATE protection. No deployment address or external partner is preconfigured.
 
@@ -128,11 +130,13 @@ flowchart LR
 | [Project map](PROJECT_MAP.md) | Platform, Studio and deployment source layout |
 | [Architecture](docs/ARCHITECTURE.md) · [API](docs/API.md) | Services, storage and API contracts |
 | [Changelog](CHANGELOG.md) · [Current state](docs/CURRENT_STATE.md) | Release scope and validation limits |
+| [Test catalog](docs/TEST_CATALOG.md) · [Script catalog](docs/SCRIPT_CATALOG.md) | Test groups and supported utilities |
+| [GitHub publication](docs/GITHUB_PUBLICATION.md) | Clean source export, secret checks and PR workflow |
 | [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) | Reporting issues and contributing changes |
 
 ## Release status
 
-Platform and Studio source are version **1.1.0**. Automated source/browser tests and actual portable Windows launches have been exercised. The project executable and installer are **unsigned**. A clean Windows installer / upgrade / uninstall cycle, including a machine without WebView2, remains unverified. See release notes for the exact checks attached to each artifact.
+Platform source is **1.1.8-final3-rc4**. Studio keeps its own version metadata; do not infer or change it from the Platform version. Automated tests and Windows portable-launch checks are documented with their scope and limitations in [Current state](docs/CURRENT_STATE.md). The project executable and installer are **unsigned**. A clean Windows installer / upgrade / uninstall cycle, including a machine without WebView2, remains unverified.
 
 Runtime databases, media, private settings, local backups and development history are excluded from this repository. The screenshot generator uses offline fixtures only; [regenerate the gallery](scripts/generate_documentation_visuals.py) without accessing a deployment.
 

@@ -4,10 +4,25 @@ from pydantic import ValidationError
 from app.core.config import Settings
 
 
-def test_default_settings():
-    s = Settings()
-    # Rule 1: Uvicorn workers default to 1 for 2 vCPU environment
-    assert s.WEB_CONCURRENCY == 1
+def test_default_settings(monkeypatch):
+    # The test runner injects connection URLs and worker settings for its
+    # isolated stack. Remove those overrides so this test checks defaults.
+    for name in (
+        "WEB_CONCURRENCY",
+        "REDIS_QUEUE_URL",
+        "REDIS_SESSION_URL",
+        "REDIS_CACHE_URL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    s = Settings(
+        _env_file=None,
+        POSTGRES_PASSWORD="test-only-password",
+        DATABASE_URL="postgresql+asyncpg://user:test@localhost:5432/test",
+        DATABASE_URL_SYNC="postgresql+psycopg://user:test@localhost:5432/test",
+    )
+    # The measured RC4 profile uses two workers on its two-CPU API limit.
+    assert s.WEB_CONCURRENCY == 2
 
     # Rule 6: Logical separation of Redis instances
     assert s.REDIS_QUEUE_URL.endswith("/0")

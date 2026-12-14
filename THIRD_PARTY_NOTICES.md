@@ -44,8 +44,13 @@ The Linux runtime copies FFmpeg/FFprobe 9.0.2 from the digest-pinned
 `backend/vendor/ffmpeg/`; runtime component versions and upstream documentation
 are under `/usr/share/doc/ffmpeg/`. The GPLv3 notice is retained there.
 
-Studio builds use an intact supplied Windows distribution and retain its
-`LICENSE` and `README.txt` under `_internal/licenses/ffmpeg`. The 1.0.0 release
-uses Gyan's 9.0.2 essentials distribution, linked from the upstream FFmpeg download
-page: <https://www.gyan.dev/ffmpeg/builds/>. Preserve its exact source reference and
-applicable corresponding-source rights when distributing binaries.
+Studio builds retain the FFmpeg distribution's license under
+`_internal/licenses/ffmpeg/LICENSE`. The 1.0.0 release used Gyan's 9.0.2 essentials
+distribution, linked from <https://www.gyan.dev/ffmpeg/builds/>. Studio 1.1.1 uses
+the BtbN FFmpeg-Builds Windows x64 GPL static release
+<https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/latest>; the bundled
+binary version and SHA-256 are recorded in `RELEASE.json`. The release archive
+contains `LICENSE.txt` but no README. This GPL build enables libx264, libx265 and
+NVENC support; distributors must preserve its license and applicable corresponding-
+source rights. The upstream FFmpeg source is at <https://git.ffmpeg.org/ffmpeg.git>
+and the build recipes are at <https://github.com/FFmpeg-Builds/FFmpeg-Builds>.

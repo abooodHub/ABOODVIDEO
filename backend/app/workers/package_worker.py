@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import uuid
+import redis
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, List
@@ -33,6 +34,11 @@ from app.models.package import (
 from app.services.subtitles import SubtitleService
 from app.services.package_service import PackageStorageCleanup
 from app.services.transcoder import derive_rfc6381_codecs, generate_master_playlist
+
+
+def calculate_rendition_size_bytes(rendition_dir: Path) -> int:
+    """Return the stored bytes for a rendition playlist and all its segments."""
+    return sum(path.stat().st_size for path in rendition_dir.rglob("*") if path.is_file())
 
 
 def verify_and_promote_package(session_id: str) -> None:
@@ -165,6 +171,8 @@ def verify_and_promote_package(session_id: str) -> None:
                 if not first_seg_path or not first_seg_path.exists():
                     raise ValueError(f"Could not find valid .ts segment for rendition {q_label}")
 
+                rendition_size_bytes = calculate_rendition_size_bytes(staging_dir / pl_parent)
+
                 # Probe true codecs using server derive_rfc6381_codecs
                 true_codecs = derive_rfc6381_codecs(first_seg_path, has_audio=True)
 
@@ -197,6 +205,7 @@ def verify_and_promote_package(session_id: str) -> None:
                         "rfc_codecs": true_codecs,
                         "playlist_path": r["playlist_path"],
                         "segment_count": r["segment_count"],
+                        "size_bytes": rendition_size_bytes,
                     }
                 )
 
@@ -366,6 +375,7 @@ def verify_and_promote_package(session_id: str) -> None:
                     video_codec=r["rfc_codecs"].split(",")[0],
                     audio_codec=r["rfc_codecs"].split(",")[1] if "," in r["rfc_codecs"] else "mp4a.40.2",
                     playlist_path=f"generations/{session.target_generation_id}/{r['playlist_path']}",
+                    size_bytes=r["size_bytes"],
                     is_ready=True,
                 )
                 db.add(rendition)
@@ -388,7 +398,24 @@ def verify_and_promote_package(session_id: str) -> None:
 
             # Update Session Status
             session.status = PackageSessionStatus.READY.value
+            try:
+                from app.security.playback_session import invalidate_playback_authz_video_sync
+                session_redis = redis.Redis.from_url(settings.REDIS_SESSION_URL, decode_responses=True)
+                invalidate_playback_authz_video_sync(session_redis, str(video.id))
+                session_redis.close()
+            except Exception as cache_exc:
+                logger.error("Failed to pre-invalidate playback authorization before package publish video=%s error=%s",
+                             video.id, type(cache_exc).__name__)
+                raise
             db.commit()
+            try:
+                from app.security.playback_session import invalidate_playback_authz_video_sync
+                session_redis = redis.Redis.from_url(settings.REDIS_SESSION_URL, decode_responses=True)
+                invalidate_playback_authz_video_sync(session_redis, str(video.id))
+                session_redis.close()
+            except Exception as cache_exc:
+                logger.error("Failed to invalidate playback authorization after package publish video=%s error=%s",
+                             video.id, type(cache_exc).__name__)
             PackageStorageCleanup.remove_terminal_staging(session)
 
             logger.info(
