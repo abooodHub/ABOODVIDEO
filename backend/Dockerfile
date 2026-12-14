@@ -35,10 +35,9 @@ RUN addgroup -g 10001 -S aboodvideo \
     && mkdir -p /app/storage/uploads /app/storage/videos /app/storage/temp /app/logs \
     && chown -R 10001:10001 /app/storage /app/logs
 
-# Copy application code and tests
+# Copy application code
 COPY backend /app
 COPY shared /app/shared
-COPY tests /app/tests
 COPY scripts/setup_test_owner.py /app/scripts/setup_test_owner.py
 COPY scripts/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh

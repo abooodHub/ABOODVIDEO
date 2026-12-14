@@ -49,7 +49,17 @@ def main():
             'breadcrumbs':[], 'total_items':1},
         '/api/v1/admin/dashboard': data,
         '/api/v1/admin/transcodes': {'items': [], 'total': 0},
-        '/api/v1/health': {'status': 'healthy', 'version': '1.1.0'},
+        '/api/v1/health': {'status': 'healthy', 'version': '1.1.8-final3-rc4'},
+        '/api/v1/admin/subscriptions/plans': {'available_qualities':['360p','480p','720p','1080p','1440p','2160p'],'plans': [
+            {'id':'00000000-0000-4000-8000-000000000020','code':'FREE','name':'Free','description':'Basic viewing plan',
+             'allowed_qualities':['360p','480p','720p'],'allowed_codecs':['h264','h265'],'allow_hdr':False,
+             'allow_dolby_vision':False,'max_concurrent_streams':1,'duration_days':None,'is_active':True,'policy_version':1},
+            {'id':'00000000-0000-4000-8000-000000000021','code':'VIP','name':'VIP','description':'Premium viewing plan',
+             'allowed_qualities':['360p','480p','720p','1080p','1440p','2160p'],'allowed_codecs':['h264','h265'],
+             'allow_hdr':False,'allow_dolby_vision':False,'max_concurrent_streams':2,'duration_days':30,'is_active':True,'policy_version':1},
+        ]},
+        '/api/v1/admin/subscriptions/members': {'members': [], 'total': 0},
+        '/api/v1/admin/subscriptions/sessions': {'sessions': [], 'total': 0},
         '/api/v1/admin/quality-settings/encoder': {'preset': 'veryfast', 'video_bitrate_percent': 100, 'enabled_qualities': ['720p','1080p'], 'available_qualities': ['360p','480p','720p','1080p'], 'four_k_allowed': False},
         '/api/config': {'converted_output_folder': 'D:\\Media\\Packages', 'default_encoder': 'cpu', 'default_preset': 'balanced', 'first_run_complete': True, 'server_url': '', 'cpu_concurrent_jobs': 1, 'gpu_concurrent_jobs': 1},
         '/api/hardware': {'hardware': {'cpu_ram': {'cpu_util_pct':12,'cpu_cores_physical':8,'cpu_cores_logical':16,'ram_used_mb':8192,'ram_total_mb':32768,'ram_util_pct':25}, 'gpu': {'gpu_detected':True,'gpu_name':'Compatible GPU','gpu_util_pct':4,'vram_used_mb':512,'vram_total_mb':8192,'vram_util_pct':6,'gpu_temp_c':36}}},
@@ -83,7 +93,8 @@ def main():
             with use_language(options.language):
                 html = (studio_templates if page_id == 'studio' else templates).get_template(template).render(
                     page_id=page_id, page_title=gettext('نظرة عامة' if page_id=='dashboard' else 'الرفع والاستيراد'),
-                    server_transcoding_enabled=True, version='v1.1.0')
+                    server_transcoding_enabled=True,
+                    version='v1.1.1' if page_id=='studio' else 'v1.1.8-final3-rc4')
 
             def route(request_route):
                 path = unquote(urlsplit(request_route.request.url).path)

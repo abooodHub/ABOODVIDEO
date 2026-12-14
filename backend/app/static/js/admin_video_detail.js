@@ -390,8 +390,11 @@ document.addEventListener('DOMContentLoaded', () => {
         storage.replaceChildren();
         const renditionsSize = (video.available_renditions || []).reduce((sum, r) => sum + (r.size_bytes || 0), 0);
         dtPair(storage, window.AVi18n.t('المصدر'), fmtBytes(video.source_size_bytes));
-        dtPair(storage, window.AVi18n.t('ملفات HLS'), fmtBytes(renditionsSize));
-        dtPair(storage, window.AVi18n.t('الإجمالي التقريبي'), fmtBytes(video.source_size_bytes + renditionsSize));
+        dtPair(storage, window.AVi18n.t('ملفات HLS'), fmtBytes(video.renditions_size_bytes ?? renditionsSize));
+        dtPair(storage, window.AVi18n.t('إجمالي الملفات المخزنة'), fmtBytes(video.stored_total_size_bytes ?? (video.source_size_bytes + renditionsSize)));
+        if (video.rendition_savings_percent != null) {
+            dtPair(storage, window.AVi18n.t('توفير مخرجات HLS مقارنة بالمصدر'), `${video.rendition_savings_percent}%`);
+        }
 
         // Analytics
         const analytics = document.getElementById('analytics-grid');

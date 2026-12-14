@@ -7,6 +7,26 @@ from studio.core.output_paths import batch_output_directory, single_output_direc
 from studio.core.subtitle_metadata import normalize_language, normalize_subtitle
 
 
+def test_encoder_history_merges_concurrent_samples_with_atomic_replacement(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from studio.core.batch_runner import _persist_encoder_history_sample
+    import json
+
+    path = tmp_path / "encoder_history.json"
+    values = [1.0 + index / 10 for index in range(40)]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(
+            lambda value: _persist_encoder_history_sample(
+                path, "cpu|360p", {"speed_multiplier": value, "encoder": "libx264"}
+            ),
+            values,
+        ))
+    saved = json.loads(path.read_text(encoding="utf-8"))["cpu|360p"]
+    assert saved["samples"] == len(values)
+    assert saved["mean_speed_multiplier"] == round(sum(values) / len(values), 4)
+    assert list(tmp_path.glob(".encoder_history.json.*.tmp")) == []
+
+
 @pytest.mark.parametrize("raw", ["ar", "ara", "arabic", "@ara", "العربية"])
 def test_arabic_subtitle_metadata_is_normalized(raw):
     code, name = normalize_language(raw)

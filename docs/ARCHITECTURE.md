@@ -20,8 +20,10 @@ The local Studio queue and the Platform's server transcode queue remain separate
 
 - `studio/` contains the Windows client, local FastAPI API, queue and batch persistence, encoder, subtitle/font handling, HLS packager, and resumable archive uploader.
 - `backend/` contains the FastAPI Platform, SQLAlchemy models/services, API routes, workers, static player and administration pages, and Alembic migrations.
-- PostgreSQL stores durable library, upload-session, and package metadata. Redis backs job queues, sessions, rate limits, and short-lived playback state.
+- PostgreSQL stores durable library, upload-session, package, subscription, and playback-entitlement data and is the authority for access decisions. Redis backs queues, sessions, rate limits, and data that can be safely rebuilt; stale authorization decisions restored from Redis are not trusted.
 - Nginx fronts the Platform and can serve validated media using internal redirects. The browser player consumes master and rendition HLS playlists.
 - ASS rendering uses browser-side JASSUB/libass support where configured; renderer and font availability depend on the supported browser and package fonts.
 
 Studio sends a finalized archive through the package archive init/chunk/finalize flow. The Platform stages it, validates the declared files and media, and only then marks the package READY. Playback uses viewer/watch authorization and the HLS playlists and segments associated with that READY package.
+
+The optional WordPress bridge maps an external stable identity to a Platform user and synchronizes signed, replay-protected membership events. It uses the same subscription and playback authorization system as local accounts; it does not create a second login or entitlement authority. The bridge stays disabled until an operator supplies the matching HTTPS origin and signing keys.

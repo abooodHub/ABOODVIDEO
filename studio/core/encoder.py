@@ -38,6 +38,25 @@ def can_copy_2160p_video(probe_info: Dict[str, Any], subtitle_mode: str = "softs
     )
 
 
+def can_copy_native_h264_video(
+    probe_info: Dict[str, Any], target_width: int, target_height: int,
+    subtitle_mode: str = "softsub",
+) -> bool:
+    """Copy a browser-safe source into its matching top rung without scaling."""
+    width, height = int(probe_info.get("width", 0) or 0), int(probe_info.get("height", 0) or 0)
+    return bool(
+        subtitle_mode != "hardsub"
+        and width > 0 and height > 0
+        and width <= target_width and height <= target_height
+        and max(width / max(1, target_width), height / max(1, target_height)) >= 0.95
+        and str(probe_info.get("video_codec", "")).lower() == "h264"
+        and str(probe_info.get("pixel_format", "")).lower() == "yuv420p"
+        and str(probe_info.get("video_profile", "")).lower() in {"high", "main", "baseline", "constrained baseline"}
+        and 0 < int(probe_info.get("video_level", 0) or 0) <= 51
+        and 0 < float(probe_info.get("fps", 0) or 0) <= 30
+    )
+
+
 def generate_poster_webp(source_path: Path, duration: float, output_path: Path, process_runner: Optional[Callable[..., Any]] = None) -> Path:
     """Extracts a representative WebP thumbnail image at ~10% timestamp."""
     output_path = Path(output_path).resolve()
@@ -95,6 +114,7 @@ def transcode_package_renditions(
     preset: str = "balanced",
     include_360p: bool = False,
     rate_profile: Optional[Dict[str, Any]] = None,
+    video_codec: str = "h264",
 ) -> Dict[str, Any]:
     """
     Encodes selected video renditions into compliant HLS directories using either
@@ -143,7 +163,10 @@ def transcode_package_renditions(
             raise ValueError("لا توجد جودة إخراج مدعومة لهذا المصدر والإعداد.")
 
     # 3. Resolve only encoders that passed the real FFmpeg runtime probe.
-    actual_encoder = resolve_encoder_choice(encoder_choice)
+    video_codec = str(video_codec or "h264").casefold()
+    if video_codec not in {"h264", "h265"}:
+        raise ValueError("صيغة الفيديو يجب أن تكون h264 أو h265.")
+    actual_encoder = resolve_encoder_choice(encoder_choice, codec_family=video_codec)
 
     # 4. Generate Poster frame first
     poster_path = output_dir / "poster.webp"
@@ -191,15 +214,18 @@ def transcode_package_renditions(
         gop_size = max(1, int(fps * hls_segment_duration))
 
         copy_4k = q_key == "2160p" and can_copy_2160p_video(probe_info, subtitle_mode)
+        copy_native = video_codec == "h264" and (copy_4k or (
+            q_key != "2160p" and can_copy_native_h264_video(probe_info, target_w, target_h, subtitle_mode)
+        ))
         use_cuda_video_path = False
         copy_audio = bool(
-            copy_4k and has_audio
+            has_audio
             and str(probe_info.get("audio_codec", "")).lower() == "aac"
             and int(probe_info.get("audio_channels", 0) or 0) == 2
             and str(probe_info.get("audio_sample_rate", "")) == "48000"
             and str(probe_info.get("audio_profile", "")).lower() in {"lc", "aac lc", ""}
         )
-        if copy_4k:
+        if copy_native:
             cmd = [ffmpeg_bin, "-hide_banner", "-y", "-i", str(source_path),
                    "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy"]
             if has_audio and copy_audio:
@@ -212,9 +238,13 @@ def transcode_package_renditions(
             rendition_methods[q_key] = {
                 "video": "copy",
                 "audio": "copy" if copy_audio or not has_audio else "aac-transcode",
-                "four_k_video_mode": "COPY",
-                "four_k_audio_mode": "COPY" if copy_audio else ("TRANSCODE" if has_audio else "NONE"),
+                "source_video_mode": "COPY",
             }
+            if q_key == "2160p":
+                rendition_methods[q_key].update({
+                    "four_k_video_mode": "COPY",
+                    "four_k_audio_mode": "COPY" if copy_audio else ("TRANSCODE" if has_audio else "NONE"),
+                })
         else:
             source_pixel_format = str(probe_info.get("pixel_format") or "").lower()
             source_is_10bit = bool(probe_info.get("is_10bit")) or "10" in source_pixel_format or "p010" in source_pixel_format
@@ -241,13 +271,16 @@ def transcode_package_renditions(
                 vf_filters.append(build_hardsub_filter(Path(subtitle_path), fonts_dir, hardsub_style))
             cmd.extend(["-vf", ",".join(vf_filters)])
             rendition_encoder = actual_encoder
-            rendition_methods[q_key] = {"video": actual_encoder, "audio": "aac-transcode" if has_audio else "none"}
+            rendition_methods[q_key] = {
+                "video": actual_encoder,
+                "audio": ("copy" if copy_audio else "aac-transcode") if has_audio else "none",
+            }
             if use_cuda_video_path:
                 rendition_methods[q_key].update({"decode": "cuda", "scale": "scale_cuda"})
             if q_key == "2160p":
                 rendition_methods[q_key].update({"four_k_video_mode": "TRANSCODE", "four_k_audio_mode": "TRANSCODE" if has_audio else "NONE"})
 
-        if not copy_4k and actual_encoder.endswith("_nvenc"):
+        if not copy_native and actual_encoder.endswith("_nvenc"):
             nvenc_preset = {"economy": "p3", "balanced": "p5", "quality": "p7"}[preset]
             cmd.extend([
                 "-c:v", actual_encoder,
@@ -260,7 +293,7 @@ def transcode_package_renditions(
             ])
             if not use_cuda_video_path:
                 cmd.extend(["-pix_fmt", "yuv420p"])
-        elif not copy_4k and actual_encoder.endswith("_qsv"):
+        elif not copy_native and actual_encoder.endswith("_qsv"):
             qsv_preset = {"economy": "veryfast", "balanced": "medium", "quality": "slower"}[preset]
             cmd.extend([
                 "-c:v", actual_encoder,
@@ -271,7 +304,7 @@ def transcode_package_renditions(
                 "-bufsize", f"{int(v_bitrate_kbps * 2.0)}k",
                 "-pix_fmt", "nv12",
             ])
-        elif not copy_4k and actual_encoder.endswith("_amf"):
+        elif not copy_native and actual_encoder.endswith("_amf"):
             amf_quality = {"economy": "speed", "balanced": "balanced", "quality": "quality"}[preset]
             cmd.extend([
                 "-c:v", actual_encoder,
@@ -281,30 +314,40 @@ def transcode_package_renditions(
                 "-bufsize", f"{int(v_bitrate_kbps * 2.0)}k",
                 "-pix_fmt", "yuv420p",
             ])
-        elif not copy_4k:
+        elif not copy_native:
             cpu_preset = {"economy": "veryfast", "balanced": "medium", "quality": "slow"}[preset]
-            cmd.extend([
-                "-c:v", actual_encoder,
-                "-preset", cpu_preset,
-                "-b:v", f"{v_bitrate_kbps}k",
-                "-maxrate", f"{int(v_bitrate_kbps * 1.5)}k",
-                "-bufsize", f"{int(v_bitrate_kbps * 2.0)}k",
-                "-pix_fmt", "yuv420p",
-            ])
+            cmd.extend(["-c:v", actual_encoder, "-preset", cpu_preset])
+            if actual_encoder == "libx264" and q_key == "720p":
+                # Server 1.1.8 profile: CRF 20 with a 2x peak and 4x VBV buffer.
+                cmd.extend(["-crf", "20", "-maxrate", f"{int(v_bitrate_kbps * 2)}k",
+                            "-bufsize", f"{int(v_bitrate_kbps * 4)}k"])
+            elif actual_encoder == "libx265":
+                crf_by_quality = {"360p": 28, "480p": 28, "720p": 27, "1080p": 26, "2160p": 24}
+                crf = crf_by_quality.get(q_key, 27) - (1 if fps > 50 else 0)
+                cmd.extend(["-crf", str(crf), "-maxrate", f"{int(v_bitrate_kbps * 1.2)}k",
+                            "-bufsize", f"{int(v_bitrate_kbps * 2)}k"])
+            else:
+                cmd.extend(["-b:v", f"{v_bitrate_kbps}k",
+                            "-maxrate", f"{int(v_bitrate_kbps * 1.5)}k",
+                            "-bufsize", f"{int(v_bitrate_kbps * 2.0)}k"])
+            cmd.extend(["-pix_fmt", "yuv420p"])
 
-        if not copy_4k:
+        if not copy_native:
             cmd.extend([
                 "-force_key_frames", f"expr:gte(t,n_forced*{hls_segment_duration})",
                 "-g", str(gop_size), "-keyint_min", str(gop_size), "-sc_threshold", "0",
             ])
 
-        if has_audio and not copy_4k:
-            cmd.extend([
-                "-c:a", "aac",
-                "-b:a", f"{a_bitrate_kbps}k",
-                "-ar", "48000",
-                "-ac", "2",
-            ])
+        if has_audio and not copy_native:
+            if copy_audio:
+                cmd.extend(["-c:a", "copy"])
+            else:
+                cmd.extend([
+                    "-c:a", "aac",
+                    "-b:a", f"{a_bitrate_kbps}k",
+                    "-ar", "48000",
+                    "-ac", "2",
+                ])
         elif not has_audio:
             cmd.extend(["-an"])
 
@@ -316,7 +359,7 @@ def transcode_package_renditions(
             "-f", "hls",
             "-hls_time", str(hls_segment_duration),
             "-hls_playlist_type", "vod",
-            "-hls_flags", "independent_segments" if not copy_4k else "temp_file",
+            "-hls_flags", "temp_file" if copy_native else "independent_segments",
             "-hls_segment_filename", str(segment_pattern),
             "-progress", "pipe:1",
             str(playlist_file),
@@ -519,7 +562,7 @@ def transcode_package_renditions(
             "quality_label": q_key,
             "width": rend_w,
             "height": rend_h,
-            "video_bitrate_bps": int(probe_info.get("video_bitrate_bps") or spec["video_bitrate_bps"]) if copy_4k else spec["video_bitrate_bps"],
+            "video_bitrate_bps": int(probe_info.get("video_bitrate_bps") or spec["video_bitrate_bps"]) if copy_native else spec["video_bitrate_bps"],
             "audio_bitrate_bps": int(probe_info.get("audio_bitrate_bps") or spec["audio_bitrate_bps"]) if copy_audio else spec["audio_bitrate_bps"],
             "playlist_path": f"{q_key}/index.m3u8",
             "segment_count": seg_count,

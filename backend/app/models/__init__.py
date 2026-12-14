@@ -25,6 +25,7 @@ from app.models.package import (
     PackageFile,
     PackageFileStatus,
 )
+from app.models.subscription import ExternalIdentityLink, SubscriptionPlan, UserSubscription
 
 __all__ = [
     "Base",
@@ -53,4 +54,7 @@ __all__ = [
     "PackageSessionStatus",
     "PackageFile",
     "PackageFileStatus",
+    "SubscriptionPlan",
+    "UserSubscription",
+    "ExternalIdentityLink",
 ]

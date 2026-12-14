@@ -1,0 +1,21 @@
+services:
+  backend:
+    image: aboodvideo-backend:1.1.8-final3-rc3
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+  worker:
+    image: aboodvideo-backend:1.1.8-final3-rc3
+  reconciler:
+    image: aboodvideo-backend:1.1.8-final3-rc3
+  nginx:
+    image: aboodvideo-nginx:1.0.0-final3-rc3
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

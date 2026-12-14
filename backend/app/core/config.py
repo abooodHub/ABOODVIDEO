@@ -34,14 +34,14 @@ class Settings(BaseSettings):
     HSTS_MAX_AGE_SECONDS: int = 31536000
     HSTS_INCLUDE_SUBDOMAINS: bool = False
     TRUSTED_PROXIES: Union[str, List[str]] = Field(
-        default="127.0.0.1,::1,172.28.0.0/16",
+        default="127.0.0.1,::1,172.30.0.0/16",
         description="Comma-separated list of trusted reverse proxy IPs or CIDR networks (strictly loopback & internal Docker bridge)",
     )
 
     # Server Execution & Concurrency
     WEB_CONCURRENCY: int = Field(
-        default=1,
-        description="Number of Uvicorn workers. Default is 1 for 2 vCPU environments.",
+        default=2,
+        description="Number of Uvicorn workers; the measured 200-session profile uses 2 workers with a 2 vCPU API limit.",
     )
     PORT: int = 8000
 
@@ -66,7 +66,8 @@ class Settings(BaseSettings):
     REDIS_HOST: str = "redis"
     REDIS_PORT: int = 6379
     REDIS_PASSWORD: str = ""
-    REDIS_POOL_MAX_CONNECTIONS: int = Field(default=20, ge=1)
+    REDIS_POOL_MAX_CONNECTIONS: int = Field(default=64, ge=1)
+    REDIS_POOL_WAIT_TIMEOUT_SECONDS: float = Field(default=0.25, gt=0, le=5)
     REDIS_QUEUE_URL: str = "redis://redis:6379/0"
     REDIS_SESSION_URL: str = "redis://redis:6379/1"
     REDIS_CACHE_URL: str = "redis://redis:6379/2"
@@ -172,6 +173,7 @@ class Settings(BaseSettings):
     PLAYBACK_COOKIE_NAME: str = "abood_playback"
     PLAYBACK_MAX_CONCURRENT_SESSIONS: int = 5  # per-principal active watch sessions
     PLAYBACK_SLIDING_REFRESH_SECONDS: int = 30  # throttle Redis writes per segment
+    PLAYBACK_AUTHZ_CACHE_SECONDS: int = Field(default=15, ge=1, le=120)
     ENABLE_HLS_ENCRYPTION: bool = False  # Phase 1 AES-128 for NEW encodes only
 
     @field_validator("TRUSTED_PROXIES", mode="before")

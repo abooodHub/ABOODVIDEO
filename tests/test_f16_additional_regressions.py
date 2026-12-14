@@ -116,7 +116,7 @@ async def test_f15_disposable_schema_has_nonnullable_explicit_flag(db_session):
     from sqlalchemy import text
     record=(await db_session.execute(text("SELECT is_nullable,column_default FROM information_schema.columns WHERE table_schema='public' AND table_name='videos' AND column_name='is_test_content'"))).one()
     assert record.is_nullable=="NO" and record.column_default=="false"
-    assert (await db_session.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()=="0019_explicit_test_content"
+    assert (await db_session.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()=="0021_wordpress_membership_sync"
 
 
 @pytest.mark.parametrize("damage",["missing","corrupt"])

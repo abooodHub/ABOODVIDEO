@@ -18,4 +18,4 @@
 
 Other inspection and acceptance utilities remain in `scripts/`. Some access live services or change data; review their targets and inputs before invoking them. They are not runtime dependencies merely because they are in this directory.
 
-Superseded phase demos, episode-specific upload/processing helpers, old installer checks and one-time source-rewrite scripts have been archived locally under ignored `backups/v1_cleanup_<timestamp>/archived/scripts/`. Runtime entrypoints and helpers referenced by current tests remain at their existing paths.
+Some one-time acceptance and migration utilities remain in `scripts/` for reproducibility; they are not runtime dependencies. Review their source, arguments and target before running because some can call live services or modify state. Do not run production or real-media helpers as part of routine unit tests.

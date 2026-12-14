@@ -32,10 +32,23 @@ def evaluate(evidence, migrations=None):
     result['migration_path'] = [node.revision for node in path]
     if path:
         return dict(result, decision='MIGRATION_REQUIRED', reason='Known ancestor; migration and recovery gates still required')
-    if target == '0019_explicit_test_content':
+    if target in {'0019_explicit_test_content', '0020_subscription_playback_plans', '0021_wordpress_membership_sync'}:
         column = next((c for c in db.get('columns', []) if c.get('table') == 'videos' and c.get('column') == 'is_test_content'), None)
         if not column or column.get('type') != 'boolean' or column.get('nullable') != 'NO':
             return dict(result, reason='Revision marker does not match the required non-null boolean videos.is_test_content column')
+    if target in {'0020_subscription_playback_plans', '0021_wordpress_membership_sync'}:
+        tables = set(db.get('tables', []))
+        if not {'subscription_plans', 'user_subscriptions'}.issubset(tables):
+            return dict(result, reason='Revision marker does not match subscription table catalog')
+    if target == '0021_wordpress_membership_sync':
+        tables = set(db.get('tables', []))
+        columns = {(c.get('table'), c.get('column')) for c in db.get('columns', [])}
+        if 'external_identity_links' not in tables or not {
+            ('external_identity_links', 'last_event_sequence'),
+            ('user_subscriptions', 'source'),
+            ('user_subscriptions', 'external_subject'),
+        }.issubset(columns):
+            return dict(result, reason='Revision marker does not match durable WordPress membership sync catalog')
     return dict(result, decision='SCHEMA_GATE_PASS', reason='Known local head and required catalog shape; other deployment gates remain')
 
 

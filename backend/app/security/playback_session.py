@@ -6,8 +6,9 @@ Architecture (Phase 1 - VIP ready):
   VIP subscriber, or anonymous viewer). It is created when an authorized watch
   page is rendered and is carried in the ``abood_playback`` HttpOnly cookie
   (opaque random secret, never exposed to JavaScript).
-- A *session* binds a principal to one video with an entitlement snapshot
-  (max quality, download flag) and lives in Redis with a 15 minute sliding TTL.
+- A *session* binds a principal to one video and lives in Redis with a 15 minute
+  sliding TTL. Subscription and quality permissions are resolved from PostgreSQL
+  for each media request and are never stored as session authority.
 - Every playback resource (master playlist, variants, segments, subtitles,
   fonts, poster, encryption key) is authorized per request:
   the session id in the URL plus the cookie secret are BOTH required, so a
@@ -26,13 +27,17 @@ import uuid
 from typing import Any, Dict, Optional, Tuple
 
 import redis.asyncio as aioredis
-from sqlalchemy import select
+from sqlalchemy import case, exists, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.models.video import Video, VideoStatus, VideoVisibility
+from app.models.video import Video, VideoRendition, VideoSubtitle, VideoStatus, VideoVisibility
 from app.models.user import User, UserRole
+from app.models.audit import AuditLog
+from app.models.setting import SystemSetting
+from app.models.subscription import SubscriptionPlan, UserSubscription
 
 logger = get_logger("playback_session")
 
@@ -46,7 +51,7 @@ QUALITY_RANK = {
     "4K": 2160,
 }
 
-_QUALITY_LABEL_RE = re.compile(r"^(\d{3,4})p?$", re.IGNORECASE)
+_QUALITY_LABEL_RE = re.compile(r"^(\d{3,4})p?(?:-(?:h264|h265))?$", re.IGNORECASE)
 
 
 def quality_rank(label: Optional[str]) -> Optional[int]:
@@ -91,6 +96,59 @@ def _plist_key(principal_hash: str) -> str:
     return f"pb:plist:{principal_hash}"
 
 
+def _user_sessions_key(user_id: str) -> str:
+    return f"pb:user-sessions:{user_id or 'anonymous'}"
+
+
+def _video_sessions_key(video_id: str) -> str:
+    return f"pb:video-sessions:{video_id}"
+
+
+def _authz_snapshot_key(session_id: str) -> str:
+    return f"pb:authz-snapshot:{session_id}"
+
+
+async def invalidate_playback_authz_session(redis_conn: aioredis.Redis, session_id: str) -> None:
+    await redis_conn.delete(_authz_snapshot_key(session_id))
+
+
+async def invalidate_playback_authz_user(redis_conn: aioredis.Redis, user_id: str) -> int:
+    ids = await redis_conn.zrange(_user_sessions_key(str(user_id)), 0, -1)
+    if not ids:
+        return 0
+    pipe = redis_conn.pipeline(transaction=False)
+    for sid in ids:
+        pipe.delete(_authz_snapshot_key(sid))
+    await pipe.execute()
+    return len(ids)
+
+
+async def invalidate_playback_authz_video(redis_conn: aioredis.Redis, video_id: str) -> int:
+    ids = await redis_conn.zrange(_video_sessions_key(str(video_id)), 0, -1)
+    if not ids:
+        return 0
+    pipe = redis_conn.pipeline(transaction=False)
+    for sid in ids:
+        pipe.delete(_authz_snapshot_key(sid))
+    await pipe.execute()
+    return len(ids)
+
+
+async def invalidate_all_playback_authz(redis_conn: aioredis.Redis) -> int:
+    keys = [key async for key in redis_conn.scan_iter(match="pb:authz-snapshot:*")]
+    if keys:
+        await redis_conn.delete(*keys)
+    return len(keys)
+
+
+def invalidate_playback_authz_video_sync(redis_conn, video_id: str) -> int:
+    ids = redis_conn.zrange(_video_sessions_key(str(video_id)), 0, -1)
+    if not ids:
+        return 0
+    keys = [_authz_snapshot_key(sid) for sid in ids]
+    return int(redis_conn.delete(*keys)) if keys else 0
+
+
 def mask_session_for_logs(session_id: Optional[str]) -> str:
     """Short non-reversible identifier for logs."""
     if not session_id or len(session_id) < 8:
@@ -107,6 +165,11 @@ async def create_playback_principal(
     max_quality: str,
     download_allowed: bool,
     concurrent_stream_limit: int,
+    allowed_qualities: Optional[list[str]] = None,
+    allowed_codecs: Optional[list[str]] = None,
+    allow_hdr: bool = False,
+    allow_dolby_vision: bool = False,
+    policy_version: int = 1,
     user_agent: str = "",
     ip: str = "",
     ttl_seconds: Optional[int] = None,
@@ -123,9 +186,6 @@ async def create_playback_principal(
     record = {
         "user_id": user_id or "",
         "external_user_id": external_user_id or "",
-        "plan": plan,
-        "max_quality": max_quality,
-        "download_allowed": "1" if download_allowed else "0",
         "concurrent_stream_limit": str(concurrent_stream_limit),
         "created_at": str(now),
         "expires_at": str(now + ttl),
@@ -145,33 +205,41 @@ async def create_playback_session(
     principal_secret: str,
     video_id,
     generation_id,
-    authorization_type: str,  # "admin" | "share" | "public" | "drive_share"
+    authorization_type: str,  # "admin" | "share" | "public" | "drive_share" | "wordpress"
     share_id: Optional[str] = None,
     viewer_session_id: Optional[str] = None,
     max_quality: str,
+    allowed_qualities: Optional[list[str]] = None,
+    allowed_codecs: Optional[list[str]] = None,
+    allow_hdr: bool = False,
+    allow_dolby_vision: bool = False,
+    policy_version: int = 1,
     download_allowed: bool,
     ttl_seconds: Optional[int] = None,
     drive_share_token: Optional[str] = None,
     drive_share_password_version: Optional[str] = None,
+    external_identity_provider: Optional[str] = None,
+    external_identity_subject: Optional[str] = None,
 ) -> str:
     """Create a playback session bound to the principal's video. Returns session id."""
     ttl = ttl_seconds or settings.PLAYBACK_SESSION_TTL_SECONDS
     ph = _hash_secret(principal_secret)
     sid = secrets.token_urlsafe(18)
     now = int(time.time())
-
+    owner_id = await redis_conn.hget(_pkey(ph), "user_id") or "anonymous"
     record = {
         "principal_hash": ph,
+        "user_id": owner_id,
         "video_id": str(video_id),
         "generation_id": str(generation_id),
         "authorization_type": authorization_type,
         "drive_share_token": drive_share_token or "",
         "drive_share_password_version": drive_share_password_version or "",
+        "external_identity_provider": external_identity_provider or "",
+        "external_identity_subject": external_identity_subject or "",
         "share_id": share_id or "",
         "viewer_session_id": viewer_session_id or "",
-        "max_quality": max_quality,
-        "max_quality_rank": str(quality_rank(max_quality) or 0),
-        "download_allowed": "1" if download_allowed else "0",
+        "signed_capability": "1",
         "created_at": str(now),
         "expires_at": str(now + ttl),
         "last_seen_at": str(now),
@@ -194,11 +262,35 @@ async def create_playback_session(
         local excess = redis.call('ZCARD', KEYS[2]) - cap
         if excess > 0 then
             for _, old in ipairs(redis.call('ZRANGE', KEYS[2], 0, excess - 1)) do
-                redis.call('DEL', 'pb:sess:' .. old)
+                local oldkey = 'pb:sess:' .. old
+                local olduser = redis.call('HGET', oldkey, 'user_id')
+                local oldvideo = redis.call('HGET', oldkey, 'video_id')
+                if olduser then redis.call('ZREM', 'pb:user-sessions:' .. olduser, old) end
+                if oldvideo then redis.call('ZREM', 'pb:video-sessions:' .. oldvideo, old) end
+                redis.call('DEL', oldkey)
                 redis.call('ZREM', KEYS[2], old)
             end
         end
         redis.call('EXPIRE', KEYS[2], ARGV[2])
+        local user = redis.call('HGET', KEYS[1], 'user_id') or 'anonymous'
+        local video = redis.call('HGET', KEYS[1], 'video_id')
+        local userkey = 'pb:user-sessions:' .. user
+        redis.call('ZADD', userkey, ARGV[4], ARGV[1])
+        if video then redis.call('ZADD', 'pb:video-sessions:' .. video, ARGV[4], ARGV[1]) end
+        local user_excess = redis.call('ZCARD', userkey) - cap
+        if user_excess > 0 then
+            for _, old in ipairs(redis.call('ZRANGE', userkey, 0, user_excess - 1)) do
+                local oldkey = 'pb:sess:' .. old
+                local oldph = redis.call('HGET', oldkey, 'principal_hash')
+                local oldvideo = redis.call('HGET', oldkey, 'video_id')
+                if oldph then redis.call('ZREM', 'pb:plist:' .. oldph, old) end
+                if oldvideo then redis.call('ZREM', 'pb:video-sessions:' .. oldvideo, old) end
+                redis.call('DEL', oldkey)
+                redis.call('ZREM', userkey, old)
+            end
+        end
+        redis.call('EXPIRE', userkey, ARGV[2])
+        if video then redis.call('EXPIRE', 'pb:video-sessions:' .. video, ARGV[2]) end
         return 1
     """, 3, _skey(sid), plist, _pkey(ph), sid, ttl, limit, time.time(),
         *[item for pair in record.items() for item in pair])
@@ -207,7 +299,16 @@ async def create_playback_session(
 
 async def revoke_playback_session(redis_conn: aioredis.Redis, session_id: str) -> None:
     """Revoke a single playback session immediately."""
+    record = await redis_conn.hgetall(_skey(session_id))
+    if record:
+        secret = await redis_conn.hget(_pkey(record.get("principal_hash", "")), "user_id")
+        pipe = redis_conn.pipeline(transaction=False)
+        pipe.zrem(_plist_key(record.get("principal_hash", "")), session_id)
+        pipe.zrem(_user_sessions_key(secret or "anonymous"), session_id)
+        pipe.zrem(_video_sessions_key(record.get("video_id", "")), session_id)
+        await pipe.execute()
     await redis_conn.delete(_skey(session_id))
+    await invalidate_playback_authz_session(redis_conn, session_id)
 
 
 async def revoke_playback_principal(redis_conn: aioredis.Redis, principal_secret: str) -> None:
@@ -217,12 +318,13 @@ async def revoke_playback_principal(redis_conn: aioredis.Redis, principal_secret
     sids = await redis_conn.zrange(plist, 0, -1)
     if sids:
         for sid in sids:
-            await redis_conn.delete(_skey(sid))
+            await redis_conn.delete(_skey(sid), _authz_snapshot_key(sid))
         await redis_conn.delete(plist)
     await redis_conn.delete(_pkey(ph))
 
 
-async def _sliding_refresh(redis_conn: aioredis.Redis, sid: str, ph: str, ttl: int) -> None:
+async def _sliding_refresh(redis_conn: aioredis.Redis, sid: str, ph: str, ttl: int,
+                           session: Dict[str, str]) -> None:
     """Extend session and principal lifetime (15 minute sliding expiry)."""
     now = int(time.time())
     pipe = redis_conn.pipeline(transaction=False)
@@ -231,6 +333,14 @@ async def _sliding_refresh(redis_conn: aioredis.Redis, sid: str, ph: str, ttl: i
     pipe.hset(_pkey(ph), mapping={"last_seen_at": str(now), "expires_at": str(now + ttl)})
     pipe.expire(_pkey(ph), ttl)
     pipe.expire(_plist_key(ph), ttl)
+    if session:
+        user_key = _user_sessions_key(session.get("user_id", "anonymous"))
+        pipe.zadd(user_key, {sid: now})
+        pipe.expire(user_key, ttl)
+        if session.get("video_id"):
+            video_key = _video_sessions_key(session["video_id"])
+            pipe.zadd(video_key, {sid: now})
+            pipe.expire(video_key, ttl)
     await pipe.execute()
 
 
@@ -248,9 +358,15 @@ async def verify_playback_session(
     if not session_id or not principal_secret:
         return None, "missing_credentials"
 
-    s = await redis_conn.hgetall(_skey(session_id))
+    read_pipe = redis_conn.pipeline(transaction=False)
+    read_pipe.hgetall(_skey(session_id))
+    read_pipe.hgetall(_pkey(_hash_secret(principal_secret)))
+    s, p = await read_pipe.execute()
     if not s:
         return None, "session_not_found"
+    requires_signed_capability = (
+        s.get("signed_capability") == "1" or "allowed_qualities" in s
+    )
     if s.get("revoked") == "1":
         return None, "session_revoked"
 
@@ -262,7 +378,6 @@ async def verify_playback_session(
     if s.get("principal_hash") != ph:
         return None, "principal_mismatch"
 
-    p = await redis_conn.hgetall(_pkey(ph))
     if not p:
         return None, "principal_not_found"
     if p.get("revoked") == "1":
@@ -270,30 +385,112 @@ async def verify_playback_session(
     if now > int(p.get("expires_at", "0")):
         return None, "principal_expired"
 
-    # Local identities remain revocable after the short-lived Redis capability
-    # was issued. Re-evaluate account state and quality caps for each media
-    # authorization so disabling/downgrading an account takes effect promptly.
+    # Redis snapshots may be restored from before a cancellation. Redis proves
+    # only that a short-lived session exists; the account, subscription, video,
+    # rendition, and policy decisions below are read live from PostgreSQL.
     principal_user = None
     principal_user_id = p.get("user_id")
+    principal_uuid = None
     if principal_user_id:
         try:
             principal_uuid = uuid.UUID(principal_user_id)
         except (ValueError, TypeError, AttributeError):
             return None, "principal_corrupt"
-        principal_user = await db.scalar(select(User).where(User.id == principal_uuid))
-        if not principal_user or not principal_user.is_active or principal_user.role == UserRole.BANNED:
+
+    revoked_expr = exists(select(AuditLog.id).where(
+        AuditLog.action == "playback.session.ended",
+        AuditLog.target_entity == "playback_session",
+        AuditLog.target_id == session_id,
+    ))
+    free_plan_cte = (
+        select(SubscriptionPlan)
+        .where(SubscriptionPlan.code == "FREE")
+        .with_for_update(read=True, of=SubscriptionPlan)
+        .cte("playback_free_plan")
+    )
+    free_plan_alias = aliased(SubscriptionPlan, free_plan_cte)
+
+    if principal_uuid is not None:
+        # Keep row-share locks through the complete DB decision, while fetching
+        # user, newest local/WP assignment, its plan, FREE fallback and durable
+        # revocation in one round trip. The dependent materialized CTEs preserve
+        # lock order; no authorization decision is cached in Redis.
+        user_cte = (
+            select(User).where(User.id == principal_uuid)
+            .with_for_update(read=True, of=User)
+            .cte("playback_locked_user")
+        )
+        user_alias = aliased(User, user_cte)
+        sub_cte = (
+            select(UserSubscription)
+            .join(user_cte, UserSubscription.user_id == user_cte.c.id)
+            .where(UserSubscription.source.in_(("local", "wordpress")))
+            .order_by(
+                case((UserSubscription.source == "local", 0), else_=1),
+                UserSubscription.created_at.desc(), UserSubscription.id.desc(),
+            )
+            .limit(1)
+            .with_for_update(read=True, of=UserSubscription)
+            .cte("playback_locked_subscription")
+        )
+        sub_alias = aliased(UserSubscription, sub_cte)
+        plan_cte = (
+            select(SubscriptionPlan)
+            .join(sub_cte, SubscriptionPlan.id == sub_cte.c.plan_id)
+            .with_for_update(read=True, of=SubscriptionPlan)
+            .cte("playback_locked_plan")
+        )
+        plan_alias = aliased(SubscriptionPlan, plan_cte)
+        auth_statement = (
+            select(user_alias, sub_alias, plan_alias, free_plan_alias, revoked_expr.label("revoked"))
+            .select_from(user_cte)
+            .outerjoin(sub_cte, true())
+            .outerjoin(plan_cte, true())
+            .outerjoin(free_plan_cte, true())
+        )
+        auth_row = (await db.execute(auth_statement)).first()
+        if auth_row is None:
             return None, "principal_revoked"
-        if s.get("authorization_type") == "admin" and principal_user.role not in (UserRole.OWNER, UserRole.ADMIN):
+        principal_user, subscription_row, subscription_plan, free_plan, revoked = auth_row
+        if revoked:
+            return None, "session_revoked"
+        if not principal_user.is_active or principal_user.role == UserRole.BANNED:
+            return None, "principal_revoked"
+        if (s.get("authorization_type") == "admin"
+                and principal_user.role not in (UserRole.OWNER, UserRole.ADMIN)):
             return None, "admin_authority_revoked"
-        from app.services.entitlements import playback_entitlement_for_user
-        current_rank = quality_rank(playback_entitlement_for_user(principal_user).max_quality) or 0
-        snapshot_rank = int(s.get("max_quality_rank") or 0)
-        s["max_quality_rank"] = str(min(snapshot_rank, current_rank))
+    else:
+        auth_row = (await db.execute(
+            select(free_plan_alias, revoked_expr.label("revoked")).select_from(free_plan_cte)
+        )).first()
+        if auth_row is None:
+            return None, "authorization_policy_unavailable"
+        free_plan, revoked = auth_row
+        subscription_row = subscription_plan = None
+        if revoked:
+            return None, "session_revoked"
+
+    from app.services.entitlements import (
+        _free_entitlement, _resolve_subscription_rows, playback_entitlement_for_user,
+    )
+    if principal_user and principal_user.role in (UserRole.OWNER, UserRole.ADMIN):
+        current_entitlement = playback_entitlement_for_user(principal_user)
+    else:
+        legacy_entitlement = playback_entitlement_for_user(principal_user)
+        current_entitlement = _resolve_subscription_rows(
+            principal_user, subscription_row, subscription_plan, free_plan, legacy_entitlement,
+        ) if free_plan is not None else _free_entitlement()
+    s["max_quality_rank"] = str(quality_rank(current_entitlement.max_quality) or 0)
+    s["allowed_qualities"] = json.dumps(list(current_entitlement.allowed_qualities))
+    s["allowed_codecs"] = json.dumps(list(current_entitlement.allowed_codecs))
+    s["allow_hdr"] = "1" if current_entitlement.allow_hdr else "0"
+    s["allow_dolby_vision"] = "1" if current_entitlement.allow_dolby_vision else "0"
+    s["policy_version"] = str(current_entitlement.policy_version)
+    s["plan"] = current_entitlement.plan.lower()
+    p["plan"] = current_entitlement.plan.lower()
 
     ttl = settings.PLAYBACK_SESSION_TTL_SECONDS
     renew_cookie = now - int(s.get("last_seen_at", "0")) >= settings.PLAYBACK_SLIDING_REFRESH_SECONDS
-    if renew_cookie:
-        await _sliding_refresh(redis_conn, session_id, ph, ttl)
 
     # Live database state verification (same guarantees as legacy tokens)
     try:
@@ -302,9 +499,31 @@ async def verify_playback_session(
     except (KeyError, ValueError, AttributeError):
         return None, "session_corrupt"
 
-    stmt = select(Video).where(Video.id == video_id)
-    result = await db.execute(stmt)
-    video = result.scalar_one_or_none()
+    # One join replaces separate Video and ready-rendition round trips while
+    # keeping every authorization decision grounded in the current DB state.
+    from app.models.setting import SystemSetting
+    from app.services.geo_access import parse_geo_policy
+    from app.api.v1.playback import _PLAYBACK_QUALITY_SETTING, _parse_viewer_quality_policy
+    quality_policy_value = select(SystemSetting.value).where(
+        SystemSetting.key == _PLAYBACK_QUALITY_SETTING
+    ).scalar_subquery()
+    geo_policy_value = select(SystemSetting.value).where(
+        SystemSetting.key == "playback.geo_block_policy"
+    ).scalar_subquery()
+    transfer_policy_value = select(SystemSetting.value).where(
+        SystemSetting.key == "transfer_policy"
+    ).scalar_subquery()
+    joined_rows = (await db.execute(
+        select(Video, VideoRendition, quality_policy_value.label("quality_policy"),
+               geo_policy_value.label("geo_policy"), transfer_policy_value.label("transfer_policy"),
+               VideoSubtitle)
+        .outerjoin(VideoRendition, (VideoRendition.video_id == Video.id) & VideoRendition.is_ready.is_(True))
+        .outerjoin(VideoSubtitle, (VideoSubtitle.video_id == Video.id)
+                   & VideoSubtitle.is_playable.is_(True)
+                   & VideoSubtitle.webvtt_path.is_not(None))
+        .where(Video.id == video_id)
+    )).all()
+    video = joined_rows[0][0] if joined_rows else None
 
     if not video or video.status != VideoStatus.READY or video.trashed_at is not None:
         return None, "video_unavailable"
@@ -329,6 +548,19 @@ async def verify_playback_session(
             from app.security.playback_token import ViewerSessionManager
             if not await ViewerSessionManager.has_password_access(redis_conn, s.get("viewer_session_id"), video.id):
                 return None, "password_required"
+    elif auth_type == "wordpress":
+        # WordPress is an identity bridge only. The linked platform account and
+        # live subscription remain authoritative for every media request.
+        from app.models.subscription import ExternalIdentityLink
+        provider = s.get("external_identity_provider", "")
+        subject = s.get("external_identity_subject", "")
+        link = await db.scalar(select(ExternalIdentityLink).where(
+            ExternalIdentityLink.provider == provider,
+            ExternalIdentityLink.external_subject == subject,
+            ExternalIdentityLink.user_id == principal_user.id if principal_user else false(),
+        )) if provider and subject and principal_user else None
+        if not link or video.visibility != VideoVisibility.PRIVATE or video.share_revoked:
+            return None, "external_identity_revoked"
     elif auth_type != "admin":
         if video.visibility == VideoVisibility.PRIVATE:
             return None, "private_video"
@@ -337,7 +569,47 @@ async def verify_playback_session(
             if not video.share_id or video.share_id != token_share_id or video.share_revoked:
                 return None, "share_revoked"
 
-    return {"video": video, "session": s, "principal": p, "renew_cookie": renew_cookie}, None
+    # Entitlement values in ``s`` are request-local only. Refresh the Redis
+    # optimization from DB state, but never read it as authority on a later
+    # request: an RDB restore must not revive permissions. This request-local
+    # copy avoids duplicate rendition-policy queries within this same request.
+    rendition_rows = [row[1] for row in joined_rows if row[1] is not None]
+    quality_policy = joined_rows[0][2] if joined_rows else None
+    geo_policy = joined_rows[0][3] if joined_rows else None
+    from app.api.v1.admin_transfer_settings import parse_transfer_policy
+    transfer_policy = parse_transfer_policy(joined_rows[0][4] if joined_rows else None)
+    subtitle_rows = {str(row[5].id): row[5] for row in joined_rows if row[5] is not None}
+    snapshot = {
+        "verified_at": now,
+        "entitlement_allowed_qualities": json.loads(s.get("allowed_qualities", "[]")),
+        "entitlement_policy_version": int(s.get("policy_version") or 1),
+        "global_allowed": sorted(_parse_viewer_quality_policy(quality_policy)),
+        "geo_policy": parse_geo_policy(geo_policy),
+        "transfer_policy": transfer_policy,
+        "subtitles": [{
+            "id": str(sub.id), "label": sub.label, "language_code": sub.language_code,
+            "is_default": bool(sub.is_default), "is_forced": bool(sub.is_forced),
+            "created_at": sub.created_at,
+        } for sub in subtitle_rows.values()],
+        "renditions": [{
+            "id": str(r.id), "quality_label": r.quality_label,
+            "resolution_width": r.resolution_width, "resolution_height": r.resolution_height,
+            "is_vip_only": bool(r.is_vip_only), "is_ready": bool(r.is_ready),
+            "video_codec": r.video_codec, "audio_codec": r.audio_codec,
+            "playlist_path": r.playlist_path, "size_bytes": r.size_bytes,
+        } for r in rendition_rows],
+    }
+    # Finish the authoritative PostgreSQL decision before waiting on Redis or
+    # allowing a response body to stream. The locks held by the subscription
+    # read remain active through the full decision, then the connection returns
+    # to the pool instead of being pinned for the rest of the HTTP response.
+    if hasattr(db, "in_transaction") and db.in_transaction():
+        await db.commit()
+    if renew_cookie:
+        await _sliding_refresh(redis_conn, session_id, ph, ttl, s)
+    return {"video": video, "session": s, "principal": p, "principal_user": principal_user,
+            "renew_cookie": renew_cookie, "authz_snapshot": snapshot,
+            "requires_signed_capability": requires_signed_capability}, None
 
 
 def session_allows_quality(session: Dict[str, str], subpath: str) -> bool:
@@ -347,7 +619,19 @@ def session_allows_quality(session: Dict[str, str], subpath: str) -> bool:
     if req is None:
         return True  # non-quality-scoped asset (subtitles, fonts, poster, root)
     allowed = int(session.get("max_quality_rank") or 0)
-    return req <= allowed
+    if req > allowed:
+        return False
+    try:
+        listed = json.loads(session.get("allowed_qualities", "[]"))
+    except (TypeError, ValueError):
+        listed = []
+    # Older Redis records predate explicit quality lists and use the rank cap.
+    if not listed:
+        return True
+    listed_ranks = [quality_rank(item) for item in listed if quality_rank(item)]
+    # A real source rendition can be below the lowest named ladder rung. It
+    # remains playable when it is below the plan's minimum permitted quality.
+    return req < min(listed_ranks, default=0) or req in listed_ranks
 
 
 def build_playback_cookie(secret: str, max_age: int) -> str:

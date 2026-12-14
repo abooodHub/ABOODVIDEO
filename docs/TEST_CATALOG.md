@@ -1,16 +1,16 @@
 # Test catalog
 
-`pytest.ini` discovers tests under `tests/`. Use `python scripts/run_tests.py` with the isolated PostgreSQL and Redis configuration in [DEVELOPMENT.md](DEVELOPMENT.md). The harness guards service targets and isolates Studio data and generated storage.
+`pytest.ini` discovers tests under `tests/`. Use `python scripts/run_tests.py` with disposable PostgreSQL and Redis services as described in [DEVELOPMENT.md](DEVELOPMENT.md). The runner guards service targets and isolates Studio data and generated storage. The CI workflow runs the unit/integration suite and a selected Chromium regression group.
 
-| Area | Representative files |
-| --- | --- |
-| Hidden public pages | `test_hidden_home.py`, `test_admin_console_policy.py` |
-| Authentication and administration | `test_admin_auth_and_management.py`, `test_admin_navigation.py`, `test_admin_security_browser_regression.py` |
-| Upload and processing | `test_upload_resumable.py`, `test_upload_processing_choice.py`, `test_ready_import.py`, `test_transcoding_pipeline.py` |
-| Playback and access | `test_secure_playback_and_subtitles.py`, `test_embed_route.py`, `test_share_lifecycle.py`, `test_player_*` |
-| Studio core and queue | `test_studio_core.py`, `test_season_batch_*`, `test_paused_batch_startup.py`, `test_processing_history_compat.py` |
-| Studio import and upload | `test_studio_import_*`, `test_studio_archive_upload.py`, `test_studio_data_integrity.py` |
-| Release and publication | `test_studio_release.py`, `test_release_schema_gate.py`, `test_github_readiness.py` |
-| Opt-in integration and stability | `test_real_platform_*`, `test_studio_packaged_release.py`, `test_full_length_stability.py` |
+| Category | Representative files / command | Notes |
+| --- | --- | --- |
+| Unit tests | `test_config.py`, `test_playback_inspector.py`, `test_transcoder_storage_efficiency.py`, `test_studio_core.py` | Fast checks of individual services, encoders, authorization and state transitions |
+| Integration tests | `test_ready_import.py`, `test_upload_resumable.py`, `test_real_platform_integration.py`, `test_external_membership_sync.py`, `test_f16_migration_upgrade.py` | Database/API/media flows; real-platform cases require isolated owned staging |
+| Security tests | `test_secure_playback_and_subtitles.py`, `test_playback_subscription_security.py`, `test_admin_security_browser_regression.py`, `test_nginx_real_ip_configuration.py`, `test_share_security_improvements.py` | JWT, HLS, subscription changes, embed, proxy and private-media controls |
+| Browser tests | `test_player_ass_browser.py`, `test_player_v2_browser.py`, `test_localization_browser.py`, `test_viewer_website_browser.py`, `.github/workflows/checks.yml` | Require Chromium; selected browser tests are explicitly enabled in CI or by `ABOODVIDEO_RUN_BROWSER_TEST=1` |
+| Performance / stability | `scripts/benchmark_hls_policy.py`, `test_full_length_stability.py`, `test_studio_packaged_release.py` | Opt-in load, long-media and packaged-app suites; use disposable media and staging only |
+| Release tests | `test_studio_release.py`, `test_release_schema_gate.py`, `test_github_readiness.py`, `scripts/check_release_schema_compatibility.py` | Package metadata, schema compatibility, publication and secret checks |
 
-Browser tests require Chromium and explicit enablement where specified. Real-media/load/packaged-app suites require separate opt-in and owned disposable staging; see [tests/REAL_INTEGRATION.md](../tests/REAL_INTEGRATION.md). Routine tests use short synthetic media and generated font fixtures. Test names containing historical phase identifiers remain unchanged to preserve regression coverage and invocation paths.
+Related coverage includes administration, hidden public routes, season batches, Studio import, archive upload, data integrity, processing recovery, localization, health/readiness, migration and rollback. Test filenames with historical phase identifiers remain stable to preserve existing invocation paths.
+
+The full automated suite on a clean RC4 source export completed with **724 passed, 74 skipped, 15 warnings, and 2 subtests passed** after migrating an isolated database through 0021. A separate Chromium CI group completed with **11 passed, 1 warning**. The 74 skips are not counted as passes; they include opt-in browser checks, special-host acceptance, unavailable original long media/fonts, and packaged Studio/Docker scenarios. The warnings are third-party deprecations from OpenTelemetry, Starlette/httpx and websockets/uvicorn. Repeat both groups after source changes that can affect them.

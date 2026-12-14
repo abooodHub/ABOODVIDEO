@@ -9,6 +9,7 @@ import math
 import uuid
 import queue
 import threading
+import re
 from collections import deque
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple, Callable
@@ -16,6 +17,7 @@ from typing import Dict, Any, List, Optional, Tuple, Callable
 from app.core.config import settings, LADDER_PRESETS
 from app.core.logging import logger
 from app.core.exceptions import AboodVideoException
+from app.v2.domain.encoding import EncoderDevice, ffmpeg_preset
 
 
 class TranscodeError(AboodVideoException):
@@ -138,6 +140,9 @@ def probe_source(source_path: Path) -> Dict[str, Any]:
         "bitrate": bitrate,
         "fps": fps,
         "video_codec": video_stream.get("codec_name", "unknown"),
+        "pixel_format": video_stream.get("pix_fmt"),
+        "field_order": video_stream.get("field_order", "progressive"),
+        "profile": video_stream.get("profile"),
         "has_audio": has_audio,
         "audio_codec": audio_codec,
         "audio_bitrate": audio_bitrate,
@@ -214,6 +219,68 @@ def select_quality_ladder(width: int, height: int, source_bitrate: Optional[int]
     return ladder
 
 
+def plan_codec_renditions(ladder: List[Dict[str, Any]], probe: Dict[str, Any], codec_family: str) -> List[Dict[str, Any]]:
+    """Keep a compatible native-size source rendition and add one H.264 fallback for HEVC clients."""
+    planned = [dict(item) for item in ladder]
+    source_codec = str(probe.get("video_codec") or "").lower()
+    pix_fmt = str(probe.get("pixel_format") or "").lower()
+    audio_codec = str(probe.get("audio_codec") or "").lower()
+    pixel_format_compatible = pix_fmt in {"yuv420p", "yuvj420p"} or (source_codec == "hevc" and pix_fmt == "yuv420p10le")
+    source_compatible = (
+        source_codec in {"h264", "hevc"}
+        and pixel_format_compatible
+        and str(probe.get("field_order") or "progressive").lower() in {"progressive", "unknown"}
+    )
+    if source_compatible and planned:
+        native = max(planned, key=lambda item: item["height"])
+        if native["height"] == int(probe.get("height") or 0) and native["width"] == int(probe.get("width") or 0):
+            native.update({
+                "copy_source_video": True,
+                "video_codec_family": "h264" if source_codec == "h264" else "h265",
+                "video_codec_expected": source_codec,
+                "copy_source_audio": audio_codec == "aac" or not probe.get("has_audio"),
+                "is_vip_only": native.get("is_vip_only", False),
+            })
+
+    if codec_family == "h265" and planned:
+        free_limit = int(str(settings.FREE_MAX_QUALITY).lower().removesuffix("p"))
+        if not any(item.get("video_codec_family") == "h264" and item["height"] <= free_limit for item in planned):
+            fallback_candidates = [item for item in planned if item["height"] <= free_limit]
+            fallback_source = max(fallback_candidates or planned, key=lambda item: item["height"])
+            fallback = dict(fallback_source)
+            fallback["quality_label"] = f"{fallback_source['quality_label']}-h264"
+            fallback.update({
+                "copy_source_video": False,
+                "copy_source_audio": False,
+                "video_codec": "libx264",
+                "video_codec_family": "h264",
+                "video_codec_expected": "h264",
+            })
+            planned.append(fallback)
+
+    for item in planned:
+        item.setdefault("video_codec_family", codec_family)
+        item.setdefault("video_codec_expected", "hevc" if codec_family == "h265" else "h264")
+        item.setdefault("copy_source_video", False)
+        item.setdefault("copy_source_audio", False)
+    return planned
+
+
+def h265_crf_for_rendition(rendition: Dict[str, Any], probe: Dict[str, Any], bitrate_percent: int = 100) -> int:
+    """Choose a bounded quality target by output size, frame rate, and source complexity."""
+    height = int(rendition.get("height") or 720)
+    base_crf = 28 if height <= 360 else 27 if height <= 720 else 26 if height <= 1080 else 25 if height <= 1440 else 24
+    fps = float(probe.get("fps") or 25)
+    frame_offset = -1 if fps > 50 else 0
+    bitrate_offset = round((100 - max(50, min(150, int(bitrate_percent)))) * 0.06)
+    return max(18, min(30, base_crf + frame_offset + bitrate_offset))
+
+
+def h264_crf_for_rendition(rendition: Dict[str, Any]) -> Optional[int]:
+    """Use the measured quality target for software H.264 720p outputs only."""
+    return 23 if int(rendition.get("height") or 0) == 720 else None
+
+
 def calculate_peak_disk_requirement(
     source_size: int,
     duration: float,
@@ -279,6 +346,14 @@ def derive_rfc6381_codecs(segment_path: Path, has_audio: bool) -> str:
             streams = data.get("streams", [])
             if streams:
                 v = streams[0]
+                if v.get("codec_name") == "hevc":
+                    profile_str = v.get("profile", "").lower()
+                    try:
+                        level_val = int(v.get("level", 120) or 120)
+                    except (TypeError, ValueError):
+                        level_val = 120
+                    codec = f"hvc1.2.4.L{level_val}.B0" if "10" in profile_str else f"hvc1.1.6.L{level_val}.B0"
+                    return f"{codec},mp4a.40.2" if has_audio else codec
                 profile_str = v.get("profile", "").lower()
                 level_val = v.get("level", 31)
 
@@ -350,9 +425,10 @@ def generate_master_playlist(
     lines = [
         "#EXTM3U",
         "#EXT-X-VERSION:6",
-        "#EXT-X-INDEPENDENT-SEGMENTS",
         "",
     ]
+    if not any(r.get("copy_source_video") for r in rendition_configs):
+        lines.insert(2, "#EXT-X-INDEPENDENT-SEGMENTS")
     for r in rendition_configs:
         bandwidth = int((r["video_bitrate_kbps"] + (r.get("audio_bitrate_kbps") or 0)) * 1000)
         res_w = r["width"]
@@ -389,6 +465,13 @@ def verify_transcoded_output(
     if not poster_path.exists() or poster_path.stat().st_size == 0:
         logger.warning("poster.webp missing or empty during verification")
 
+    master_text = master_path.read_text(encoding="utf-8")
+    master_variants = re.findall(r"#EXT-X-STREAM-INF:([^\r\n]+)[\r\n]+([^\r\n]+)", master_text)
+    expected_uris = {f"{item['quality_label']}/index.m3u8" for item in ladder}
+    actual_uris = {uri.strip() for _, uri in master_variants}
+    if not master_text.startswith("#EXTM3U") or actual_uris != expected_uris or len(master_variants) != len(ladder):
+        raise TranscodeError("Verification failed: master playlist variants do not match the output ladder", error_code="VERIFY_MASTER_VARIANTS")
+
     for r in ladder:
         q_dir = temp_dir / r["quality_label"]
         idx_path = q_dir / "index.m3u8"
@@ -405,17 +488,35 @@ def verify_transcoded_output(
         if not segments:
             raise TranscodeError(f"Verification failed: no segments found for {r['quality_label']}", error_code="VERIFY_NO_SEGMENTS")
 
+        total_duration = 0.0
+        referenced_segments = set()
+        for line in content.splitlines():
+            if line.startswith("#EXTINF:"):
+                try:
+                    total_duration += float(line.split(":", 1)[1].split(",", 1)[0])
+                except ValueError as exc:
+                    raise TranscodeError(f"Verification failed: malformed duration in {r['quality_label']}", error_code="VERIFY_PLAYLIST_DURATION") from exc
+            elif line.strip() and not line.startswith("#"):
+                segment_path = (q_dir / line.strip()).resolve()
+                try:
+                    segment_path.relative_to(q_dir.resolve())
+                except ValueError as exc:
+                    raise TranscodeError(f"Verification failed: unsafe segment path in {r['quality_label']}", error_code="VERIFY_SEGMENT_PATH") from exc
+                referenced_segments.add(segment_path.name)
+
         # Test first, middle, and last segments
-        sample_indices = [0, len(segments) // 2, len(segments) - 1]
-        for s_idx in set(sample_indices):
-            seg_file = q_dir / segments[s_idx]
+        for seg_name in referenced_segments:
+            seg_file = q_dir / seg_name
             if not seg_file.exists() or seg_file.stat().st_size == 0:
-                raise TranscodeError(f"Verification failed: segment {segments[s_idx]} missing or empty", error_code="VERIFY_SEGMENT_EMPTY")
+                raise TranscodeError(f"Verification failed: segment {seg_name} missing or empty", error_code="VERIFY_SEGMENT_EMPTY")
 
             cmd = ["ffprobe", "-v", "quiet", "-show_entries", "format=duration", "-print_format", "json", str(seg_file.resolve())]
             res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
             if res.returncode != 0:
-                raise TranscodeError(f"Verification failed: segment {segments[s_idx]} not decodable", error_code="VERIFY_SEGMENT_CORRUPT")
+                raise TranscodeError(f"Verification failed: segment {seg_name} not decodable", error_code="VERIFY_SEGMENT_CORRUPT")
+
+        if not math.isclose(total_duration, source_duration, rel_tol=0.15, abs_tol=1.0):
+            raise TranscodeError(f"Verification failed: duration mismatch for {r['quality_label']}", error_code="VERIFY_DURATION_MISMATCH")
 
 
 def safe_kill_process_group(proc: subprocess.Popen) -> None:
@@ -466,7 +567,12 @@ def execute_transcode_rendition(
     encoding_config = encoding_config or {}
     seg_time = int(encoding_config.get("segment_duration_seconds", settings.HLS_SEGMENT_DURATION_SECONDS))
     threads = int(encoding_config.get("threads", settings.FFMPEG_THREADS))
-    preset = str(encoding_config.get("preset", settings.FFMPEG_PRESET))
+    device = EncoderDevice(encoding_config.get("acceleration", "cpu"))
+    video_encoder = str(rendition.get("video_codec") or encoding_config.get("video_codec", "libx264"))
+    if video_encoder not in {"libx264", "libx265", "h264_nvenc", "hevc_nvenc"}:
+        raise TranscodeError("Unsupported video encoder in transcode plan", error_code="ENCODER_UNSUPPORTED")
+    preset_device = device if video_encoder in {"h264_nvenc", "hevc_nvenc"} else EncoderDevice.CPU
+    preset = ffmpeg_preset(str(encoding_config.get("preset", settings.FFMPEG_PRESET)), preset_device)
     gop_size = int(fps * seg_time)
 
     cmd = [
@@ -476,28 +582,46 @@ def execute_transcode_rendition(
         "-threads", str(threads),
         "-filter_threads", str(threads),
         "-i", str(source_path.resolve()),
-        "-vf", f"scale={rendition['width']}:{rendition['height']}",
-        "-c:v", "libx264",
-        # FFmpeg options before -i apply to decoding only. Bound x264's
-        # output threads too, otherwise concurrent jobs each auto-size to host CPU.
-        "-threads:v", str(threads),
-        "-preset", preset,
-        "-b:v", f"{rendition['video_bitrate_kbps']}k",
-        "-maxrate", f"{int(rendition['video_bitrate_kbps'] * 1.5)}k",
-        "-bufsize", f"{int(rendition['video_bitrate_kbps'] * 2.0)}k",
-        "-force_key_frames", f"expr:gte(t,n_forced*{seg_time})",
-        "-g", str(gop_size),
-        "-keyint_min", str(gop_size),
-        "-sc_threshold", "0",
     ]
 
-    if has_audio:
+    copy_video = bool(rendition.get("copy_source_video"))
+    if copy_video:
+        cmd.extend(["-map", "0:v:0", "-c:v", "copy"])
+    else:
         cmd.extend([
-            "-c:a", "aac",
-            "-b:a", f"{rendition['audio_bitrate_kbps']}k",
-            "-ar", "48000",
-            "-ac", "2",
+            "-map", "0:v:0",
+            "-vf", f"scale={rendition['width']}:{rendition['height']}",
+            "-c:v", video_encoder,
+            "-preset", preset,
         ])
+        if video_encoder == "libx265":
+            crf = h265_crf_for_rendition(rendition, encoding_config.get("probe_info", {}), encoding_config.get("video_bitrate_percent", 100))
+            cmd.extend(["-crf", str(crf), "-maxrate", f"{int(rendition['video_bitrate_kbps'] * 1.2)}k",
+                        "-bufsize", f"{int(rendition['video_bitrate_kbps'] * 2.0)}k", "-tag:v", "hvc1"])
+        else:
+            h264_crf = h264_crf_for_rendition(rendition) if video_encoder == "libx264" else None
+            if h264_crf is not None:
+                cmd.extend(["-crf", str(h264_crf),
+                            "-maxrate", f"{rendition['video_bitrate_kbps']}k",
+                            "-bufsize", f"{int(rendition['video_bitrate_kbps'] * 2.0)}k"])
+            else:
+                cmd.extend(["-b:v", f"{rendition['video_bitrate_kbps']}k",
+                            "-maxrate", f"{int(rendition['video_bitrate_kbps'] * 1.5)}k",
+                            "-bufsize", f"{int(rendition['video_bitrate_kbps'] * 2.0)}k"])
+        cmd.extend([
+            "-force_key_frames", f"expr:gte(t,n_forced*{seg_time})",
+            "-g", str(gop_size), "-keyint_min", str(gop_size), "-sc_threshold", "0",
+        ])
+
+    if device is EncoderDevice.CPU and not copy_video:
+        cmd[cmd.index("-c:v") + 2:cmd.index("-c:v") + 2] = ["-threads:v", str(threads)]
+
+    if has_audio:
+        cmd.extend(["-map", "0:a:0?"])
+        if rendition.get("copy_source_audio"):
+            cmd.extend(["-c:a", "copy"])
+        else:
+            cmd.extend(["-c:a", "aac", "-b:a", f"{rendition['audio_bitrate_kbps']}k", "-ar", "48000", "-ac", "2"])
     else:
         cmd.extend(["-an"])
 
@@ -506,7 +630,7 @@ def execute_transcode_rendition(
         "-f", "hls",
         "-hls_time", str(seg_time),
         "-hls_playlist_type", "vod",
-        "-hls_flags", "independent_segments",
+        "-hls_flags", "independent_segments" if not copy_video else "temp_file",
         "-hls_segment_filename", str((rendition_dir / "seg_%03d.ts").resolve()),
         "-progress", "pipe:1",
         str((rendition_dir / "index.m3u8").resolve()),

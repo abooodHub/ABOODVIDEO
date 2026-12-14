@@ -1,0 +1,6 @@
+FROM aboodvideo-backend:1.1.8-crf20-vbv3
+USER root
+COPY backend/migrations/versions/0020_subscription_playback_plans.py /app/migrations/versions/0020_subscription_playback_plans.py
+COPY deploy/rc3/patch_rollback_guard.py /tmp/patch_rollback_guard.py
+RUN python /tmp/patch_rollback_guard.py && rm /tmp/patch_rollback_guard.py
+USER 10001:10001

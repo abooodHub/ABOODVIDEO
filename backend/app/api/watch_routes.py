@@ -22,13 +22,13 @@ from app.core.logging import get_logger
 from app.models.user import User, UserRole
 from app.models.share import Share
 from app.models.session import UserSession
-from app.models.video import Video, VideoStatus, VideoVisibility, VideoSubtitle, VideoFontAsset
+from app.models.video import Video, VideoStatus, VideoVisibility, VideoSubtitle, VideoFontAsset, VideoRendition
 from app.core.network import get_real_client_ip
 from app.services.geo_access import enforce_geo_policy
 from app.security.tokens import hash_token
 from app.security.ownership import require_video_owner
 from app.security.share_access import share_password_version
-from app.services.entitlements import playback_entitlement_for_user
+from app.services.entitlements import playback_entitlement_for_user_db
 from app.security.playback_token import (
     create_playback_token,
     ViewerSessionManager,
@@ -38,6 +38,7 @@ from app.security.playback_session import (
     create_playback_principal,
     create_playback_session,
     build_playback_cookie,
+    quality_rank,
 )
 from app.api.viewer_routes import (
     parse_natural_episode_number,
@@ -85,12 +86,15 @@ async def _init_playback_session(
     share_id: Optional[str] = None,
     viewer_session_id: Optional[str] = None,
     scoped_share: Optional[Share] = None,
+    authorization_type: Optional[str] = None,
+    external_identity_provider: Optional[str] = None,
+    external_identity_subject: Optional[str] = None,
 ) -> tuple[str, str]:
-    """Create playback principal + short-lived session, return (playback_token, cookie_header)."""
+    """Create playback principal + short-lived session and safe player policy metadata."""
     if not admin_user:
         await enforce_geo_policy(request, db, redis_conn)
     identity_user = playback_user or admin_user
-    entitlement = playback_entitlement_for_user(identity_user)
+    entitlement = await playback_entitlement_for_user_db(db, identity_user)
     plan = entitlement.plan.lower()
     user_id = str(identity_user.id) if identity_user else None
     auth_type = "admin" if admin_user else "share" if video.visibility != VideoVisibility.PUBLIC else "public"
@@ -113,16 +117,20 @@ async def _init_playback_session(
     import time
     if (not principal or principal.get("revoked") == "1"
             or int(principal.get("expires_at", "0")) <= int(time.time())
-            or principal.get("user_id", "") != (user_id or "")
-            or principal.get("plan") != plan):
+            or principal.get("user_id", "") != (user_id or "")):
         principal_secret = await create_playback_principal(
             redis_conn,
             user_id=user_id,
-            external_user_id=None,
+            external_user_id=external_identity_subject,
             plan=plan,
             max_quality=max_quality,
             download_allowed=download_allowed,
-            concurrent_stream_limit=settings.PLAYBACK_MAX_CONCURRENT_SESSIONS,
+            concurrent_stream_limit=entitlement.max_concurrent_streams,
+            allowed_qualities=list(entitlement.allowed_qualities),
+            allowed_codecs=list(entitlement.allowed_codecs),
+            allow_hdr=entitlement.allow_hdr,
+            allow_dolby_vision=entitlement.allow_dolby_vision,
+            policy_version=entitlement.policy_version,
             user_agent=user_agent,
             ip=client_ip,
         )
@@ -131,15 +139,59 @@ async def _init_playback_session(
         principal_secret=principal_secret,
         video_id=video.id,
         generation_id=video.active_generation_id,
-        authorization_type=auth_type,
+        authorization_type=authorization_type or auth_type,
         share_id=share_id or video.share_id,
         viewer_session_id=viewer_session_id,
         max_quality=max_quality,
+        allowed_qualities=list(entitlement.allowed_qualities),
+        allowed_codecs=list(entitlement.allowed_codecs),
+        allow_hdr=entitlement.allow_hdr,
+        allow_dolby_vision=entitlement.allow_dolby_vision,
+        policy_version=entitlement.policy_version,
         download_allowed=download_allowed,
         drive_share_token=scoped_share.token if scoped_share else None,
         drive_share_password_version=share_password_version(scoped_share) if scoped_share else None,
+        external_identity_provider=external_identity_provider,
+        external_identity_subject=external_identity_subject,
+    )
+    from app.security.playback_jwt import issue_playback_jwt, build_playback_jwt_cookie
+    jwt = issue_playback_jwt(
+        user_id=user_id, video_id=str(video.id), session_id=sid, plan=entitlement.plan,
+        allowed_qualities=entitlement.allowed_qualities, allow_hdr=entitlement.allow_hdr,
+        allowed_codecs=entitlement.allowed_codecs,
+        allow_dolby_vision=entitlement.allow_dolby_vision, policy_version=entitlement.policy_version,
     )
     cookie_hdr = build_playback_cookie(principal_secret, settings.PLAYBACK_SESSION_TTL_SECONDS)
+    if hasattr(request, "state"):
+        request.state.playback_jwt_cookie = build_playback_jwt_cookie(
+            sid, jwt, settings.PLAYBACK_SESSION_TTL_SECONDS,
+        )
+    rows = (await db.scalars(select(VideoRendition).where(
+        VideoRendition.video_id == video.id, VideoRendition.is_ready.is_(True)
+    ))).all()
+    rows = [r for r in rows if (r.playlist_path or "").lower().endswith(".m3u8")]
+    physical_ranks = sorted({quality_rank(r.quality_label) or int(r.resolution_height or 0) for r in rows})
+    physical_ranks = [rank for rank in physical_ranks if rank > 0]
+    allowed_ranks = {quality_rank(q) for q in entitlement.allowed_qualities}
+    min_allowed_rank = min((rank for rank in allowed_ranks if rank), default=0)
+    codec_aliases = {"h264": "h264", "avc": "h264", "avc1": "h264", "avc3": "h264",
+                     "h265": "h265", "hevc": "h265", "hvc1": "h265", "hev1": "h265",
+                     "x265": "h265", "libx265": "h265"}
+    allowed_codec_ids = set(entitlement.allowed_codecs)
+    playable_codec_ranks = {
+        quality_rank(r.quality_label) or int(r.resolution_height or 0)
+        for r in rows if codec_aliases.get((r.video_codec or "").lower()) in allowed_codec_ids
+    }
+    accessible_ranks = {rank for rank in physical_ranks if rank in allowed_ranks or (min_allowed_rank and rank < min_allowed_rank)}
+    accessible_ranks &= playable_codec_ranks
+    playback_policy = {
+        "availableQualities": [f"{rank}p" for rank in physical_ranks if rank in accessible_ranks],
+        "lockedQualities": [f"{rank}p" for rank in physical_ranks if rank not in accessible_ranks],
+        "allowedCodecs": list(entitlement.allowed_codecs),
+        "plan": entitlement.plan,
+    }
+    if hasattr(request, "state"):
+        request.state.playback_policy = playback_policy
     return f"s/{sid}", cookie_hdr
 
 
@@ -158,7 +210,8 @@ def render_watch_template(
     share_id: str,
     playback_token: Optional[str] = None,
     direct_media_url: Optional[str] = None,
-    cookie_header: Optional[str] = None,
+    cookie_header: Optional[str | list[str]] = None,
+    playback_jwt_cookie_header: Optional[str] = None,
     poster_url: Optional[str] = None,
     is_password_required: bool = False,
     is_admin_preview: bool = False,
@@ -184,6 +237,8 @@ def render_watch_template(
     start_time: Optional[float] = None,
     pause_banner: Optional[dict] = None,
     csp_nonce: str = "",
+    playback_policy: Optional[dict] = None,
+    embed_parent_origin: Optional[str] = None,
 ) -> HTMLResponse:
     """Render watch.html with context and strict no-referrer header."""
     csp_nonce = csp_nonce or secrets.token_urlsafe(18)
@@ -230,6 +285,8 @@ def render_watch_template(
         START_TIME=start_time,
         PAUSE_BANNER=pause_banner,
         CSP_NONCE=csp_nonce,
+        PLAYBACK_POLICY_JSON=json.dumps(playback_policy or {}).replace("<", "\\u003c"),
+        EMBED_PARENT_ORIGIN_JSON=json.dumps(embed_parent_origin or "").replace("<", "\\u003c"),
     )
 
     headers = {
@@ -238,10 +295,13 @@ def render_watch_template(
         "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",
     }
-    if cookie_header:
-        headers["Set-Cookie"] = cookie_header
+    cookies = [cookie_header] if isinstance(cookie_header, str) else list(cookie_header or [])
+    if playback_jwt_cookie_header:
+        cookies.append(playback_jwt_cookie_header)
     response = HTMLResponse(rendered_content, headers=headers)
-    if cookie_header:
+    for cookie in cookies:
+        response.raw_headers.append((b"set-cookie", cookie.encode("latin-1")))
+    if cookies:
         # Retire the legacy path cookie so it cannot shadow the browser identity.
         response.delete_cookie(settings.PLAYBACK_COOKIE_NAME, path="/api/v1/playback/", httponly=True, secure=settings.SESSION_COOKIE_SECURE)
     return response
@@ -419,6 +479,8 @@ async def watch_video_page(
                 playback_token=token,
                 direct_media_url=direct_mp4_playback_url(video, token),
                 cookie_header=cookie_hdr,
+                playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
+                playback_policy=getattr(request.state, "playback_policy", {}),
                 poster_url=f"/api/v1/playback/{token}/poster.webp" if video.poster_path else "",
                 is_admin_preview=True,
                 subtitles=subtitles,
@@ -467,6 +529,8 @@ async def watch_video_page(
             playback_token=token,
             direct_media_url=direct_mp4_playback_url(video, token),
             cookie_header=cookie_hdr,
+            playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
+            playback_policy=getattr(request.state, "playback_policy", {}),
             poster_url=f"/api/v1/playback/{token}/poster.webp" if video.poster_path else "",
             is_admin_preview=True,
             subtitles=subtitles,
@@ -590,6 +654,8 @@ async def watch_video_page(
             playback_token=token,
             direct_media_url=direct_mp4_playback_url(video, token),
             cookie_header=cookie_hdr,
+            playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
+            playback_policy=getattr(request.state, "playback_policy", {}),
             poster_url=f"/api/v1/playback/{token}/poster.webp" if video.poster_path else "",
             subtitles=subtitles,
             library_meta=get_library_meta(video),
@@ -624,6 +690,8 @@ async def watch_video_page(
         playback_token=token,
         direct_media_url=direct_mp4_playback_url(video, token),
         cookie_header=cookie_hdr,
+        playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
+        playback_policy=getattr(request.state, "playback_policy", {}),
         poster_url=f"/api/v1/playback/{token}/poster.webp" if video.poster_path else "",
         subtitles=subtitles,
         library_meta=get_library_meta(video),
@@ -686,6 +754,8 @@ async def admin_video_preview_page(
         playback_token=token,
         direct_media_url=direct_mp4_playback_url(video, token),
         cookie_header=cookie_hdr,
+        playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
+        playback_policy=getattr(request.state, "playback_policy", {}),
         poster_url=f"/api/v1/playback/{token}/poster.webp" if video.poster_path else "",
         is_admin_preview=True,
         subtitles=subtitles,

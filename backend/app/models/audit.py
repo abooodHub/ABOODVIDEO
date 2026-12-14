@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any
-from sqlalchemy import String, DateTime, ForeignKey
+from sqlalchemy import String, DateTime, ForeignKey, Index
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base
@@ -10,6 +10,10 @@ from app.models.base import Base
 
 class AuditLog(Base):
     __tablename__ = "audit_logs"
+    __table_args__ = (Index(
+        "ix_audit_logs_playback_session_revoked",
+        "action", "target_entity", "target_id",
+    ),)
 
     id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True),

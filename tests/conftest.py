@@ -13,6 +13,8 @@ warnings.filterwarnings("ignore", category=ResourceWarning)
 
 # Add backend directory to sys.path
 backend_dir = Path(__file__).resolve().parent.parent / "backend"
+tests_dir = Path(__file__).resolve().parent
+sys.path.insert(0, str(tests_dir))
 sys.path.insert(0, str(backend_dir))
 
 # Studio tests must keep user data and generated output inside disposable test storage.
@@ -49,7 +51,7 @@ if not test_database_url:
     raise RuntimeError("Set ABOODVIDEO_TEST_DATABASE_URL to the isolated test PostgreSQL service before running pytest.")
 test_db = make_url(test_database_url)
 if (test_db.host not in {"127.0.0.1", "localhost"}
-        or test_db.port not in {15432, 25432}
+        or test_db.port not in {15432, 25432, 35432}
         or test_db.database != "aboodvideo_test"
         or test_db.drivername != "postgresql+asyncpg"):
     raise RuntimeError("Refusing pytest database outside the isolated loopback aboodvideo_test service.")
@@ -62,7 +64,7 @@ test_redis_urls = {
 for name, url in test_redis_urls.items():
     redis = make_url(url) if url else None
     if (redis is None or redis.drivername != "redis" or redis.host not in {"127.0.0.1", "localhost"}
-            or redis.port not in {16379, 26379}):
+            or redis.port not in {16379, 26379, 36379}):
         raise RuntimeError(f"Set {name.replace('REDIS_', 'ABOODVIDEO_TEST_REDIS_')} to isolated loopback Redis on port 16379.")
 os.environ["POSTGRES_SERVER"] = test_db.host
 os.environ["POSTGRES_PORT"] = str(test_db.port)

@@ -1,0 +1,11 @@
+services:
+  backend:
+    image: aboodvideo-backend:1.1.8-crf20-vbv3-rc3-rollback-0021-compat
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health/readiness"]
+  worker:
+    image: aboodvideo-backend:1.1.8-crf20-vbv3-rc3-rollback-0021-compat
+  reconciler:
+    image: aboodvideo-backend:1.1.8-crf20-vbv3-rc3-rollback-0021-compat
+  nginx:
+    image: aboodvideo-nginx:1.0.0-final3-rc3

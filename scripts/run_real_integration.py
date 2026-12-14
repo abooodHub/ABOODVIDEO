@@ -21,6 +21,7 @@ from real_platform_support import IMAGE, LABEL, NETWORK, VOLUME, assert_owned, d
 # Match the repository Compose dependencies, including their distro/build.
 POSTGRES_IMAGE = "postgres:16.4-alpine3.20"
 REDIS_IMAGE = "redis:7.2.5-alpine3.20"
+NGINX_IMAGE = "abv-real-e2e-nginx:20261210"
 
 
 def main():
@@ -42,9 +43,20 @@ def main():
         raise RuntimeError("Reserved integration network is already in use")
     if VOLUME in docker("volume", "ls", "--format", "{{.Name}}").splitlines():
         raise RuntimeError("Reserved integration volume is already in use")
-    for port in (25432, 26379, 28080, 28081, 28082, 28083, 28443):
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", port))
+    def reserve_free_port(candidates):
+        for candidate in candidates:
+            with socket.socket() as sock:
+                try:
+                    sock.bind(("127.0.0.1", candidate))
+                except OSError:
+                    continue
+                return candidate
+        raise RuntimeError(f"No isolated integration port is available from {candidates}")
+
+    pg_port = reserve_free_port((25432, 35432, 45432, 55432))
+    redis_port = reserve_free_port((26379, 36379, 46379, 56379))
+    api_port = reserve_free_port((28080, 38080, 48080, 58080))
+    https_port = reserve_free_port((28443, 38443, 48443, 58443))
     try:
         if IMAGE not in docker("image", "ls", "--format", "{{.Repository}}:{{.Tag}}").splitlines():
             build = evidence / "build"; build.mkdir()
@@ -56,16 +68,21 @@ def main():
                 encoding="utf-8",
             )
             docker("build", "--label", f"abv.purpose={LABEL}", "-t", IMAGE, str(build), timeout=900)
+        nginx_image = os.getenv("ABV_INTEGRATION_NGINX_IMAGE", NGINX_IMAGE)
+        if "ABV_INTEGRATION_NGINX_IMAGE" not in os.environ and nginx_image not in docker("image", "ls", "--format", "{{.Repository}}:{{.Tag}}").splitlines():
+            docker("build", "--label", f"abv.purpose={LABEL}", "-t", nginx_image,
+                   "-f", str(ROOT / "nginx/Dockerfile"), str(ROOT / "nginx"), timeout=900)
+        os.environ["ABV_INTEGRATION_NGINX_IMAGE"] = nginx_image
         docker("network", "create", "--label", f"abv.purpose={LABEL}", "--label", f"abv.run={run_id}", NETWORK)
         owned.append(("network", NETWORK))
         docker("volume", "create", "--label", f"abv.purpose={LABEL}", "--label", f"abv.run={run_id}", VOLUME)
         owned.append(("volume", VOLUME))
         docker("run", "-d", "--name", "abv-f16-pg", "--network", NETWORK, "--network-alias", "pg",
-               "--label", f"abv.purpose={LABEL}", "--label", f"abv.run={run_id}", "-p", "127.0.0.1:25432:5432",
+               "--label", f"abv.purpose={LABEL}", "--label", f"abv.run={run_id}", "-p", f"127.0.0.1:{pg_port}:5432",
                "-e", "POSTGRES_USER=fixture", "-e", "POSTGRES_PASSWORD=fixture_only", "-e", "POSTGRES_DB=aboodvideo_test", POSTGRES_IMAGE)
         owned.append(("container", "abv-f16-pg"))
         docker("run", "-d", "--name", "abv-f16-redis", "--network", NETWORK, "--network-alias", "redis",
-               "--label", f"abv.purpose={LABEL}", "--label", f"abv.run={run_id}", "-p", "127.0.0.1:26379:6379", REDIS_IMAGE,
+               "--label", f"abv.purpose={LABEL}", "--label", f"abv.run={run_id}", "-p", f"127.0.0.1:{redis_port}:6379", REDIS_IMAGE,
                "redis-server","--save","60","1","--loglevel","notice","--maxmemory","512mb","--maxmemory-policy","volatile-lru")
         owned.append(("container", "abv-f16-redis"))
         deadline = time.monotonic() + 45
@@ -79,7 +96,9 @@ def main():
         if docker("exec", "abv-f16-redis", "redis-cli", "ping") != "PONG":
             raise RuntimeError("Disposable Redis did not become ready")
         docker("exec", "abv-f16-pg", "createdb", "-U", "fixture", "aboodvideo_e2e_test")
-        env = dict(os.environ, ABV_RUN_REAL_INTEGRATION="1", ABOODVIDEO_RUN_BROWSER_TEST="1",
+        env = dict(os.environ, ABV_TEST_PG_PORT=str(pg_port), ABV_TEST_REDIS_PORT=str(redis_port),
+                   ABV_TEST_HTTP_PORT=str(api_port), ABV_TEST_HTTPS_PORT=str(https_port),
+                   ABV_RUN_REAL_INTEGRATION="1", ABOODVIDEO_RUN_BROWSER_TEST="1",
                    ABOODVIDEO_RUN_LIVE_BROWSER_TEST="0", ABV_INTEGRATION_RUN_ID=run_id)
         args = sys.argv[1:] or ["tests", "-q", "--tb=short", "--show-capture=no"]
         # A generic full-suite invocation must never opt into the live server test.
@@ -88,6 +107,8 @@ def main():
             process = subprocess.Popen([sys.executable, str(ROOT / "scripts/run_f16_isolated.py"), *args], cwd=ROOT, env=env,
                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
             try:
+                if hasattr(sys.stdout,"reconfigure"):
+                    sys.stdout.reconfigure(encoding="utf-8",errors="replace")
                 for line in process.stdout:
                     print(line, end="", flush=True); log.write(line); log.flush()
                 return process.wait()

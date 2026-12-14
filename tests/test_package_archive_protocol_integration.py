@@ -22,7 +22,7 @@ from app.core.database import SyncSessionLocal
 from app.models.api_key import ApiKey
 from app.models.package import PackageSessionStatus, PackageUploadSession
 from app.models.user import User, UserRole
-from app.models.video import Video, VideoStatus
+from app.models.video import Video, VideoRendition, VideoStatus
 from app.security.api_key import generate_raw_api_key, hash_api_key
 from studio.core.encoder import transcode_package_renditions
 from studio.core.ffmpeg_finder import get_ffmpeg_path
@@ -296,6 +296,15 @@ def test_studio_client_archive_protocol_against_isolated_backend(tmp_path, monke
             assert video.active_generation_id == sessions[0].target_generation_id
             generation_dir = Path(settings.STORAGE_VIDEOS_PATH) / str(video.id) / "generations" / str(video.active_generation_id)
             assert (generation_dir / "master.m3u8").is_file()
+            renditions = db.execute(select(VideoRendition).where(VideoRendition.video_id == video.id)).scalars().all()
+            assert len(renditions) == len(manifest["renditions"])
+            for rendition in renditions:
+                expected_size = sum(
+                    item["size_bytes"] for item in manifest["files"]
+                    if item["path"].startswith(f"{rendition.quality_label}/")
+                )
+                assert expected_size > 0
+                assert rendition.size_bytes == expected_size
             assert len(enqueued) == 1
 
         def create_negative_session(client: httpx.Client, label: str) -> str:

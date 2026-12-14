@@ -11,6 +11,7 @@ from sqlalchemy import select, func, desc, delete, asc, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from app.core.database import get_db
+from app.core.redis import get_redis
 from app.core.config import settings
 from app.core.logging import logger
 from app.models.user import User
@@ -20,6 +21,8 @@ from app.security.auth import require_owner_or_admin, record_audit_log
 from app.security.ownership import owner_scope, require_video_owner
 from app.security.csrf import check_csrf_protection
 from app.security.hashing import hash_password
+from app.security.playback_session import invalidate_playback_authz_video
+import redis.asyncio as aioredis
 from app.storage.local import LocalStorageService
 from app.services.upload_service import UploadService
 
@@ -51,6 +54,9 @@ class VideoListItem(BaseModel):
     source_codec: Optional[str]
     source_bitrate: Optional[int] = None
     rendition_count: int = 0
+    renditions_size_bytes: int = 0
+    stored_total_size_bytes: int = 0
+    rendition_savings_percent: Optional[float] = None
     subtitle_count: int = 0
     available_renditions: List[dict] = Field(default_factory=list)
     view_count: int
@@ -132,6 +138,9 @@ async def delete_video_storage_or_raise(storage: LocalStorageService, video: Vid
 
 def serialize_video(v: Video, effective_download_allowed: Optional[bool] = None) -> VideoListItem:
     ready = [r for r in v.renditions if r.is_ready]
+    rendition_bytes = sum(max(0, int(r.size_bytes or 0)) for r in ready)
+    source_bytes = max(0, int(v.source_size_bytes or 0))
+    rendition_savings = round((source_bytes - rendition_bytes) * 100 / source_bytes, 1) if source_bytes else None
     eff_allowed = effective_download_allowed if effective_download_allowed is not None else (v.allow_download_policy != "DENY")
     return VideoListItem(
         id=v.id, title=v.title, description=v.description,
@@ -146,6 +155,9 @@ def serialize_video(v: Video, effective_download_allowed: Optional[bool] = None)
         source_resolution_height=v.source_resolution_height,
         source_codec=v.source_codec, source_bitrate=v.source_bitrate,
         rendition_count=len(ready), subtitle_count=len(v.subtitles),
+        renditions_size_bytes=rendition_bytes,
+        stored_total_size_bytes=source_bytes + rendition_bytes,
+        rendition_savings_percent=rendition_savings,
         available_renditions=[{
             "quality": r.quality_label, "width": r.resolution_width,
             "height": r.resolution_height, "codec": r.video_codec,
@@ -268,6 +280,7 @@ async def bulk_videos(
     response: Response,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_owner_or_admin),
+    redis_conn: aioredis.Redis = Depends(get_redis),
 ):
     """Apply an explicit admin action to a bounded selection; no implicit retries."""
     response.headers["Cache-Control"] = "no-store"
@@ -295,7 +308,11 @@ async def bulk_videos(
             else:
                 video.series_name = payload.series_name.strip() or None if payload.series_name else None
                 video.season_number = payload.season_number
+        for video in videos:
+            await invalidate_playback_authz_video(redis_conn, str(video.id))
         await db.commit()
+        for video in videos:
+            await invalidate_playback_authz_video(redis_conn, str(video.id))
         await record_audit_log(
             db=db, action="VIDEOS_BULK_METADATA_UPDATED", user_id=current_user.id,
             target_entity="videos", target_id=",".join(str(item.id) for item in videos),
@@ -432,6 +449,7 @@ async def update_video(
     response: Response,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_owner_or_admin),
+    redis_conn: aioredis.Redis = Depends(get_redis),
 ):
     """Update video metadata, visibility policy, download policy, viewer password, and share link."""
     response.headers["Cache-Control"] = "no-store"
@@ -476,7 +494,9 @@ async def update_video(
     elif payload.viewer_password:
         video.viewer_password_hash = hash_password(payload.viewer_password)
 
+    await invalidate_playback_authz_video(redis_conn, str(video.id))
     await db.commit()
+    await invalidate_playback_authz_video(redis_conn, str(video.id))
     await db.refresh(video)
 
     await record_audit_log(
@@ -508,6 +528,7 @@ async def delete_video(
     response: Response,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_owner_or_admin),
+    redis_conn: aioredis.Redis = Depends(get_redis),
 ):
     """
     Idempotently delete video and remove storage files via StorageService only.
@@ -541,7 +562,9 @@ async def delete_video(
     # Use a database-side delete so ON DELETE CASCADE handles every dependent
     # record without SQLAlchemy attempting to null non-nullable child keys.
     await db.execute(delete(Video).where(Video.id == video.id))
+    await invalidate_playback_authz_video(redis_conn, str(video_id))
     await db.commit()
+    await invalidate_playback_authz_video(redis_conn, str(video_id))
 
     await record_audit_log(
         db=db,

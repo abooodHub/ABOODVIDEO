@@ -1,33 +1,41 @@
 # GitHub publication
 
-Publish source from a clean export so local runtime files and development history stay private.
+Publish the current Platform source from a reviewed branch based on the latest `main`. Keep local runtime state and deployment archives outside the public repository. The exporter is a privacy check, not a replacement for Git history or a method of force-pushing a new repository root.
 
-```sh
-python scripts/check_repository_secrets.py
-python scripts/export_github_source.py --output release/ABOODVIDEO-1.1.0-source
-```
+## Before publishing
 
-The destination must not exist. The exporter follows ignore rules, refuses symlinks, scans credentials and copies current source without media, databases, private settings, backups or Git history. It initializes an empty repository without creating a commit or remote. The original working tree and index are preserved.
-
-Review the export before the first commit. Use your own repository URL, configure a public noreply Git author address if desired, and scan the committed history with:
+1. Check the local branch, working tree, remote `main`, open pull requests and CI status. Do not assume `main` contains the latest release source.
+2. Review the complete diff against `origin/main`, including untracked files. Confirm Platform, Studio and Windows versions independently.
+3. Keep `artifacts/`, `releases/`, media, browser profiles, Docker images, deployment reports, WordPress installation data, secrets, databases, and backups out of Git. Root ignore rules exclude generated `artifacts/` and `releases/` from Git and Docker contexts.
+4. Run the repository's checker against working files, index and history. Never print credential values into logs. A detected credential in a commit history must be rotated with its consumers; deleting the current file does not make history safe.
 
 ```sh
 python scripts/check_repository_secrets.py --index --history
 ```
 
-## Documentation assets
+## Clean-source export
 
-The README includes original SVG artwork, an animated workflow and actual UI templates rendered with synthetic offline data. No production screenshot or deployment address is needed.
+The export lets you inspect what a new public source snapshot would contain without modifying the current repository, its index or history. Use a new output directory outside the repository:
 
 ```sh
-python scripts/generate_documentation_visuals.py
-python scripts/generate_brand_assets.py --ffmpeg /path/to/ffmpeg
+python scripts/export_github_source.py --output ../ABOODVIDEO-source-review
 ```
 
-Install Playwright and its Chromium browser in the development environment. Screenshot requests are intercepted locally; the generator never contacts a deployed platform.
+The exporter follows `.gitignore`, refuses symlinks, checks publishable files for credentials, and creates an empty Git repository. Review its file list and run clean-checkout build/tests there. Do not use this empty repository to replace public history.
 
-## Releases
+## Branch, commit and pull request
 
-Keep installers and portable ZIPs out of source commits. Build them using `scripts/build_studio_release.py`, verify their source and payload manifests, and publish them as GitHub Release assets together with SHA256SUMS. State the actual checks and signing status in release notes. An installer build is not proof of a successful clean Windows install.
+Create an update branch from the verified local RC4 history, which must descend from the remote `main` being updated. Stage source and documentation deliberately; never use a blanket add before checking ignored/untracked content.
 
-Never publish a private environment file, access key, account password, database dump or user media. If a credential is exposed, rotate it with its consumers before treating removal from source as sufficient; see [credential rotation](CREDENTIAL_ROTATION.md).
+```sh
+git switch -c release/1.1.8-final3-rc4
+git diff --check
+git status --short
+git diff --cached --stat
+```
+
+After CI and the clean-source checks pass, create a structured commit, push the branch, and open a pull request to `main`. Preserve all existing commits. Do not force-push, rewrite public history or push directly to `main`. Merge only if branch rules and required checks permit it. Record the pull request, commit and Actions result in the release report.
+
+## GitHub Release
+
+Do not commit installers, Docker image archives, source/media acceptance bundles or private deployment reports. Publish only reviewed release notes and assets intentionally approved for public distribution, with SHA-256 checksums. State the exact tests run and known installer/signing limitations. Do not call a pull request merge a GitHub Release unless a tagged Release is separately created.

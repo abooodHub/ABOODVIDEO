@@ -13,6 +13,7 @@ body { background: radial-gradient(circle at 50% -25%, #153657, transparent 48%)
 .menu-item { display: block; width: 100%; color: #e7f1fb; font: inherit; text-align: start; background: transparent; border: 0; cursor: pointer; }
 .menu-item:hover, .menu-item:focus-visible { background: #244365; }
 .menu-item:disabled { opacity: .55; cursor: not-allowed; }
+.menu-item.is-locked { color: #bdc6d1; opacity: .78; }
 .menu-item.active { color: #9ed3ff; background: #1d3d60; }
 .admin-badge { border-radius: 999px; padding: 7px 12px; }
 .video-info { padding: 4px 6px 20px; }

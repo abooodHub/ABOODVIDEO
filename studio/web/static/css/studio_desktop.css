@@ -110,3 +110,5 @@ button,input,select{font-family:inherit}button:focus-visible,summary:focus-visib
 
 /* Keep save controls in normal flow so long settings sections remain readable. */
 .settings-savebar{position:relative!important;bottom:auto!important;z-index:1;margin-top:18px}
+
+@media (min-width:761px){.queue-table .row-actions{flex-wrap:nowrap}}

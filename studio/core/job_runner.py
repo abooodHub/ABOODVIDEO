@@ -27,6 +27,7 @@ class StudioJob:
         title: str,
         selected_qualities: List[str],
         encoder_choice: str = "auto",
+        video_codec: str = "h264",
         subtitle_mode: str = "none",
         subtitle_path: Optional[str] = None,
         embedded_subtitle_index: Optional[int] = None,
@@ -43,6 +44,7 @@ class StudioJob:
         self.title = title or self.video_path.stem
         self.selected_qualities = selected_qualities
         self.encoder_choice = encoder_choice
+        self.video_codec = video_codec
         self.subtitle_mode = subtitle_mode
         self.subtitle_path = Path(subtitle_path).resolve() if subtitle_path else None
         self.embedded_subtitle_index = embedded_subtitle_index
@@ -158,6 +160,7 @@ class StudioJob:
                 output_dir=work_dir,
                 selected_qualities=self.selected_qualities,
                 encoder_choice=self.encoder_choice,
+                video_codec=self.video_codec,
                 subtitle_mode=self.subtitle_mode,
                 subtitle_path=self.subtitle_path,
                 fonts_dir=FONTS_DIR,

@@ -1,0 +1,30 @@
+services:
+  postgres:
+    volumes:
+      - aboodvideo_postgres_data:/var/lib/postgresql/data
+  redis:
+    volumes:
+      - aboodvideo_redis_data:/data
+  backend:
+    volumes:
+      - aboodvideo_storage:/app/storage
+  worker:
+    volumes:
+      - aboodvideo_storage:/app/storage
+  reconciler:
+    volumes:
+      - aboodvideo_storage:/app/storage
+  nginx:
+    volumes:
+      - aboodvideo_storage:/var/www/storage:ro
+
+volumes:
+  aboodvideo_postgres_data:
+    name: abv2rc3_test_postgres_data
+    external: false
+  aboodvideo_redis_data:
+    name: abv2rc3_test_redis_data
+    external: false
+  aboodvideo_storage:
+    name: abv2rc3_test_storage
+    external: false

@@ -16,6 +16,35 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, stderr=subprocess.DEVNULL)
 
 
+def batch_blobs(oids):
+    """Read Git objects in one process; skip oversized binary/release blobs."""
+    unique = list(dict.fromkeys(oid for oid in oids if oid))
+    if not unique:
+        return []
+    result = subprocess.run(
+        ["git", "cat-file", "--batch"], cwd=ROOT,
+        input=("\n".join(unique) + "\n").encode(), capture_output=True, check=True,
+    ).stdout
+    rows = []
+    offset = 0
+    for _ in unique:
+        end = result.find(b"\n", offset)
+        if end < 0:
+            raise RuntimeError("Unexpected truncated git cat-file output")
+        header = result[offset:end].split()
+        offset = end + 1
+        if len(header) != 3:
+            continue
+        size = int(header[2])
+        data = result[offset:offset + size]
+        offset += size + 1
+        if len(data) != size:
+            raise RuntimeError("Unexpected truncated Git blob")
+        if header[1] == b"blob" and size <= 16 * 1024 * 1024:
+            rows.append((header[0].decode(), data))
+    return rows
+
+
 def local_secrets():
     path = ROOT / ".env"
     if not path.is_file():
@@ -73,18 +102,28 @@ def main():
         if path.is_file():
             sources.append(("working", name, path.read_bytes()))
     if args.index:
-        for name in git("ls-files", "-z").decode().split("\0"):
-            if name:
-                sources.append(("index", name, git("show", ":" + name)))
+        index_rows = {}
+        for record in git("ls-files", "--stage", "-z").split(b"\0"):
+            if not record:
+                continue
+            meta, name = record.split(b"\t", 1)
+            mode, oid, stage = meta.split()
+            if stage == b"0":
+                index_rows[oid.decode()] = name.decode("utf-8", "replace")
+        for oid, data in batch_blobs(index_rows):
+            sources.append(("index", index_rows[oid], data))
     if args.history:
         has_head = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
         if not has_head:
             print("No commit yet; historical scanning starts after the first commit.")
+        history_rows = {}
         for line in (git("rev-list", "--objects", "HEAD").decode().splitlines() if has_head else []):
             oid, _, name = line.partition(" ")
-            if name and git("cat-file", "-t", oid).strip() == b"blob":
-                sources.append(("history", name, git("cat-file", "blob", oid)))
+            if name:
+                history_rows.setdefault(oid, name)
+        for oid, data in batch_blobs(history_rows):
+            sources.append(("history", history_rows[oid], data))
     count = 0
     for scope, name, data in sources:
         for line, label in inspect(name, data, secrets):

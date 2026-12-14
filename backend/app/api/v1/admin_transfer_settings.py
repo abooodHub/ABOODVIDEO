@@ -1,5 +1,6 @@
 """Runtime delivery and official admin uploader pacing policy."""
 import json
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -17,6 +18,15 @@ router = APIRouter(
 )
 SETTING_KEY = "transfer_policy"
 DEFAULT_POLICY = {"playback_kbps": 0, "upload_kbps": 0, "concurrent_uploads": 2}
+_TRANSFER_POLICY_CACHE_SECONDS = 1.0
+_transfer_policy_cache: dict | None = None
+_transfer_policy_cached_until = 0.0
+
+
+def invalidate_transfer_policy_cache() -> None:
+    global _transfer_policy_cache, _transfer_policy_cached_until
+    _transfer_policy_cache = None
+    _transfer_policy_cached_until = 0.0
 
 
 class TransferPolicyPayload(BaseModel):
@@ -26,12 +36,23 @@ class TransferPolicyPayload(BaseModel):
 
 
 async def get_transfer_policy(db: AsyncSession) -> dict:
+    global _transfer_policy_cache, _transfer_policy_cached_until
+    now = time.monotonic()
+    if _transfer_policy_cache is not None and now < _transfer_policy_cached_until:
+        return dict(_transfer_policy_cache)
     row = await db.get(SystemSetting, SETTING_KEY)
-    if not row:
+    value = parse_transfer_policy(row.value if row else None)
+    _transfer_policy_cache = dict(value)
+    _transfer_policy_cached_until = now + _TRANSFER_POLICY_CACHE_SECONDS
+    return value
+
+
+def parse_transfer_policy(raw_value: str | None) -> dict:
+    """Parse a transfer setting read as part of a request's DB snapshot."""
+    if not raw_value:
         return dict(DEFAULT_POLICY)
     try:
-        data = json.loads(row.value)
-        return TransferPolicyPayload(**data).model_dump()
+        return TransferPolicyPayload(**json.loads(raw_value)).model_dump()
     except (ValueError, TypeError):
         return dict(DEFAULT_POLICY)
 
@@ -53,4 +74,5 @@ async def update_transfer_policy(payload: TransferPolicyPayload, response: Respo
     else:
         row.value = value
     await db.commit()
+    invalidate_transfer_policy_cache()
     return payload.model_dump()

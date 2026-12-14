@@ -97,7 +97,7 @@ async def test_encoder_policy_snapshot_drives_real_ffmpeg(tmp_path, clean_encode
     from app.api.v1.admin_quality_settings import EncoderSettingsPayload, update_encoder_settings
     from fastapi import Response
     async with AsyncSessionLocal() as db:
-        await update_encoder_settings(EncoderSettingsPayload(preset='medium',video_bitrate_percent=75,enabled_qualities=['1080p']),Response(),db)
+        await update_encoder_settings(EncoderSettingsPayload(video_codec='h264',preset='medium',video_bitrate_percent=75,enabled_qualities=['1080p']),Response(),db)
         snapshot = await build_transcode_configuration_snapshot(db)
     source = tmp_path/'encoder-source.mp4'
     subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=1280x720:rate=12:duration=1','-c:v','libx264','-preset','ultrafast',str(source)],check=True,capture_output=True,timeout=45)

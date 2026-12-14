@@ -1,34 +1,31 @@
-# Current source release
+# Current source state
 
-Updated 2026-10-19.
+Updated 2026-12-14. This document describes the local RC4 source tree; it does not assert that a new GitHub commit or GitHub Release has been published.
 
-| Product | Version |
+| Component | Version / state |
 | --- | --- |
-| ABOODVIDEO Platform | 1.1.0 |
-| ABOODVIDEO Studio | 1.1.0 |
-| Windows file/product numeric version | 1.1.0.0 |
-
-This is the version of the current source and its build configuration. Changing source metadata does not update an installed executable or deployed server. Build and deploy the intended artifact separately.
+| ABOODVIDEO Platform | `1.1.8-final3-rc4` |
+| ABOODVIDEO Studio | `1.1.1` (`1.1.1.0` Windows file version) |
+| Database schema head | `0021_wordpress_membership_sync` |
+| WordPress bridge | Optional; disabled until a matching HTTPS origin and signing configuration are supplied |
+| Public deployment defaults | No deployment address or partner origin preconfigured |
 
 ## Included behavior
 
-- Arabic/English UI with saved preferences and RTL/LTR sidebar placement across Platform and Studio.
+- PostgreSQL is authoritative for subscriptions and playback entitlements. Redis holds only data that can be rebuilt safely; an old restored authorization decision is not accepted.
+- Protected HLS, embeds, sessions and quality access are checked server-side. Browser-provided plan claims do not grant access.
+- The WordPress membership sync and private-media bridge are optional integrations. The platform repository does not include the private WordPress site, its database, or its 851 existing episodes.
+- Studio prepares, packages and uploads video separately from server-side workers. The source and original-quality paths remain preserved by the processing rules.
+- Player and administration strings support Arabic RTL and English LTR; ASS/SSA styling and fonts, SRT/WebVTT, audio tracks and playback controls are part of the current source.
 
-- Empty HTTP 404 for the root and closed public catalog routes, with protected administration and valid playback links.
-- Authenticated administration, upload and encoder configuration.
-- Server conversion and prepared-media HLS/MP4 modes.
-- Private playback, subtitle/font support, resumable package uploads and Studio's persistent, explicitly started queue.
-- Isolated test tooling, CI checks, dependency pins, third-party notices and a credential-checked source exporter.
-- Deployment-neutral defaults: Studio starts without a saved server URL, embed allowlists are configured by the operator, and generated links use the configured platform origin.
+## Validation evidence and limits
 
-## Distribution validation
+The full automated suite on a clean RC4 source export completed with **726 passed, 74 skipped, 15 warnings, and 2 subtests passed**. The separate Chromium subset used by CI completed with **11 passed, 1 warning**. The 74 skips include opt-in browser tests, special-host acceptance, unavailable original fonts/long media, and packaged Studio/Docker scenarios; skips are not counted as passes. The warnings are third-party deprecations from OpenTelemetry, Starlette/httpx and websockets/uvicorn. The default suite migrated an isolated database through 0021; neither run is a fresh Windows installer test. Base, Public and LAN Docker Compose configurations passed syntax validation with temporary test-only settings.
 
-The Windows portable build has been launched and tested with isolated profiles, including persisted queue/settings and protected credentials across upgrades. The project binaries are unsigned. A clean Windows installation/upgrade/uninstall cycle and missing-WebView2 installation remain unverified; building the installer does not establish those results.
+The Windows executable and installer are unsigned. A fresh Windows installation/upgrade/uninstall cycle on a clean machine without WebView2 remains unverified. The browser suite is run separately from the default suite. Its 11 acceptance cases passed after updating offline synthetic fixtures and adding missing English strings for subscription history and active playback sessions. The WordPress production site is not part of this repository and its live configuration is not included.
 
-Documentation screenshots render actual application templates with synthetic offline API fixtures. Their counts, titles and hardware values are illustrative and contain no live deployment data.
+## Source and local data boundaries
 
-## Source organization
+Publishable source includes the supported directories, tests, documentation, and configuration examples. Local `artifacts/` and `releases/` contain test media, browser profiles, Docker images, release archives and deployment evidence; they are excluded from Git and Docker build contexts. Never commit `.env`, private configuration, databases, logs, backups, media, browser profiles, image archives or deployment evidence.
 
-Current guides remain in `docs/`. Previous phase reports, acceptance captures, design mockups, dated deployment overlays and superseded one-off scripts are preserved locally under ignored `backups/v1_cleanup_<timestamp>/archived/`; they are excluded from publication. Runtime data and installed applications were preserved.
-
-See [release notes](../CHANGELOG.md), [development](DEVELOPMENT.md) and [GitHub publication](GITHUB_PUBLICATION.md). Prior local test evidence stays in ignored audit folders; rerun relevant checks for a new build or deployment.
+The production deployment report and rollback guide stay local. Keep release bundles and backups outside the source repository and restrict access to them. Use [GitHub publication](GITHUB_PUBLICATION.md) to validate a clean source export and PR.

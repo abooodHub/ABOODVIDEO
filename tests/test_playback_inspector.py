@@ -70,6 +70,9 @@ class TestPlaybackInspector(unittest.IsolatedAsyncioTestCase):
             source_codec="h264",
             trashed_at=None,
         )
+        video.renditions = [VideoRendition(quality_label=quality, resolution_width=width, resolution_height=height,
+                                           is_ready=True, is_vip_only=False)
+                            for quality, width, height in (("1080p", 1920, 1080), ("720p", 1280, 720), ("480p", 852, 480))]
 
         # Setup temporary HLS generation files
         gen_dir = self.storage_path / str(video_id) / "generations" / str(gen_id)
@@ -91,8 +94,9 @@ class TestPlaybackInspector(unittest.IsolatedAsyncioTestCase):
             q_dir = gen_dir / q
             q_dir.mkdir(parents=True, exist_ok=True)
             (q_dir / "index.m3u8").write_text("#EXTM3U\n#EXTINF:6.0,\nseg_000.ts\n", encoding="utf-8")
-            # Create valid TS segment starting with sync byte 0x47
-            ts_data = b"\x47" + b"\x00" * 20000
+            # Create packet-aligned TS data with a sync byte for every 188-byte packet.
+            ts_data = bytearray(188 * 108)
+            ts_data[::188] = b"\x47" * 108
             (q_dir / "seg_000.ts").write_bytes(ts_data)
 
         # Create subtitle file
@@ -118,10 +122,17 @@ class TestPlaybackInspector(unittest.IsolatedAsyncioTestCase):
             MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[sub])))),
         ]
 
-        with patch("app.core.config.settings.STORAGE_VIDEOS_PATH", str(self.storage_path)):
-            result = await self.inspector.inspect(mock_db, share_id, probe_network=False)
+        with patch("app.core.config.settings.STORAGE_VIDEOS_PATH", str(self.storage_path)), \
+                patch.object(PlaybackInspectorService, "_probe_url", side_effect=[
+                    (200, {"content-security-policy": "frame-ancestors 'self' https://embed.example"}),
+                    (200, {"content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY"}),
+                    (200, {"content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY"}),
+                ]):
+            result = await self.inspector.inspect(mock_db, share_id, probe_network=True,
+                                                  request_base_url="https://example.test")
 
-        self.assertEqual(result["status"], "READY")
+        # Static browser/mobile checks are explicitly SKIP, so the overall result is WARN.
+        self.assertEqual(result["status"], "WARN")
         self.assertEqual(result["video"]["title"], "حلقة دونغهوا تجريبية")
         self.assertEqual(result["summary"]["failed"], 0)
         self.assertGreaterEqual(result["summary"]["score_pct"], 90)
@@ -223,6 +234,64 @@ class TestPlaybackInspector(unittest.IsolatedAsyncioTestCase):
         check_hls = next(c for c in result["checks"] if c["id"] == "hls_master_playlist")
         self.assertEqual(check_hls["status"], "FAIL")
         self.assertFalse(result["hls"]["master_valid"])
+
+    async def test_inspector_hls_missing_variant_is_not_ready(self):
+        video_id, gen_id = uuid.uuid4(), uuid.uuid4()
+        video = Video(id=video_id, user_id=uuid.uuid4(), title="fixture", status=VideoStatus.READY,
+                      visibility=VideoVisibility.PUBLIC, share_id="missing_variant_fixture", share_revoked=False,
+                      active_generation_id=gen_id, source_filename="input.mp4", source_size_bytes=1,
+                      trashed_at=None)
+        gen_dir = self.storage_path / str(video_id) / "generations" / str(gen_id)
+        gen_dir.mkdir(parents=True)
+        (gen_dir / "master.m3u8").write_text(
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1280x720\n720p/index.m3u8\n",
+            encoding="utf-8")
+        mock_db = AsyncMock()
+        mock_db.execute.side_effect = [MagicMock(scalar_one_or_none=MagicMock(return_value=video)),
+                                       MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[]))))]
+        with patch("app.core.config.settings.STORAGE_VIDEOS_PATH", str(self.storage_path)):
+            result = await self.inspector.inspect(mock_db, video.share_id, probe_network=False)
+        checks = {c["id"]: c for c in result["checks"]}
+        self.assertFalse(result["hls"]["master_valid"])
+        self.assertEqual(checks["hls_master_playlist"]["status"], "FAIL")
+        self.assertEqual(checks["multi_quality_variants"]["status"], "FAIL")
+
+    async def test_inspector_skips_unperformed_network_checks(self):
+        video = Video(id=uuid.uuid4(), user_id=uuid.uuid4(), title="fixture", status=VideoStatus.READY,
+                      visibility=VideoVisibility.PUBLIC, share_id="skip_network_fixture", share_revoked=False,
+                      active_generation_id=None, source_filename="input.mp4", source_size_bytes=1, trashed_at=None)
+        mock_db = AsyncMock()
+        mock_db.execute.side_effect = [MagicMock(scalar_one_or_none=MagicMock(return_value=video)),
+                                       MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[]))))]
+        result = await self.inspector.inspect(mock_db, video.share_id, probe_network=False)
+        checks = {c["id"]: c for c in result["checks"]}
+        self.assertEqual(checks["embed_security_headers"]["status"], "SKIP")
+        self.assertEqual(checks["watch_framing_protection"]["status"], "SKIP")
+        self.assertEqual(checks["admin_framing_protection"]["status"], "SKIP")
+        self.assertEqual(result["summary"]["skipped"], 5)
+        self.assertEqual(result["summary"]["total"], len(result["checks"]) - 5)
+
+    async def test_inspector_rejects_embed_headers_that_block_external_frames(self):
+        video = Video(id=uuid.uuid4(), user_id=uuid.uuid4(), title="fixture", status=VideoStatus.READY,
+                      visibility=VideoVisibility.PUBLIC, share_id="embed_header_fixture", share_revoked=False,
+                      active_generation_id=None, source_filename="input.mp4", source_size_bytes=1, trashed_at=None)
+        mock_db = AsyncMock()
+        mock_db.execute.side_effect = [MagicMock(scalar_one_or_none=MagicMock(return_value=video)),
+                                       MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[]))))]
+        for csp, xfo in (("default-src 'self'; frame-ancestors 'none'", None),
+                         ("default-src 'self'; frame-ancestors 'self'", "SAMEORIGIN")):
+            with self.subTest(csp=csp, xfo=xfo):
+                mock_db.execute.side_effect = [MagicMock(scalar_one_or_none=MagicMock(return_value=video)),
+                                               MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[]))))]
+                with patch.object(PlaybackInspectorService, "_probe_url", side_effect=[
+                    (200, {"content-security-policy": csp, **({"x-frame-options": xfo} if xfo else {})}),
+                    (200, {"content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY"}),
+                    (200, {"content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY"}),
+                ]):
+                    result = await self.inspector.inspect(mock_db, video.share_id, probe_network=True,
+                                                          request_base_url="https://example.test")
+                check = next(c for c in result["checks"] if c["id"] == "embed_security_headers")
+                self.assertEqual(check["status"], "FAIL")
 
     async def test_inspector_corrupt_hls_segment(self):
         """HLS segment lacking MPEG-TS sync byte 0x47 causes hls_segment_integrity check to FAIL."""

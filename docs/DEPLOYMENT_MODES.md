@@ -4,6 +4,8 @@ The same `backend/` source supports both modes. Use a private environment file;
 `.env.example` contains no usable credentials. No media or production database is
 included in a clone. Back up an existing installation before applying migrations.
 
+For RC4, PostgreSQL remains the authoritative source for subscriptions and playback quality decisions in both modes. Redis may hold session, queue, rate-limit and rebuildable metadata, but never a restored stale entitlement decision. WordPress membership synchronization is optional and remains disabled until its origin and signing settings are configured.
+
 | Setting | Full conversion platform | Prepared-media host |
 |---|---|---|
 | `ENABLE_TRANSCODING` | `true` | `false` |
@@ -22,12 +24,13 @@ Install Python 3.12 dependencies with `pip install -r backend/requirements.txt`.
 Configure PostgreSQL, the three Redis URLs, storage, and independent signing secrets.
 From `backend/`, run `alembic upgrade head` before `uvicorn app.main:app`.
 
-For Docker, `docker compose build backend` builds from the repository root.
+For Docker, select the default stack profile so PostgreSQL and Redis are included
+alongside the unprofiled workers: `docker compose --profile default build backend`.
 The existing Compose defaults start conversion services. To start a new prepared-media
 installation explicitly, configure the two flags above, then select only these services:
 
 ```sh
-docker compose up -d postgres redis backend nginx
+docker compose --profile default up -d postgres redis backend nginx
 ```
 
 This command is for a new installation: it does not stop workers from an existing

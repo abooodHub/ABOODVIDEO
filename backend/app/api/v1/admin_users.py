@@ -9,14 +9,17 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+import redis.asyncio as aioredis
 
 from app.core.database import get_db
+from app.core.redis import get_redis
 from app.models.audit import AuditLog
 from app.models.session import UserSession
 from app.models.user import User, UserRole
 from app.security.auth import Permission, require_permission
 from app.security.csrf import check_csrf_protection
 from app.security.hashing import hash_password
+from app.security.playback_session import invalidate_playback_authz_user
 
 
 router = APIRouter(prefix="/admin/users", tags=["Admin Users"])
@@ -116,6 +119,7 @@ async def update_user_role(
     payload: UserRoleUpdate,
     actor: User = Depends(require_permission(Permission.USERS_MANAGE)),
     db: AsyncSession = Depends(get_db),
+    redis_conn: aioredis.Redis = Depends(get_redis),
 ):
     # Serialize owner removal/promotions to prevent two concurrent requests
     # from both observing and removing the last active owner.
@@ -133,7 +137,9 @@ async def update_user_role(
     if payload.role == UserRole.BANNED:
         target.is_active = False
     db.add(_audit(actor, "USER_ROLE_CHANGED", target))
+    await invalidate_playback_authz_user(redis_conn, str(target.id))
     await db.commit()
+    await invalidate_playback_authz_user(redis_conn, str(target.id))
     await db.refresh(target)
     return _user_json(target)
 
@@ -146,6 +152,7 @@ async def update_user_status(
     payload: UserStatusUpdate,
     actor: User = Depends(require_permission(Permission.USERS_MANAGE)),
     db: AsyncSession = Depends(get_db),
+    redis_conn: aioredis.Redis = Depends(get_redis),
 ):
     await db.execute(text("SELECT pg_advisory_xact_lock(207341, 4)"))
     target = await db.scalar(select(User).where(User.id == user_id).with_for_update())
@@ -163,6 +170,8 @@ async def update_user_status(
     if not payload.active:
         await db.execute(UserSession.__table__.delete().where(UserSession.user_id == target.id))
     db.add(_audit(actor, "USER_ENABLED" if payload.active else "USER_DISABLED", target))
+    await invalidate_playback_authz_user(redis_conn, str(target.id))
     await db.commit()
+    await invalidate_playback_authz_user(redis_conn, str(target.id))
     await db.refresh(target)
     return _user_json(target)

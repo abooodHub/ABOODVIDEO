@@ -91,19 +91,24 @@ def available_encoder_ids() -> List[str]:
     return [item["id"] for item in detect_encoder_capabilities() if item["available"]]
 
 
-def resolve_encoder_choice(choice: str) -> str:
+def resolve_encoder_choice(choice: str, codec_family: str = "h264") -> str:
     requested = str(choice or "auto").casefold()
+    codec_family = str(codec_family or "h264").casefold()
+    if codec_family not in {"h264", "h265"}:
+        raise ValueError(f"صيغة الفيديو غير مدعومة: {codec_family}")
+    codec_prefix = "hevc" if codec_family == "h265" else "h264"
     available = available_encoder_ids()
     if requested in ("auto", "gpu", "nvenc"):
-        selected = next((item for item in ("h264_nvenc", "h264_qsv", "h264_amf") if item in available), None)
+        selected = next((item for item in (f"{codec_prefix}_nvenc", f"{codec_prefix}_qsv", f"{codec_prefix}_amf") if item in available), None)
         if selected:
             return selected
         if requested != "auto":
             raise RuntimeError("لا يوجد مشفر GPU متوافق اجتاز اختبار FFmpeg الفعلي.")
-        if "libx264" in available:
-            return "libx264"
+        cpu_encoder = "libx265" if codec_family == "h265" else "libx264"
+        if cpu_encoder in available:
+            return cpu_encoder
     if requested == "cpu":
-        requested = "libx264"
+        requested = "libx265" if codec_family == "h265" else "libx264"
     if requested not in available:
         raise RuntimeError(f"المشفر {choice} غير متاح على هذا الجهاز.")
     return requested

@@ -36,9 +36,9 @@ def test_is_trusted_proxy_checks():
     # Loopback
     assert is_trusted_proxy("127.0.0.1") is True
     assert is_trusted_proxy("::1") is True
-    # Production Docker bridge network (172.28.0.0/16)
-    assert is_trusted_proxy("172.28.0.2") is True
-    assert is_trusted_proxy("172.28.0.10") is True
+    # Isolated Docker bridge used by the LAN profile (172.30.0.0/16)
+    assert is_trusted_proxy("172.30.0.2") is True
+    assert is_trusted_proxy("172.30.0.10") is True
     # Arbitrary LAN / private RFC1918 subnets must NOT be trusted proxies
     assert is_trusted_proxy("192.168.1.100") is False
     assert is_trusted_proxy("192.168.141.50") is False
@@ -80,10 +80,10 @@ def test_get_real_client_ip_lan_client_cannot_spoof_x_real_ip():
 
 
 def test_get_real_client_ip_trusted_proxy_uses_x_real_ip():
-    """When connecting via trusted reverse proxy (Nginx on 172.28.0.0/16), X-Real-IP is extracted."""
+    """When connecting via the trusted local proxy subnet, X-Real-IP is extracted."""
     scope = {
         "type": "http",
-        "client": ("172.28.0.10", 54321),  # Nginx container IP in production docker bridge
+        "client": ("172.30.0.10", 54321),  # Nginx container on the local test bridge
         "headers": [
             (b"x-real-ip", b"198.51.100.25"),
         ],
@@ -98,7 +98,7 @@ def test_get_real_client_ip_trusted_proxy_uses_x_forwarded_for():
         "type": "http",
         "client": ("127.0.0.1", 54321),
         "headers": [
-            (b"x-forwarded-for", b"198.51.100.55, 172.28.0.2"),
+            (b"x-forwarded-for", b"198.51.100.55, 172.30.0.2"),
         ],
     }
     req = Request(scope)

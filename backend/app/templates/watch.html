@@ -3,13 +3,13 @@
 {% block title %}{{ VIDEO_TITLE }} — مشغل ABOODVIDEO{% endblock %}
 
 {% block extra_css %}
-    <script src="/static/js/vendor/hls.min.js?v=m6-admin-platform-20261016-fix2"></script>
+    <script src="/static/js/vendor/hls.min.js?v=hls-1.7.5"></script>
     <script src="/static/vendor/jassub/jassub.umd.js?v=m6-admin-platform-20261016-fix2"></script>
     <link rel="stylesheet" href="/static/css/viewer_watch.css?v=m6-admin-platform-20261016-fix2">
     <link rel="stylesheet" href="/static/css/watch.css?v=m6-admin-platform-20261016-fix2">
     <link rel="stylesheet" href="/static/css/watch_premium.css?v=ass-viewport-20261018">
     {% if PRIMARY_COLOR %}
-    <style id="custom-theme-color">
+    <style id="custom-theme-color" nonce="{{ CSP_NONCE }}">
         :root {
             --primary: {{ PRIMARY_COLOR }} !important;
             --primary-hover: {{ PRIMARY_COLOR }} !important;
@@ -212,10 +212,12 @@
                     <section class="player-menu-screen is-active" data-screen="root">
                         <div class="player-menu-heading">الإعدادات</div>
                         <button class="player-menu-row" type="button" data-open-screen="quality"><span>الجودة</span><span id="quality-summary">تلقائي (Auto)</span></button>
+                        <button class="player-menu-row hidden" type="button" id="audio-menu-row" data-open-screen="audio"><span>مسار الصوت</span><span id="audio-summary">تلقائي</span></button>
                         <button class="player-menu-row" type="button" data-open-screen="speed"><span>سرعة التشغيل</span><span id="speed-summary">طبيعي</span></button>
                         <button class="player-menu-row" type="button" data-open-screen="subtitles"><span>الترجمة</span><span id="subtitle-summary">إيقاف</span></button>
                     </section>
                     <section class="player-menu-screen" data-screen="quality"><button class="player-menu-back" type="button" data-open-screen="root">→ الجودة</button><div id="quality-options"><div class="menu-popup" id="quality-menu"></div></div></section>
+                    <section class="player-menu-screen" data-screen="audio"><button class="player-menu-back" type="button" data-open-screen="root">→ مسار الصوت</button><div id="audio-options"><div class="menu-popup" id="audio-menu"></div></div></section>
                     <section class="player-menu-screen" data-screen="speed"><button class="player-menu-back" type="button" data-open-screen="root">→ سرعة التشغيل</button><div id="speed-options"><div class="menu-popup" id="speed-menu"></div></div></section>
                     <section class="player-menu-screen" data-screen="subtitles"><button class="player-menu-back" type="button" data-open-screen="root">→ الترجمة</button><div id="subtitle-options"></div><button class="player-menu-row" type="button" data-open-screen="caption-style"><span>مظهر الترجمة</span><span>تخصيص</span></button></section>
                     <section class="player-menu-screen caption-style-screen" data-screen="caption-style">
@@ -319,6 +321,8 @@
     "playbackUrl": "/api/v1/playback/{{ PLAYBACK_TOKEN }}/master.m3u8",
     "shareId": "{{ SHARE_ID }}",
     "subtitles": {{ SUBTITLES_JSON | safe }},
+    "playbackPolicy": {{ PLAYBACK_POLICY_JSON | safe }},
+    "embedParentOrigin": {{ EMBED_PARENT_ORIGIN_JSON | safe }},
     "isPasswordRequired": {{ 'true' if IS_PASSWORD_REQUIRED else 'false' }},
     "primaryColor": {% if PRIMARY_COLOR %}"{{ PRIMARY_COLOR }}"{% else %}null{% endif %},
     "watermarkText": {% if WATERMARK_TEXT %}"{{ WATERMARK_TEXT }}"{% else %}"ABOODVIDEO"{% endif %},

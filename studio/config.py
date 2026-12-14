@@ -58,6 +58,7 @@ DEFAULT_CONFIG = {
     "api_key": "",
     "studio_port": 8555,
     "default_encoder": "auto",
+    "default_video_codec": "h264",
     "encoder_preference": "balanced",
     "processing_mode": "local",
     "converted_output_folder": "",

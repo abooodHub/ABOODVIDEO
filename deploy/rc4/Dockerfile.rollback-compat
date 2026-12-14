@@ -1,0 +1,6 @@
+FROM aboodvideo-backend:1.1.8-crf20-vbv3-rc3-rollback
+USER root
+COPY deploy/rc4/rollback/0021_wordpress_membership_sync.py /app/migrations/versions/0021_wordpress_membership_sync.py
+COPY deploy/rc4/rollback/patch_rollback_guard_rc4.py /tmp/patch_rollback_guard_rc4.py
+RUN python /tmp/patch_rollback_guard_rc4.py && rm /tmp/patch_rollback_guard_rc4.py
+USER 10001:10001

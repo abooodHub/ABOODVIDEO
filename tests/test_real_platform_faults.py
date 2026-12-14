@@ -154,6 +154,7 @@ def test_real_public_https_secure_cookies_csrf_playback_and_proxy_boundary(platf
     from cryptography.hazmat.primitives.asymmetric import rsa
     from cryptography.x509.oid import NameOID
     api,nginx="abv-real-e2e-tls-api","abv-real-e2e-tls-nginx"
+    https_port=int(os.environ.get("ABV_TEST_HTTPS_PORT","28443"))
     created=[];folder=platform.temp/"tls";folder.mkdir()
     key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
     subject=x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,"ABOODVIDEO disposable localhost")])
@@ -174,21 +175,21 @@ def test_real_public_https_secure_cookies_csrf_playback_and_proxy_boundary(platf
     with platform.client() as owner:assert owner.post(f"/api/v1/admin/videos/{state['video_id']}/transcode").status_code==202
     wait_ready(platform,state["video_id"])
     try:
-        docker("run","-d","--name",api,*platform.options(),"--network-alias","backend","-p","127.0.0.1:28083:8000",
+        docker("run","-d","--name",api,*platform.options(),"--network-alias","backend",
                "-e","ENVIRONMENT=production","-e","SECURITY_MODE=public","-e","FORCE_HTTPS=true","-e","SESSION_COOKIE_SECURE=true",
-               "-e","PUBLIC_BASE_URL=https://localhost:28443","-e","TRUSTED_PROXIES="+proxy,"-e","SERVE_MEDIA_VIA_NGINX=true",
+               "-e",f"PUBLIC_BASE_URL=https://localhost:{https_port}","-e","TRUSTED_PROXIES="+proxy,"-e","SERVE_MEDIA_VIA_NGINX=true",
                "-e","PLAYBACK_SESSION_TTL_SECONDS=4","-e","PLAYBACK_SLIDING_REFRESH_SECONDS=1",
                IMAGE,"python","-m","uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-proxy-headers","--no-access-log")
         created.append(api)
-        docker("run","-d","--name",nginx,"--network",NETWORK,"--ip",proxy,"--label","abv.purpose=real-integration","--label","abv.run="+os.getenv("ABV_INTEGRATION_RUN_ID","external-fixture"),"-p","127.0.0.1:28443:443",
+        docker("run","-d","--name",nginx,"--network",NETWORK,"--ip",proxy,"--label","abv.purpose=real-integration","--label","abv.run="+os.getenv("ABV_INTEGRATION_RUN_ID","external-fixture"),"-p",f"127.0.0.1:{https_port}:443",
                "--mount",f"type=bind,src={ROOT/'nginx/nginx.conf'},dst=/etc/nginx/nginx.conf,readonly",
                "--mount",f"type=bind,src={folder/'default.conf'},dst=/etc/nginx/conf.d/default.conf,readonly",
                "--mount",f"type=bind,src={folder},dst=/fixture-tls,readonly",
                *([] if os.getenv("ABV_INTEGRATION_NGINX_IMAGE") else ["--mount", f"type=bind,src={ROOT/'backend/app/static'},dst=/var/www/static,readonly"]),
                "--mount","type=volume,src=abv-real-e2e-storage,dst=/var/www/storage,readonly",os.getenv("ABV_INTEGRATION_NGINX_IMAGE", "nginx:1.27.1-alpine3.20"))
         created.append(nginx);docker("exec",nginx,"nginx","-t")
-        with httpx.Client(base_url="https://localhost:28443",verify=context,timeout=30,follow_redirects=False) as c:
-            wait_http("https://localhost:28443",c)
+        with httpx.Client(base_url=f"https://localhost:{https_port}",verify=context,timeout=30,follow_redirects=False) as c:
+            wait_http(f"https://localhost:{https_port}",c)
             r=c.get("/api/v1/auth/me",headers={"X-User-ID":str(platform.identities["OWNER"]["user"])});assert r.status_code==401
             r=c.post("/api/v1/auth/login",json={"username_or_email":platform.identities["OWNER"]["username"],"password":"Fixture-only-password-2026!"});assert r.status_code==200
             attributes={value.split("=",1)[0].lower():{part.strip().lower() for part in value.split(";")[1:]} for value in r.headers.get_list("set-cookie")}

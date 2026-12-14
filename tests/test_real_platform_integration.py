@@ -165,14 +165,34 @@ def test_invalid_source_and_conflicting_chunk_do_not_damage_ready_media(platform
 def test_real_ass_package_worker_http_hls_and_browser_rendering(platform,tmp_path):
     import shutil
     from studio.core.encoder import transcode_package_renditions
-    from studio.core.fonts import analyze_ass_fonts,package_required_fonts
+    from studio.core.fonts import analyze_ass_fonts,package_required_fonts,parse_ass_fonts
     from studio.core.packager import build_and_verify_package
     from studio.core.uploader import upload_and_verify_package
+    from studio.config import load_studio_config,save_studio_config
     from app.models.video import Video
     source=platform.synthetic(seconds=30,width=640,height=360);package=tmp_path/"ass-package"
     encoded=transcode_package_renditions(source,package,["360p"],encoder_choice="cpu",include_360p=True,hls_segment_duration=2)
     fixture=Path(__file__).parent/"fixtures/ass/eleven_fonts_arabic.ass"
     (package/"subtitles").mkdir();shutil.copy2(fixture,package/"subtitles/ar.ass")
+    # Give this isolated test profile valid Arabic-capable font binaries under
+    # the ASS fixture's declared families; never depend on the host font set.
+    from fontTools.ttLib import TTFont
+    names,_=parse_ass_fonts(fixture)
+    font_library=platform.temp/"ass-font-library";font_library.mkdir()
+    candidates=[Path(os.environ.get("WINDIR",r"C:\Windows"))/"Fonts/arial.ttf",
+                 Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+                 Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf")]
+    source_font=next((path for path in candidates if path.is_file()),None)
+    if source_font is None:pytest.skip("No local Arabic-capable test font is installed")
+    for index,family in enumerate(names):
+        font=TTFont(str(source_font))
+        table=font["name"]
+        table.names=[record for record in table.names if record.nameID not in {1,2,3,4,6,16,17}]
+        for name_id,value in ((1,family),(2,"Regular"),(3,f"ABV Test {index} v1"),(4,f"{family} Regular"),(6,f"ABVTest{index}"),(16,family),(17,"Regular")):
+            table.setName(value,name_id,3,1,0x0409)
+        font.save(font_library/f"fixture-{index:02d}.ttf")
+        font.close()
+    config=load_studio_config();config["font_library_folder"]=str(font_library);save_studio_config(config)
     analysis=analyze_ass_fonts(fixture);assert analysis["missing_count"]==0 and analysis["total_fonts"]==11
     families=[f["name"] for f in analysis["fonts"]]
     fonts=package_required_fonts(families,package/"fonts");assert len(fonts)==11
@@ -204,9 +224,9 @@ def test_real_ass_package_worker_http_hls_and_browser_rendering(platform,tmp_pat
         page.wait_for_timeout(1200)
         assert font_worker.evaluate("() => !!fontMap_.arial"), "Attached Arial must be selected for Arabic fallback"
         styles=font_worker.evaluate("() => Array.from({length:jassubObj.getStyleCount()},(_,i)=>({name:jassubObj.getStyle(i).Name,font:jassubObj.getStyle(i).FontName,size:jassubObj.getStyle(i).FontSize}))")
-        assert font_worker.evaluate("() => jassubObj.getEvent(0).Text").startswith(r"{\fnBahij Janna\bord2}")
+        assert font_worker.evaluate("() => jassubObj.getEvent(0).Text").startswith(r"{\fnAdobe Arabic\bord2}")
         by_name={style["name"]:style for style in styles}
-        for style,family in {"Azer":"29LT Azer Medium","Adobe":"Bahij Janna","Nassim":"Bahij Nassim-edit","TheSans":"Bahij TheSansArabic Plain"}.items():
+        for style,family in {"Azer":"29LT Azer","Adobe":"Adobe Arabic","Nassim":"Bahij Nassim","TheSans":"Bahij TheSansArabic"}.items():
             assert by_name[style]["font"]==family and by_name[style]["size"]==24,by_name[style]
         assert len(set(fonts_loaded))==11,fonts_loaded
         assert page.evaluate("document.querySelector('video').videoHeight == 360")
@@ -468,11 +488,12 @@ def test_real_nginx_x_accel_playback_and_internal_asset_isolation(platform):
     try:
         docker("run","-d","--name",api,*platform.options(),"--network-alias","backend","-e","SERVE_MEDIA_VIA_NGINX=true",IMAGE,"python","-m","uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-access-log")
         created.append(api)
-        docker("run","-d","--name",nginx,"--network","abv-real-e2e-net","--label","abv.purpose=real-integration","-p","127.0.0.1:28082:80",
+        docker("run","-d","--name",nginx,"--entrypoint","sh","--network","abv-real-e2e-net","--label","abv.purpose=real-integration","-p","127.0.0.1:28082:80",
                "--mount",f"type=bind,src={ROOT/'nginx/nginx.conf'},dst=/etc/nginx/nginx.conf,readonly",
                "--mount",f"type=bind,src={ROOT/'nginx/conf.d/default.conf'},dst=/etc/nginx/conf.d/default.conf,readonly",
                *([] if os.getenv("ABV_INTEGRATION_NGINX_IMAGE") else ["--mount", f"type=bind,src={ROOT/'backend/app/static'},dst=/var/www/static,readonly"]),
-               "--mount",f"type=volume,src={VOLUME},dst=/var/www/storage,readonly",os.getenv("ABV_INTEGRATION_NGINX_IMAGE", "nginx:1.27.1-alpine3.20"))
+               "--mount",f"type=volume,src={VOLUME},dst=/var/www/storage,readonly",os.getenv("ABV_INTEGRATION_NGINX_IMAGE", "nginx:1.27.1-alpine3.20"),
+               "-c","addgroup -g 10001 abv2media 2>/dev/null || true; exec nginx -g 'daemon off;'")
         created.append(nginx);docker("exec",nginx,"nginx","-t")
         with httpx.Client(base_url="http://127.0.0.1:28082",timeout=30) as c:
             for _ in range(100):
@@ -505,7 +526,15 @@ def test_real_nginx_x_accel_playback_and_internal_asset_isolation(platform):
 def test_real_browser_playback_resume_survives_reload(platform):
     from app.models.video import Video
     from playwright.sync_api import sync_playwright
-    vid=platform.ass_video
+    state=upload_source(platform,platform.synthetic(seconds=30,width=640,height=360),title="Playback resume fixture")
+    vid=state["video_id"]
+    with platform.client() as client:
+        response=client.post(f"/api/v1/admin/videos/{vid}/transcode")
+        assert response.status_code==202,response.text
+    wait_ready(platform,vid)
+    with platform.client() as client:
+        response=client.patch(f"/api/v1/admin/videos/{vid}",json={"visibility":"PUBLIC"})
+        assert response.status_code==200,response.text
     with platform.session() as db:share=db.get(Video,uuid.UUID(vid)).share_id
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True);page=browser.new_page()

@@ -6,47 +6,41 @@ from app.core.config import settings
 from app.core.logging import logger
 
 # Async connection pools
-_queue_pool: Optional[aioredis.ConnectionPool] = None
-_session_pool: Optional[aioredis.ConnectionPool] = None
-_cache_pool: Optional[aioredis.ConnectionPool] = None
+_queue_pool: Optional[aioredis.BlockingConnectionPool] = None
+_session_pool: Optional[aioredis.BlockingConnectionPool] = None
+_cache_pool: Optional[aioredis.BlockingConnectionPool] = None
+
+
+def _blocking_pool(url: str) -> aioredis.BlockingConnectionPool:
+    """Wait briefly for an available socket instead of failing immediately."""
+    return aioredis.BlockingConnectionPool.from_url(
+        url,
+        max_connections=settings.REDIS_POOL_MAX_CONNECTIONS,
+        timeout=settings.REDIS_POOL_WAIT_TIMEOUT_SECONDS,
+        socket_connect_timeout=2,
+        socket_timeout=2,
+        decode_responses=True,
+    )
 
 
 def get_queue_redis_pool() -> aioredis.ConnectionPool:
     global _queue_pool
     if _queue_pool is None:
-        _queue_pool = aioredis.ConnectionPool.from_url(
-            settings.REDIS_QUEUE_URL,
-            max_connections=settings.REDIS_POOL_MAX_CONNECTIONS,
-            socket_connect_timeout=2,
-            socket_timeout=2,
-            decode_responses=True,
-        )
+        _queue_pool = _blocking_pool(settings.REDIS_QUEUE_URL)
     return _queue_pool
 
 
 def get_session_redis_pool() -> aioredis.ConnectionPool:
     global _session_pool
     if _session_pool is None:
-        _session_pool = aioredis.ConnectionPool.from_url(
-            settings.REDIS_SESSION_URL,
-            max_connections=settings.REDIS_POOL_MAX_CONNECTIONS,
-            socket_connect_timeout=2,
-            socket_timeout=2,
-            decode_responses=True,
-        )
+        _session_pool = _blocking_pool(settings.REDIS_SESSION_URL)
     return _session_pool
 
 
 def get_cache_redis_pool() -> aioredis.ConnectionPool:
     global _cache_pool
     if _cache_pool is None:
-        _cache_pool = aioredis.ConnectionPool.from_url(
-            settings.REDIS_CACHE_URL,
-            max_connections=settings.REDIS_POOL_MAX_CONNECTIONS,
-            socket_connect_timeout=2,
-            socket_timeout=2,
-            decode_responses=True,
-        )
+        _cache_pool = _blocking_pool(settings.REDIS_CACHE_URL)
     return _cache_pool
 
 

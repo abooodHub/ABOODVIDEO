@@ -167,7 +167,7 @@
         {% block content %}{% endblock %}
     </main>
 
-    {% if EMBED_MODE %}<style>
+    {% if EMBED_MODE %}<style nonce="{{ CSP_NONCE }}">
       html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden}
       .watch-title-header,.watch-series-meta,.watch-details-container,.watch-nav-strip,.watch-related{display:none!important}
       .viewer-main,.watch-page-wrapper{margin:0!important;padding:0!important;max-width:none!important;width:100%!important}

@@ -35,24 +35,37 @@ async def get_geo_policy(db: AsyncSession, redis_conn: aioredis.Redis) -> dict:
             pass
 
     row = await db.get(SystemSetting, GEO_POLICY_KEY)
+    policy = parse_geo_policy(row.value if row else None)
+    import json
+    # The next step is a Redis write. Release the read-only PostgreSQL
+    # transaction first so a cache miss cannot pin a DB connection while Redis
+    # is back-pressured.
+    if hasattr(db, "in_transaction") and db.in_transaction():
+        await db.commit()
+    await redis_conn.setex(GEO_POLICY_CACHE_KEY, 30, json.dumps(policy))
+    return policy
+
+
+def parse_geo_policy(raw_value: str | None) -> dict:
     policy = {"enabled": False, "blocked_countries": []}
-    if row:
+    if raw_value:
         try:
             import json
-            value = json.loads(row.value)
+            value = json.loads(raw_value)
             policy = {
                 "enabled": value.get("enabled") is True,
                 "blocked_countries": sorted({c for c in value.get("blocked_countries", []) if isinstance(c, str) and _COUNTRY_RE.fullmatch(c)}),
             }
         except (ValueError, TypeError, AttributeError):
             pass
-    import json
-    await redis_conn.setex(GEO_POLICY_CACHE_KEY, 30, json.dumps(policy))
     return policy
 
 
-async def enforce_geo_policy(request: Request, db: AsyncSession, redis_conn: aioredis.Redis) -> None:
-    policy = await get_geo_policy(db, redis_conn)
+async def enforce_geo_policy(
+    request: Request, db: AsyncSession, redis_conn: aioredis.Redis,
+    current_policy: dict | None = None,
+) -> None:
+    policy = current_policy if current_policy is not None else await get_geo_policy(db, redis_conn)
     if not policy["enabled"]:
         return
     country = trusted_country_code(request)

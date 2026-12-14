@@ -65,7 +65,11 @@ async def test_f01_reconciler_requires_positive_abandonment(monkeypatch, tmp_pat
 async def test_f02_tabs_keep_identity_and_atomic_concurrency(db_session, test_user, monkeypatch):
     from app.api.watch_routes import _init_playback_session
     from app.security.playback_session import verify_playback_session
+    from app.models.subscription import SubscriptionPlan
     monkeypatch.setattr(settings,"PLAYBACK_MAX_CONCURRENT_SESSIONS", 2)
+    free_plan = await db_session.scalar(select(SubscriptionPlan).where(SubscriptionPlan.code == "FREE"))
+    free_plan.max_concurrent_streams = 2
+    await db_session.commit()
     vids = [video(test_user.id,status=VideoStatus.READY,visibility=VideoVisibility.PUBLIC,active_generation_id=uuid.uuid4()) for _ in range(3)]
     db_session.add_all(vids); await db_session.commit()
     redis = get_session_client()
@@ -75,8 +79,9 @@ async def test_f02_tabs_keep_identity_and_atomic_concurrency(db_session, test_us
     request.cookies[settings.PLAYBACK_COOKIE_NAME] = secret
     token2, cookie2 = await _init_playback_session(request,db_session,redis,vids[1],None)
     assert cookie2.split(";",1)[0] == cookie.split(";",1)[0]
+    assert await redis.exists("pb:sess:" + token[2:]) == 1
     ctx, reason = await verify_playback_session(db_session,redis,token[2:],secret)
-    assert ctx and reason is None
+    assert ctx and reason is None, reason
     ctx2, reason = await verify_playback_session(db_session,redis,token2[2:],secret)
     assert ctx2 and reason is None
     token3, _ = await _init_playback_session(request,db_session,redis,vids[2],None)
@@ -84,6 +89,146 @@ async def test_f02_tabs_keep_identity_and_atomic_concurrency(db_session, test_us
     assert (await verify_playback_session(db_session,redis,token3[2:],secret))[0]
     for item in vids: await db_session.delete(item)
     await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_playback_authz_snapshot_is_refresh_only_and_scopes_cache(db_session, test_user):
+    from sqlalchemy import event
+    from app.api.watch_routes import _init_playback_session
+    from app.security.playback_session import (
+        verify_playback_session, invalidate_playback_authz_user, revoke_playback_session,
+    )
+
+    video_row = video(test_user.id, status=VideoStatus.READY, source_duration_seconds=8.0,
+                      visibility=VideoVisibility.PUBLIC, active_generation_id=uuid.uuid4())
+    db_session.add(video_row)
+    await db_session.commit()
+    redis_conn = get_session_client()
+    request = SimpleNamespace(cookies={}, headers={}, client=SimpleNamespace(host="127.0.0.1"))
+    token, cookie = await _init_playback_session(request, db_session, redis_conn, video_row, test_user)
+    secret = cookie.split(";", 1)[0].split("=", 1)[1]
+    session_id = token[2:]
+    statements = []
+    engine = db_session.get_bind()
+    listener = lambda conn, cursor, statement, parameters, context, executemany: statements.append(statement)
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        first, reason = await verify_playback_session(db_session, redis_conn, session_id, secret)
+        assert first and reason is None and first["authz_snapshot"]
+        first_selects = len(statements)
+        assert first_selects >= 2
+
+        cache_key = f"pb:authz-snapshot:{session_id}"
+        snapshot = dict(first["authz_snapshot"])
+        snapshot["entitlement_allowed_qualities"] = ["2160p"]
+        await redis_conn.setex(cache_key, 2, json.dumps(snapshot))
+        await asyncio.sleep(0.4)
+        statements.clear()
+        second, reason = await verify_playback_session(db_session, redis_conn, session_id, secret)
+        assert second and reason is None
+        assert second["video"].source_duration_seconds == 8.0
+        assert statements, "Warm Redis snapshot must never replace live PostgreSQL authorization"
+        assert any("FROM users" in statement for statement in statements)
+        assert any("FROM videos" in statement for statement in statements)
+        assert json.loads(await redis_conn.get(cache_key))["entitlement_allowed_qualities"] == ["2160p"]
+        await asyncio.sleep(2.1)
+        statements.clear()
+        third, reason = await verify_playback_session(db_session, redis_conn, session_id, secret)
+        assert third and reason is None and statements, "Expired cache must still be rebuilt from PostgreSQL"
+
+        # A different identity cookie cannot reuse the cached decision.
+        denied, reason = await verify_playback_session(db_session, redis_conn, session_id, "unrelated-secret")
+        assert denied is None and reason == "principal_mismatch"
+
+        import redis.asyncio as aioredis
+        unavailable = aioredis.from_url("redis://127.0.0.1:1/1", decode_responses=True,
+                                       socket_connect_timeout=0.1, socket_timeout=0.1)
+        try:
+            with pytest.raises(aioredis.RedisError):
+                await verify_playback_session(db_session, unavailable, session_id, secret)
+        finally:
+            await unavailable.aclose()
+
+        await invalidate_playback_authz_user(redis_conn, str(test_user.id))
+        statements.clear()
+        refreshed, reason = await verify_playback_session(db_session, redis_conn, session_id, secret)
+        assert refreshed and reason is None
+        assert statements, "User policy invalidation did not force live PostgreSQL authorization"
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
+        await revoke_playback_session(redis_conn, session_id)
+        await db_session.delete(video_row)
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_free_plan_edit_invalidates_implicit_user_playback_cache(db_session, test_user):
+    from fastapi import Response
+    from app.api.v1.admin_subscriptions import PlanUpdate, update_plan
+    from app.api.watch_routes import _init_playback_session
+    from app.models.subscription import SubscriptionPlan
+    from app.models.user import User
+    from app.security.playback_session import (
+        invalidate_all_playback_authz, revoke_playback_session, verify_playback_session,
+    )
+
+    redis_conn = get_session_client()
+    plan = await db_session.scalar(select(SubscriptionPlan).where(SubscriptionPlan.code == "FREE"))
+    original = {key: getattr(plan, key) for key in (
+        "name", "description", "allowed_qualities", "allowed_codecs", "allow_hdr",
+        "allow_dolby_vision", "max_concurrent_streams", "duration_days", "is_active", "policy_version",
+    )}
+    user = User(id=uuid.uuid4(), email=f"free-cache-{uuid.uuid4()}@test.local",
+                username=f"free_cache_{uuid.uuid4().hex[:12]}", hashed_password="unused-test-hash",
+                role=UserRole.USER, is_active=True)
+    video_row = video(test_user.id, status=VideoStatus.READY, source_duration_seconds=30.0,
+                      visibility=VideoVisibility.PUBLIC, active_generation_id=uuid.uuid4())
+    db_session.add_all([user, video_row])
+    await db_session.commit()
+    token = None
+    try:
+        request = SimpleNamespace(cookies={}, headers={}, client=SimpleNamespace(host="127.0.0.1"))
+        token, cookie = await _init_playback_session(
+            request, db_session, redis_conn, video_row, None, playback_user=user,
+        )
+        session_id = token[2:]
+        secret = cookie.split(";", 1)[0].split("=", 1)[1]
+        cached, reason = await verify_playback_session(db_session, redis_conn, session_id, secret)
+        assert cached and reason is None, f"FREE playback session was unexpectedly denied: {reason}"
+        assert not await redis_conn.exists(f"pb:authz-snapshot:{session_id}")
+
+        await update_plan(
+            "FREE",
+            PlanUpdate(
+                name=original["name"], description=original["description"], allowed_qualities=["360p"],
+                allowed_codecs=original["allowed_codecs"], allow_hdr=original["allow_hdr"],
+                allow_dolby_vision=original["allow_dolby_vision"],
+                max_concurrent_streams=original["max_concurrent_streams"],
+                duration_days=original["duration_days"], is_active=original["is_active"],
+            ),
+            Response(), test_user, db_session, redis_conn,
+        )
+        assert not await redis_conn.exists(f"pb:authz-snapshot:{session_id}")
+        refreshed, reason = await verify_playback_session(db_session, redis_conn, session_id, secret)
+        assert refreshed and reason is None
+        assert json.loads(refreshed["session"]["allowed_qualities"]) == ["360p"]
+    finally:
+        plan.name = original["name"]
+        plan.description = original["description"]
+        plan.allowed_qualities = original["allowed_qualities"]
+        plan.allowed_codecs = original["allowed_codecs"]
+        plan.allow_hdr = original["allow_hdr"]
+        plan.allow_dolby_vision = original["allow_dolby_vision"]
+        plan.max_concurrent_streams = original["max_concurrent_streams"]
+        plan.duration_days = original["duration_days"]
+        plan.is_active = original["is_active"]
+        plan.policy_version = original["policy_version"]
+        if token:
+            await revoke_playback_session(redis_conn, token[2:])
+        await invalidate_all_playback_authz(redis_conn)
+        await db_session.delete(video_row)
+        await db_session.delete(user)
+        await db_session.commit()
 
 
 async def test_f03_detection_bulk_is_atomic_and_owner_scoped(db_session, test_user):

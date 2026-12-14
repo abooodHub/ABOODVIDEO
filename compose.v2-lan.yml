@@ -1,0 +1,72 @@
+# Run V2 beside an existing V1 installation while preserving its containers,
+# host port, networks, and volumes. Set V2_HTTP_PORT=80 only for cutover after
+# stopping the V1 gateway. This overlay always uses fresh V2 volumes.
+services:
+  postgres:
+    container_name: abv2_postgres
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 768M
+
+  redis:
+    container_name: abv2_redis
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+
+  backend:
+    container_name: abv2_backend
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 768M
+
+  nginx:
+    container_name: abv2_nginx
+    ports: !override
+      - "${V2_HTTP_PORT:-8080}:80"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+
+  worker:
+    container_name: abv2_worker
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+
+  reconciler:
+    container_name: abv2_reconciler
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+
+networks:
+  aboodvideo_net:
+    name: abv2_net
+    ipam:
+      config: !override
+        - subnet: "${V2_DOCKER_SUBNET:-172.30.0.0/16}"
+
+volumes:
+  aboodvideo_postgres_data:
+    name: abv2_postgres_data
+  aboodvideo_redis_data:
+    name: abv2_redis_data
+  aboodvideo_storage:
+    name: abv2_storage

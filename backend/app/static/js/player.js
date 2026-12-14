@@ -247,13 +247,105 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             window.hls = hls;
             hls.loadSource(masterUrl);
             hls.attachMedia(video);
+            let policyRefreshTimer = 0;
+            let policyRefreshBusy = false;
+            let restoredManifestTime = null;
+            let restoredManifestWasPlaying = false;
+            let knownPolicySignature = JSON.stringify({
+                available: playerConfig.playbackPolicy?.availableQualities || [],
+                locked: playerConfig.playbackPolicy?.lockedQualities || [],
+            });
+
+            async function refreshEmbeddedEntitlement() {
+                if (!playerConfig.embedParentOrigin || document.visibilityState === 'hidden' || policyRefreshBusy) return;
+                policyRefreshBusy = true;
+                try {
+                    const policyUrl = masterUrl.replace(/master\.m3u8(?:\?.*)?$/, 'policy');
+                    const response = await fetch(policyUrl, { credentials: 'same-origin', cache: 'no-store' });
+                    if (!response.ok) return;
+                    const next = await response.json();
+                    const signature = JSON.stringify({ available: next.availableQualities || [], locked: next.lockedQualities || [] });
+                    if (signature === knownPolicySignature) return;
+                    const previousAvailable = JSON.stringify(playerConfig.playbackPolicy?.availableQualities || []);
+                    playerConfig.playbackPolicy = next;
+                    knownPolicySignature = signature;
+                    if (previousAvailable !== JSON.stringify(next.availableQualities || [])) {
+                        restoredManifestTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+                        restoredManifestWasPlaying = !video.paused;
+                        hls.loadSource(masterUrl);
+                    } else {
+                        populateQualityMenu(hls.levels);
+                    }
+                } catch (_) {
+                    // The next periodic read retries; media authorization remains server-side.
+                } finally {
+                    policyRefreshBusy = false;
+                }
+            }
+
+            function restorePlaybackPositionAfterManifest() {
+                if (restoredManifestTime === null) return;
+                const position = restoredManifestTime;
+                const resume = restoredManifestWasPlaying;
+                let attempts = 0;
+                let timer = null;
+                let restored = false;
+                const restore = () => {
+                    if (restored) return;
+                    attempts += 1;
+                    if (video.readyState >= 1 && Number.isFinite(video.duration)
+                        && video.duration > position) {
+                        try {
+                            video.currentTime = position;
+                            if (resume) video.play().catch(() => {});
+                            restored = true;
+                        } catch (_) {
+                            // Keep waiting for the replacement MediaSource to become seekable.
+                        }
+                        if (restored) {
+                            if (timer !== null) window.clearInterval(timer);
+                            video.removeEventListener('loadedmetadata', restore);
+                            restoredManifestTime = null;
+                            restoredManifestWasPlaying = false;
+                            return;
+                        }
+                    }
+                    if (attempts >= 100 && timer !== null) {
+                        window.clearInterval(timer);
+                        timer = null;
+                    }
+                };
+                video.addEventListener('loadedmetadata', restore, { once: true });
+                timer = window.setInterval(restore, 100);
+                restore();
+            }
 
             hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
                 populateQualityMenu(hls.levels);
+                populateAudioMenu(hls.audioTracks || []);
                 hls.subtitleDisplay = false;
                 hls.subtitleTrack = -1;
                 syncSubtitleModes(video);
+                if (restoredManifestTime !== null) {
+                    restorePlaybackPositionAfterManifest();
+                }
             });
+
+            if (Hls.Events.AUDIO_TRACKS_UPDATED) {
+                hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => populateAudioMenu(hls.audioTracks || []));
+            }
+            if (Hls.Events.AUDIO_TRACK_SWITCHED) {
+                hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => populateAudioMenu(hls.audioTracks || []));
+            }
+
+            if (playerConfig.embedParentOrigin) {
+                policyRefreshTimer = window.setInterval(refreshEmbeddedEntitlement, 30000);
+                document.addEventListener('visibilitychange', refreshEmbeddedEntitlement);
+                window.addEventListener('beforeunload', () => {
+                    window.clearInterval(policyRefreshTimer);
+                    document.removeEventListener('visibilitychange', refreshEmbeddedEntitlement);
+                }, { once: true });
+            }
 
             hls.on(Hls.Events.LEVEL_SWITCHED, (event, data) => {
                 actualQualityIndex = data.level;
@@ -684,7 +776,9 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
         function triggerNextEpisode() {
             try {
-                window.parent.postMessage({ type: 'ABOODVIDEO_NEXT_EPISODE' }, '*');
+                if (playerConfig.embedParentOrigin && window.parent !== window) {
+                    window.parent.postMessage({ type: 'ABOODVIDEO_NEXT_EPISODE' }, playerConfig.embedParentOrigin);
+                }
             } catch (_) {}
             if (nextCard) nextCard.classList.add('hidden');
         }
@@ -692,11 +786,38 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         if (nextPlayBtn) nextPlayBtn.addEventListener('click', (e) => { e.stopPropagation(); triggerNextEpisode(); });
         if (nextCancelBtn) nextCancelBtn.addEventListener('click', (e) => { e.stopPropagation(); nextCancelled = true; if (nextCard) nextCard.classList.add('hidden'); });
 
+        let lastWpProgressAt = 0;
+        function sendWpProgress() {
+            const target = playerConfig.embedParentOrigin;
+            if (!target || window.parent === window || !Number.isFinite(video.duration) || video.duration <= 0) return;
+            window.parent.postMessage({
+                type: 'ABOODVIDEO_PROGRESS', position: video.currentTime, duration: video.duration,
+            }, target);
+        }
+        window.addEventListener('message', event => {
+            if (!playerConfig.embedParentOrigin || event.source !== window.parent
+                || event.origin !== playerConfig.embedParentOrigin || !event.data
+                || event.data.type !== 'ABOODVIDEO_RESUME_AT') return;
+            const position = Number(event.data.position);
+            if (Number.isFinite(position) && position >= 0 && (!Number.isFinite(video.duration) || position < video.duration)) {
+                video.currentTime = position;
+            }
+        });
+        video.addEventListener('loadedmetadata', () => {
+            if (playerConfig.embedParentOrigin && window.parent !== window) {
+                window.parent.postMessage({ type: 'ABOODVIDEO_PLAYER_READY', duration: Number(video.duration) || 0 }, playerConfig.embedParentOrigin);
+            }
+        }, { once: true });
+
         video.addEventListener('timeupdate', () => {
             const now = Date.now();
             if (now - lastSaveTime > 4000) {
                 lastSaveTime = now;
                 savePlaybackPosition();
+            }
+            if (now - lastWpProgressAt >= 15000) {
+                lastWpProgressAt = now;
+                sendWpProgress();
             }
             if (skipIntroBtn && customSkipSeconds > 0) {
                 if (video.currentTime >= 2 && video.currentTime <= (customSkipSeconds + 3) && (video.duration > 180 || !video.duration)) {
@@ -720,6 +841,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
         video.addEventListener('pause', () => {
             savePlaybackPosition();
+            sendWpProgress();
             if (playerConfig && playerConfig.hasPauseBanner && !pauseBannerDismissed && pauseBannerCard) {
                 if (video.currentTime > 5 && video.currentTime < (video.duration || Infinity) - 15) {
                     pauseBannerCard.classList.remove('hidden');
@@ -897,7 +1019,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         const settingsBtn = document.getElementById('btn-settings');
         const ccBtn = document.getElementById('btn-subs');
         if (!panel) return;
-        [['quality-menu', 'quality-options'], ['speed-menu', 'speed-options'], ['subs-menu', 'subtitle-options']].forEach(([menuId, targetId]) => {
+        [['quality-menu', 'quality-options'], ['audio-menu', 'audio-options'], ['speed-menu', 'speed-options'], ['subs-menu', 'subtitle-options']].forEach(([menuId, targetId]) => {
             const menu = document.getElementById(menuId);
             const target = document.getElementById(targetId);
             if (menu && target) target.appendChild(menu);
@@ -961,7 +1083,57 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             item.addEventListener('click', () => selectQuality(idx));
             menu.appendChild(item);
         });
+        const availableRanks = new Set(available.map(({lvl}) => Number(lvl.height || 0)));
+        const locked = [...new Set((playerConfig.playbackPolicy?.lockedQualities || []).map(value => String(value))) ]
+            .map(value => ({value, height: Number.parseInt(value, 10)}))
+            .filter(item => item.height > 0 && !availableRanks.has(item.height))
+            .sort((a, b) => b.height - a.height);
+        locked.forEach(({value, height}) => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = 'menu-item is-locked';
+            item.setAttribute('aria-label', `${value} — VIP`);
+            item.textContent = `${height >= 2160 ? '4K · ' : ''}${value} — مقفلة 🔒`;
+            item.addEventListener('click', () => showQualityToast(
+                window.AVi18n.t('هذه الجودة متاحة لمشتركي VIP.'), 'warn', 3500,
+            ));
+            menu.appendChild(item);
+        });
         updateQualityMenuSelection(actualQualityIndex);
+    }
+
+    function populateAudioMenu(tracks) {
+        const menu = document.getElementById('audio-menu');
+        const row = document.getElementById('audio-menu-row');
+        const summary = document.getElementById('audio-summary');
+        if (!menu || !row) return;
+        const availableTracks = Array.isArray(tracks) ? tracks : [];
+        row.classList.toggle('hidden', availableTracks.length < 2);
+        menu.replaceChildren();
+        if (availableTracks.length < 2) return;
+        const selectedTrack = Number(window.hls?.audioTrack ?? -1);
+        const fallbackTrack = availableTracks.findIndex(track => track.default === true);
+        const active = selectedTrack >= 0 && selectedTrack < availableTracks.length
+            ? selectedTrack : Math.max(fallbackTrack, 0);
+        const labelFor = track => track.name || track.lang || track.language || `مسار ${(track.id || 0) + 1}`;
+        availableTracks.forEach((track, index) => {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.className = `menu-item${index === active ? ' active' : ''}`;
+            option.textContent = labelFor(track);
+            option.setAttribute('aria-pressed', String(index === active));
+            option.addEventListener('click', () => {
+                if (!window.hls || index >= window.hls.audioTracks.length) return;
+                window.hls.audioTrack = index;
+                menu.querySelectorAll('.menu-item').forEach((item, itemIndex) => {
+                    item.classList.toggle('active', itemIndex === index);
+                    item.setAttribute('aria-pressed', String(itemIndex === index));
+                });
+                if (summary) summary.textContent = labelFor(window.hls.audioTracks[index]);
+            });
+            menu.appendChild(option);
+        });
+        if (summary && availableTracks[active]) summary.textContent = labelFor(availableTracks[active]);
     }
 
     function selectQuality(lvlIdx) {

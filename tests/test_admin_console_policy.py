@@ -38,12 +38,18 @@ class FakeSession:
 
 @pytest.mark.asyncio
 async def test_playback_quality_policy_persists_separately_and_hides_master_variants(monkeypatch):
+    from unittest.mock import AsyncMock
+    import app.api.v1.admin_quality_settings as quality_settings
+
     monkeypatch.setattr(settings, "ENABLE_4K_TRANSCODING", True)
+    invalidation = AsyncMock(return_value=0)
+    monkeypatch.setattr(quality_settings, "invalidate_all_playback_authz", invalidation)
     db = FakeSession()
     initial = await read_playback_quality(Response(), db)
     assert "2160p" in initial["enabled_qualities"]
-    await update_playback_quality(PlaybackQualityPayload(enabled_qualities=["360p", "720p"]), Response(), db)
+    await update_playback_quality(PlaybackQualityPayload(enabled_qualities=["360p", "720p"]), Response(), db, object())
     assert db.committed
+    assert invalidation.await_count == 2
     assert await read_playback_quality(Response(), db) == {
         "enabled_qualities": ["360p", "720p"],
         "available_qualities": ["360p", "480p", "720p", "1080p", "1440p", "2160p"],

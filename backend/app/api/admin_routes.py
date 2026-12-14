@@ -74,8 +74,8 @@ def render_admin_template(template_name: str, **ctx) -> HTMLResponse:
         if not file_path.exists():
             return HTMLResponse("Template not found", status_code=500)
         content = file_path.read_text(encoding="utf-8")
-    except Exception as e:
-        return HTMLResponse(f"Template error: {e}", status_code=500)
+    except Exception:
+        return HTMLResponse("Template error", status_code=500)
     return HTMLResponse(content, headers={"Cache-Control": "no-store"})
 
 
@@ -107,6 +107,15 @@ async def admin_dashboard_page(request: Request, db: AsyncSession = Depends(get_
         admin_name=user.username or "المدير",
         admin_role=role_label,
     )
+
+
+@router.get("/admin/v2")
+async def admin_v2_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """Preserve old bookmarks without serving a second admin interface."""
+    user = await get_optional_admin_user(request, db)
+    if not user:
+        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+    return RedirectResponse(url="/admin", status_code=status.HTTP_302_FOUND)
 
 
 @router.get("/admin/upload")

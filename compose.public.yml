@@ -18,7 +18,8 @@ services:
       - aboodvideo_caddy_data:/data
       - aboodvideo_caddy_config:/config
     networks:
-      - aboodvideo_net
+      aboodvideo_net:
+        ipv4_address: 172.31.255.254
     depends_on:
       nginx:
         condition: service_healthy
@@ -26,3 +27,9 @@ services:
 volumes:
   aboodvideo_caddy_data:
   aboodvideo_caddy_config:
+
+networks:
+  aboodvideo_net:
+    ipam:
+      config: !override
+        - subnet: "${PUBLIC_DOCKER_SUBNET:-172.31.0.0/16}"

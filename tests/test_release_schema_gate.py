@@ -10,9 +10,17 @@ spec.loader.exec_module(gate)
 
 
 class ReleaseSchemaGateTests(unittest.TestCase):
-    def evidence(self, revision='0019_explicit_test_content', column=True):
+    def evidence(self, revision='0021_wordpress_membership_sync', column=True, sync_columns=True):
+        columns = [{'table':'videos','column':'is_test_content','type':'boolean','nullable':'NO'}] if column else []
+        if sync_columns:
+            columns.extend([
+                {'table':'user_subscriptions','column':'source'},
+                {'table':'user_subscriptions','column':'external_subject'},
+                {'table':'external_identity_links','column':'last_event_sequence'},
+            ])
         return {'database': {'transaction_read_only': 'on', 'revisions': [revision],
-                             'columns': [{'table':'videos','column':'is_test_content','type':'boolean','nullable':'NO'}] if column else []}}
+                             'columns': columns,
+                             'tables': ['subscription_plans','user_subscriptions','external_identity_links']}}
 
     def test_unknown_production_branch_is_blocked(self):
         result = gate.evaluate(self.evidence('9999_unknown_production_branch', False))
@@ -30,7 +38,10 @@ class ReleaseSchemaGateTests(unittest.TestCase):
     def test_known_ancestor_requires_exact_migration(self):
         result = gate.evaluate(self.evidence('0018_playback_geo_country_policy', False))
         self.assertEqual(result['decision'], 'MIGRATION_REQUIRED')
-        self.assertEqual(result['migration_path'], ['0019_explicit_test_content'])
+        self.assertEqual(result['migration_path'], ['0019_explicit_test_content', '0020_subscription_playback_plans', '0021_wordpress_membership_sync'])
+
+    def test_rc4_head_without_external_sync_catalog_is_blocked(self):
+        self.assertEqual(gate.evaluate(self.evidence(sync_columns=False))['decision'], 'BLOCKED')
 
     def test_missing_read_only_evidence_is_blocked(self):
         evidence = self.evidence(); evidence['database']['transaction_read_only'] = 'off'

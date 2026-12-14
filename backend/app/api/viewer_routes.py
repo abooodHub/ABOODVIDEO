@@ -282,7 +282,7 @@ def render_viewer_template(template_name: str, *, status_code: int = 200, **cont
         content = template.render(**context)
     except Exception as e:
         logger.error(f"Failed to render template {template_name}: {e}")
-        return HTMLResponse(f"Template render error: {e}", status_code=500)
+        return HTMLResponse("Page unavailable", status_code=500)
 
     headers = {
         "Cache-Control": "no-store, no-cache, must-revalidate",
@@ -730,7 +730,8 @@ async def watch_shared_resource(
     )
     return render_watch_template(
         title=video.title, share_id=str(video.id), playback_token=playback_token,
-        cookie_header=cookie, subtitles=await get_watch_subtitles(db, video.id),
+        cookie_header=cookie, playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
+        playback_policy=getattr(request.state, "playback_policy", {}), subtitles=await get_watch_subtitles(db, video.id),
         poster_url=f"/api/v1/playback/{playback_token}/poster.webp" if video.poster_path else "",
         series_name=video.series_name, season_number=video.season_number,
         episode_number=video.episode_number, description=video.description,
