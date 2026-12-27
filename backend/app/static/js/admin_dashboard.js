@@ -66,13 +66,39 @@ document.addEventListener('DOMContentLoaded', () => {
     requestAnimationFrame(() => el.classList.add('metric-updated'));
   }
 
+  function renderViews(rows) {
+    const select = $('viewPeriod');
+    if (!select) return;
+    function draw() {
+      const days = (rows || []).slice(-Number(select.value));
+      const max = Math.max(1, ...days.map(day => day.plays));
+      $('periodTotal').textContent = days.length ? fmtNum(days.reduce((sum,d) => sum + d.plays, 0)) : '—';
+      $('periodStart').textContent = days[0]?.date || '';
+      $('periodEnd').textContent = days.at(-1)?.date || '';
+      $('viewBars').replaceChildren(...days.map(day => {
+        const bar = document.createElement('meter');
+        bar.min = 0; bar.max = max; bar.value = day.plays;
+        bar.title = day.date + ' · ' + fmtNum(day.plays);
+        bar.setAttribute('aria-label', bar.title);
+        return bar;
+      }));
+    }
+    select.onchange = draw;
+    draw();
+  }
+
   function renderSummary(data) {
+    renderViews(data.daily);
     const videos = data.videos || {}, jobs = data.jobs || {}, storage = data.storage || {};
+    setText('kpiLiveViewers', fmtNum(data.live_viewers));
     animateMetric('kpiVideosVal', videos.total, fmtNum);
     setText('kpiVideosSub', window.AVi18n.tpl`${fmtNum(videos.ready)} جاهز · ${fmtNum(videos.processing)} قيد العمل`);
     animateMetric('kpiStorageVal', storage.used_bytes, fmtBytes);
     const free = storage.free_bytes;
     const total = storage.total_bytes;
+    const disk = $('diskUsage');
+    disk.hidden = !(total > 0 && storage.used_bytes != null);
+    if (!disk.hidden) disk.value = 100 * storage.used_bytes / total;
     setText('kpiStorageSub', free == null ? window.AVi18n.t('المساحة المتاحة غير متوفرة') : window.AVi18n.tpl`${fmtBytes(free)} متاح${total == null ? '' : window.AVi18n.tpl` من ${fmtBytes(total)}`}`);
     animateMetric('kpiProcessingVal', jobs.active_count, fmtNum);
     setText('kpiProcessingSub', window.AVi18n.tpl`${fmtNum(jobs.queued_count)} في الانتظار`);
@@ -184,9 +210,13 @@ document.addEventListener('DOMContentLoaded', () => {
     box.innerHTML = entries.length ? entries.join('') : window.AVi18n.t('<p>لا توجد تنبيهات في ملخص المكتبة الحالي.</p>');
   }
 
+  let renderedVideos;
   function renderVideos(data) {
     const box = $('dashLatestVideos'); if (!box) return;
     const items = Array.isArray(data.latest_videos) ? data.latest_videos : [];
+    const signature = JSON.stringify(items.slice(0, 6));
+    if (signature === renderedVideos && box.querySelectorAll('img').length === Math.min(items.length, 6) && items.length) return;
+    renderedVideos = signature;
     if (!items.length) {
       box.innerHTML = window.AVi18n.tpl`<div class="dash-empty">${icon('video')}<span class="dash-empty-title">لا توجد فيديوهات</span><span class="dash-empty-desc">ارفع فيديو ليظهر هنا.</span></div>`;
       return;
@@ -202,9 +232,8 @@ document.addEventListener('DOMContentLoaded', () => {
       </article>`;
     }).join('');
     box.querySelectorAll('[data-poster]').forEach(slot => {
-      const image = new Image(); image.alt = ''; image.loading = 'lazy'; image.decoding = 'async';
+      const image = new Image(); image.alt = ''; image.decoding = 'async';
       image.onload = () => slot.replaceChildren(image);
-      image.onerror = () => {};
       image.src = `/api/v1/admin/videos/${slot.dataset.poster}/poster`;
     });
   }
@@ -236,14 +265,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderNotifications(data) {
     const list = $('dashNotifList'), badge = $('dashNotifBadge'); if (!list) return;
-    const items = Array.isArray(data.activity) ? data.activity.slice(0, 5) : [];
+    const alerts = (data.alerts || []).map(text => ({text, at: data.generated_at}));
+    const items = [...alerts, ...(Array.isArray(data.activity) ? data.activity : [])].slice(0, 5);
     const cutoff = Date.now() - 86400000;
-    const fresh = (data.activity || []).filter(item => item.at && new Date(item.at).getTime() >= cutoff).length;
+    const fresh = alerts.length + (data.activity || []).filter(item => item.at && new Date(item.at).getTime() >= cutoff).length;
     if (badge) { badge.textContent = fresh > 9 ? '9+' : String(fresh); badge.classList.toggle('hidden', !fresh); }
     list.innerHTML = items.length ? items.map(item => `<div class="dash-notif-item" role="menuitem">${icon('processing')}<div class="dash-feed-texts"><span class="dash-feed-text">${esc(item.text)}</span><time class="dash-feed-time">${esc(relTime(item.at))}</time></div></div>`).join('') : window.AVi18n.t('<div class="dash-notif-empty">لا إشعارات جديدة</div>');
   }
 
   function renderError() {
+    $('diskUsage').hidden = true;
+    renderedVideos = null;
     const message = window.AVi18n.tpl`<div class="dash-error" role="alert">${icon('alert')}<span>تعذر تحميل البيانات. ستتم المحاولة مجدداً تلقائياً.</span></div>`;
     ['dashLatestVideos','dashQueue','dashActivity','dashAttention'].forEach(id => { if ($(id)) $(id).innerHTML = message; });
     ['kpiVideosVal','kpiStorageVal','kpiProcessingVal','kpiFailedVal'].forEach(id => { setText(id,'—'); $(id)?.classList.remove('is-loading'); });
@@ -283,19 +315,43 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // Keep real samples for one minute. Scale the time axis to the observed interval.
+  const traffic = [];
+  function drawTraffic(now, upload, download) {
+    traffic.push({at: now, upload, download});
+    while (traffic[0].at < now - 60000) traffic.shift();
+    const peak = Math.max(1, ...traffic.map(p => Math.max(p.upload, p.download)));
+    const span = Math.max(1500, now - traffic[0].at);
+    setText('trafficPeak', fmtRate(peak));
+    setText('trafficSpan', new Intl.NumberFormat(document.documentElement.lang || 'ar', {
+      style: 'unit', unit: 'second', unitDisplay: 'short'
+    }).format(Math.round(span / 1000)));
+    for (const [id, field] of [['trafficIn', 'upload'], ['trafficOut', 'download']]) {
+      const points = traffic.map(p => [300 - (now - p.at) * 300 / span, 80 - p[field] * 75 / peak]);
+      $(id).setAttribute('points', points.join(' '));
+    }
+  }
+
   let previousNetworkSample = null;
+  let sampling = false;
   async function loadLiveNetwork() {
-    if (document.hidden) return;
+    if (document.hidden || sampling) return;
+    sampling = true;
     try {
       const response = await fetch(LIVE_API_URL, { credentials: 'include', cache: 'no-store' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const sample = await response.json();
       if (!sample.available) throw new Error('Network counters unavailable');
       const now = performance.now();
+      if (previousNetworkSample && now - previousNetworkSample.at > 6000) {
+        traffic.length = 0;
+        previousNetworkSample = null;
+      }
       if (previousNetworkSample) {
         const seconds = Math.max(0.25, (now - previousNetworkSample.at) / 1000);
         const upload = Math.max(0, Number(sample.received_bytes) - previousNetworkSample.received) / seconds;
         const download = Math.max(0, Number(sample.sent_bytes) - previousNetworkSample.sent) / seconds;
+        drawTraffic(now, upload, download);
         setText('kpiNetworkUploadVal', fmtRate(upload));
         setText('kpiNetworkDownloadVal', fmtRate(download));
         [$('kpiNetworkUploadVal'), $('kpiNetworkDownloadVal')].forEach(el => {
@@ -310,6 +366,27 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (_) {
       setText('kpiNetworkNote', window.AVi18n.t('قياس السرعة غير متاح'));
       $('kpiNetworkNote')?.classList.add('is-error');
+      for (const id of ['kpiNetworkUploadVal', 'kpiNetworkDownloadVal']) setText(id, '—');
+      for (const id of ['trafficIn', 'trafficOut']) $(id).removeAttribute('points');
+      setText('trafficPeak', '');
+      setText('trafficSpan', '');
+      traffic.length = 0;
+      previousNetworkSample = null;
+    } finally {
+      sampling = false;
+    }
+  }
+
+  async function loadSystemMetrics() {
+    try {
+      const response = await fetch('/api/v1/admin/dashboard/system', {credentials: 'include', cache: 'no-store'});
+      if (!response.ok) throw new Error('Metrics unavailable');
+      const data = await response.json();
+      setText('dashCpu', data.cpu_percent == null ? '—' : `${data.cpu_percent}%`);
+      setText('dashMemory', data.memory_percent == null ? '—' : `${data.memory_percent}%`);
+      setText('dashGpu', data.gpus?.length ? data.gpus.map(gpu => `${gpu.name} · ${gpu.utilization_percent}%`).join(', ') : window.AVi18n.t('غير متاح'));
+    } catch (_) {
+      ['dashCpu', 'dashMemory', 'dashGpu'].forEach(id => setText(id, '—'));
     }
   }
 
@@ -319,6 +396,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const response = await fetch(API_URL,{credentials:'include',cache:'no-store'});
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
+      loadSystemMetrics();
       renderSummary(data); renderServices(data); renderAttention(data); renderVideos(data); renderQueue(data); renderActivity(data); renderNotifications(data);
     } catch (error) {
       renderError(); console.warn('[Dashboard] refresh failed:', error);

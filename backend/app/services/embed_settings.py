@@ -15,6 +15,7 @@ KEY_REDIRECT_URL = "embed_external_redirect_url"
 KEY_DEFAULT_COLOR = "default_player_color"
 KEY_DEFAULT_WATERMARK = "default_player_watermark"
 KEY_DEFAULT_SKIP = "default_skip_intro_seconds"
+KEY_DEFAULT_OUTRO = "default_skip_outro_seconds"
 KEY_PAUSE_BANNER = "default_pause_banner_json"
 
 # In-memory cache
@@ -86,6 +87,7 @@ async def get_all_embed_settings(db: AsyncSession) -> Dict[str, Any]:
             KEY_DEFAULT_COLOR,
             KEY_DEFAULT_WATERMARK,
             KEY_DEFAULT_SKIP,
+            KEY_DEFAULT_OUTRO,
             KEY_PAUSE_BANNER,
         ):
             row = await db.get(SystemSetting, key)
@@ -124,6 +126,11 @@ async def get_all_embed_settings(db: AsyncSession) -> Dict[str, Any]:
     except (ValueError, TypeError):
         pass
 
+    try:
+        outro_sec = max(0, min(600, int(rows.get(KEY_DEFAULT_OUTRO, 0))))
+    except (ValueError, TypeError):
+        outro_sec = 0
+
     res = {
         "allowed_domains": allowed_domains_list,
         "allowed_domains_raw": ", ".join(allowed_domains_list),
@@ -132,6 +139,7 @@ async def get_all_embed_settings(db: AsyncSession) -> Dict[str, Any]:
         "default_color": color,
         "default_watermark": rows.get(KEY_DEFAULT_WATERMARK, "ABOODVIDEO"),
         "default_skip_intro": skip_sec,
+        "default_skip_outro": outro_sec,
         "pause_banner": pause_banner,
     }
 
@@ -202,6 +210,14 @@ async def save_embed_settings(db: AsyncSession, payload: Dict[str, Any]) -> Dict
                 row.value = sk_val
         except (ValueError, TypeError):
             pass
+
+    if "default_skip_outro" in payload and payload["default_skip_outro"] is not None:
+        value = str(max(0, min(600, int(payload["default_skip_outro"]))))
+        row = await db.get(SystemSetting, KEY_DEFAULT_OUTRO)
+        if row is None:
+            db.add(SystemSetting(key=KEY_DEFAULT_OUTRO, value=value, description="Default skip outro duration in seconds"))
+        else:
+            row.value = value
 
     # 7. Pause Banner
     if "pause_banner" in payload and isinstance(payload["pause_banner"], dict):

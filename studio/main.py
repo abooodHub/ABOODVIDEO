@@ -220,10 +220,15 @@ def main():
         server.stop()
         sys.exit(1)
 
+    from studio.core.processing_reporter import report_device
+    device_stop = threading.Event()
+    threading.Thread(target=report_device, args=(device_stop,), daemon=True, name="studio-device").start()
+
     use_native_window = not args.no_browser and not args.browser
 
     def on_app_exit():
         global _mutex_handle
+        device_stop.set()
         logger.info("Shutting down %s gracefully...", APP_NAME)
         try:
             from studio.core.batch_runner import batch_runner
@@ -260,7 +265,8 @@ def main():
                     height=900,
                     min_size=(1024, 700),
                 )
-                webview.start(gui="edgechromium", debug=False)
+                icon_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+                webview.start(gui="edgechromium", debug=False, icon=str(icon_root / "app.ico"))
                 on_app_exit()
                 sys.exit(0)
             except Exception as e:

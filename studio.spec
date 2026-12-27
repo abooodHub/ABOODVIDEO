@@ -36,6 +36,7 @@ datas = [
     (str(PROJECT_ROOT / "studio" / "web" / "static" / "css" / "studio_v3.css"), "studio/web/static/css"),
     (str(PROJECT_ROOT / "studio" / "web" / "static" / "js" / "studio_v3.js"), "studio/web/static/js"),
     (str(PROJECT_ROOT / "studio" / "web" / "templates" / "index_v3.html"), "studio/web/templates"),
+    (str(PROJECT_ROOT / "studio" / "web" / "static" / "aboodvideo.svg"), "studio/web/static"),
     (str(PROJECT_ROOT / "app.ico"), "."),
 ]
 

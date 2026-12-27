@@ -19,6 +19,7 @@ PROCESSING_INDEX_KEY = "studio:processing:index"
 
 class ProcessingHeartbeat(BaseModel):
     studio_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    encoder: Optional[str] = Field(default=None, max_length=48)
     episode_id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
     title: str = Field(min_length=1, max_length=240)
     batch_name: Optional[str] = Field(default=None, max_length=160)
@@ -49,9 +50,43 @@ async def processing_heartbeat(
     key = f"studio:processing:{api_key.id}:{payload.episode_id}"
     pipe = cache.pipeline(transaction=False)
     pipe.set(key, json.dumps(record, ensure_ascii=False, separators=(",", ":")), ex=ttl)
-    pipe.zadd(PROCESSING_INDEX_KEY, {key: record["updated_at"]})
-    pipe.expire(PROCESSING_INDEX_KEY, 86400)
+    for index in (PROCESSING_INDEX_KEY, f"{PROCESSING_INDEX_KEY}:{api_key.user_id}"):
+        pipe.zadd(index, {key: record["updated_at"]})
+        pipe.expire(index, 86400)
     await pipe.execute()
     return {"ok": True}
 
 
+
+
+DEVICE_INDEX = "studio:devices:index"
+
+
+class DeviceSample(BaseModel):
+    studio_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    cpu: float = Field(ge=0, le=100)
+    memory: float = Field(ge=0, le=100)
+    gpu_name: Optional[str] = Field(default=None, max_length=128)
+    gpu: Optional[float] = Field(default=None, ge=0, le=100)
+    nvenc: Optional[float] = Field(default=None, ge=0, le=100)
+    vram: Optional[float] = Field(default=None, ge=0, le=100)
+    temperature: Optional[int] = Field(default=None, ge=0, le=150)
+
+
+@router.post("/device")
+async def device_sample(
+    payload: DeviceSample,
+    api_key: ApiKey = Depends(require_api_key_scope("packages:write")),
+    cache: aioredis.Redis = Depends(get_cache_redis),
+):
+    await check_api_key_rate_limit(api_key.id, "studio_device", 60, 60, cache)
+    now = int(time.time())
+    key = f"studio:device:{api_key.id}:{payload.studio_id}"
+    pipe = cache.pipeline(transaction=False)
+    pipe.set(key, json.dumps(dict(payload.model_dump(), updated_at=now)), ex=15)
+    for index in (DEVICE_INDEX, f"{DEVICE_INDEX}:{api_key.user_id}"):
+        pipe.zadd(index, {key: now})
+        pipe.zremrangebyscore(index, "-inf", now - 15)
+        pipe.expire(index, 20)
+    await pipe.execute()
+    return {"ok": True}

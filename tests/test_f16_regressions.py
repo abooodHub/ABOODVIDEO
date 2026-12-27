@@ -516,3 +516,20 @@ def test_f14_analytics_renders_injected_data_as_text():
         assert page.locator("#analytics-videos-tbody img, [data-injected]").count()==0
         assert page.evaluate("window.__injected") is None
         browser.close()
+
+
+@pytest.mark.asyncio
+async def test_dashboard_owner_visibility(db_session, test_user):
+    from types import SimpleNamespace
+    from app.api.v1.admin_dashboard import get_admin_dashboard_summary
+
+    db_session.add(video(test_user.id, is_test_content=False))
+    await db_session.commit()
+    other = SimpleNamespace(id=uuid.uuid4(), role=UserRole.OWNER)
+    own = await get_admin_dashboard_summary(db_session, test_user)
+    hidden = await get_admin_dashboard_summary(db_session, other)
+    assert own["videos"]["total"] >= 1
+    assert hidden["videos"]["total"] == 0
+    assert hidden["live_viewers"] == 0
+    other.role = UserRole.ADMIN
+    assert (await get_admin_dashboard_summary(db_session, other))["videos"]["total"] >= 1

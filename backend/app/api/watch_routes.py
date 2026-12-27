@@ -174,13 +174,11 @@ async def _init_playback_session(
     physical_ranks = [rank for rank in physical_ranks if rank > 0]
     allowed_ranks = {quality_rank(q) for q in entitlement.allowed_qualities}
     min_allowed_rank = min((rank for rank in allowed_ranks if rank), default=0)
-    codec_aliases = {"h264": "h264", "avc": "h264", "avc1": "h264", "avc3": "h264",
-                     "h265": "h265", "hevc": "h265", "hvc1": "h265", "hev1": "h265",
-                     "x265": "h265", "libx265": "h265"}
+    from app.services.video_codecs import video_codec_family
     allowed_codec_ids = set(entitlement.allowed_codecs)
     playable_codec_ranks = {
         quality_rank(r.quality_label) or int(r.resolution_height or 0)
-        for r in rows if codec_aliases.get((r.video_codec or "").lower()) in allowed_codec_ids
+        for r in rows if video_codec_family(r.video_codec) in allowed_codec_ids
     }
     accessible_ranks = {rank for rank in physical_ranks if rank in allowed_ranks or (min_allowed_rank and rank < min_allowed_rank)}
     accessible_ranks &= playable_codec_ranks
@@ -233,12 +231,14 @@ def render_watch_template(
     primary_color: Optional[str] = None,
     watermark_text: Optional[str] = None,
     skip_intro_seconds: Optional[int] = 85,
+    skip_outro_seconds: int = 0,
     auto_play: bool = False,
     start_time: Optional[float] = None,
     pause_banner: Optional[dict] = None,
     csp_nonce: str = "",
     playback_policy: Optional[dict] = None,
     embed_parent_origin: Optional[str] = None,
+    admin_video_id: Optional[uuid.UUID] = None,
 ) -> HTMLResponse:
     """Render watch.html with context and strict no-referrer header."""
     csp_nonce = csp_nonce or secrets.token_urlsafe(18)
@@ -263,6 +263,7 @@ def render_watch_template(
         POSTER_URL=poster_url or "",
         IS_PASSWORD_REQUIRED=is_password_required,
         IS_ADMIN_PREVIEW=is_admin_preview,
+        ADMIN_VIDEO_ID=str(admin_video_id) if admin_video_id else "",
         SUBTITLES_JSON=json.dumps(subtitles or []).replace("<", "\\u003c"),
         LIBRARY_META=library_meta,
         SERIES_NAME=series_name,
@@ -281,6 +282,7 @@ def render_watch_template(
         PRIMARY_COLOR=primary_color,
         WATERMARK_TEXT=watermark_text,
         SKIP_INTRO_SECONDS=skip_intro_seconds,
+        SKIP_OUTRO_SECONDS=skip_outro_seconds,
         AUTO_PLAY=auto_play,
         START_TIME=start_time,
         PAUSE_BANNER=pause_banner,
@@ -499,9 +501,9 @@ async def watch_video_page(
             return render_not_found_page(prefix=prefix, embed_mode=embed_mode)
 
     # 0. Check Platform Embed-Only (CDN) Mode for direct public visits
+    from app.services.embed_settings import get_all_embed_settings
+    embed_cfg = await get_all_embed_settings(db)
     if not admin_user and not embed_mode:
-        from app.services.embed_settings import get_all_embed_settings
-        embed_cfg = await get_all_embed_settings(db)
         if embed_cfg.get("embed_only_mode"):
             target_url = embed_cfg.get("external_redirect_url", "")
             return RedirectResponse(url=target_url, status_code=307) if target_url else Response(status_code=404)
@@ -527,6 +529,10 @@ async def watch_video_page(
             title=video.title,
             share_id=share_id,
             playback_token=token,
+            skip_intro_seconds=embed_cfg.get("default_skip_intro", 85),
+            skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
+            primary_color=embed_cfg.get("default_color"),
+            watermark_text=embed_cfg.get("default_watermark"),
             direct_media_url=direct_mp4_playback_url(video, token),
             cookie_header=cookie_hdr,
             playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
@@ -652,6 +658,10 @@ async def watch_video_page(
             title=video.title,
             share_id=share_id,
             playback_token=token,
+            skip_intro_seconds=embed_cfg.get("default_skip_intro", 85),
+            skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
+            primary_color=embed_cfg.get("default_color"),
+            watermark_text=embed_cfg.get("default_watermark"),
             direct_media_url=direct_mp4_playback_url(video, token),
             cookie_header=cookie_hdr,
             playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
@@ -688,6 +698,10 @@ async def watch_video_page(
         title=video.title,
         share_id=share_id,
         playback_token=token,
+        skip_intro_seconds=embed_cfg.get("default_skip_intro", 85),
+        skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
+        primary_color=embed_cfg.get("default_color"),
+        watermark_text=embed_cfg.get("default_watermark"),
         direct_media_url=direct_mp4_playback_url(video, token),
         cookie_header=cookie_hdr,
         playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
@@ -748,9 +762,14 @@ async def admin_video_preview_page(
         share_id=video.share_id,
     )
 
+    from app.services.embed_settings import get_all_embed_settings
+    cfg = await get_all_embed_settings(db)
     return render_watch_template(
         title=video.title,
         share_id=video.share_id or "private-preview",
+        admin_video_id=video.id,
+        skip_intro_seconds=cfg.get("default_skip_intro", 85),
+        skip_outro_seconds=cfg.get("default_skip_outro", 0),
         playback_token=token,
         direct_media_url=direct_mp4_playback_url(video, token),
         cookie_header=cookie_hdr,

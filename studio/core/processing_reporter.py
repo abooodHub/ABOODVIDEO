@@ -48,3 +48,38 @@ class LocalProcessingReporter:
             except Exception as exc:
                 logger.debug("Processing heartbeat error (%s)", type(exc).__name__)
 
+
+
+def report_device(stop: threading.Event) -> None:
+    """Send only device metrics while the desktop application is open."""
+    from studio.config import load_studio_config
+    from studio.core.hardware import get_cpu_and_ram_telemetry, get_gpu_telemetry
+
+    session = uuid.uuid4().hex
+    get_cpu_and_ram_telemetry()
+    while not stop.wait(3):
+        try:
+            cfg = load_studio_config()
+            base = str(cfg.get("server_url") or "").rstrip("/")
+            if not base or not cfg.get("api_key"):
+                continue
+            if not base.endswith("/api/v1"):
+                base += "/api/v1"
+            headers = {"Authorization": "Bearer " + cfg["api_key"]}
+            if cfg.get("server_host_header"):
+                headers["Host"] = cfg["server_host_header"]
+            gpu = get_gpu_telemetry()
+            cpu = get_cpu_and_ram_telemetry()
+            record = {"studio_id": session, "cpu": cpu["cpu_util_pct"], "memory": cpu["ram_util_pct"]}
+            if gpu["gpu_detected"]:
+                record.update(gpu_name=gpu["gpu_name"], gpu=gpu["gpu_util_pct"],
+                              nvenc=gpu["nvenc_util_pct"], vram=gpu["vram_util_pct"],
+                              temperature=gpu["gpu_temp_c"])
+            response = httpx.post(base + "/studio/processing/device", headers=headers,
+                                  json=record, timeout=4.0)
+            if response.status_code >= 400:
+                logger.debug("Device report rejected: HTTP %s", response.status_code)
+                stop.wait(15)
+        except Exception as exc:
+            logger.debug("Device reporting unavailable (%s)", type(exc).__name__)
+            stop.wait(5)

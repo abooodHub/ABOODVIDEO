@@ -102,7 +102,12 @@ function renderHardware(hw){
   if(!hw)return;state.hardware=hw;
   const cpu=hw.cpu_ram||{},gpu=hw.gpu||{};
   $("#cpu-value").textContent=`${cpu.cpu_util_pct||0}%`;$("#cpu-meter").style.width=`${cpu.cpu_util_pct||0}%`;$("#cpu-detail").textContent=`${cpu.cpu_cores_physical||0} cores / ${cpu.cpu_cores_logical||0} threads`;
-  $("#gpu-value").textContent=gpu.gpu_detected?`${gpu.gpu_util_pct||0}%`:"—";$("#gpu-meter").style.width=`${gpu.gpu_util_pct||0}%`;$("#gpu-name").textContent=gpu.gpu_name||window.AVi18n.t("غير متوفر");
+  $("#gpu-value").textContent=gpu.gpu_detected?`${gpu.gpu_util_pct||0}%`:"—";$("#gpu-meter").style.width=`${gpu.gpu_util_pct||0}%`;
+  const engines = [["NVENC",gpu.nvenc_util_pct],["NVDEC",gpu.nvdec_util_pct]]
+    .filter(([,value])=>Number.isFinite(value)).map(([name,value])=>name+" "+value+"%").join(" · ");
+  const gpuName = gpu.gpu_name||window.AVi18n.t("غير متوفر");
+  $("#gpu-name").textContent = engines || gpuName;
+  $("#gpu-name").closest(".monitor-item").title = [gpuName,engines].filter(Boolean).join(" · ");
   $("#vram-value").textContent=gpu.vram_total_mb?`${(gpu.vram_used_mb/1024).toFixed(1)} / ${(gpu.vram_total_mb/1024).toFixed(1)} GB`:"—";$("#vram-meter").style.width=`${gpu.vram_util_pct||0}%`;$("#gpu-temp").textContent=gpu.gpu_temp_c?`${gpu.gpu_temp_c}°C`:"—";
   $("#ram-value").textContent=`${(Number(cpu.ram_used_mb||0)/1024).toFixed(1)} / ${(Number(cpu.ram_total_mb||0)/1024).toFixed(1)} GB`;$("#ram-meter").style.width=`${cpu.ram_util_pct||0}%`;$("#ram-detail").textContent=window.AVi18n.tpl`${cpu.ram_util_pct||0}% مستخدم`;
   if(hw.encoders){state.encoders=hw.encoders;renderEncoders();}

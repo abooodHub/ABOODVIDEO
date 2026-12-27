@@ -1,5 +1,20 @@
 # Release notes
 
+## 1.2.0 — V3 interface
+
+- Refresh the library, media details, player and Studio with the AV visual identity.
+- Surface Studio hardware metrics independently from server metrics.
+- Report HLS payload bytes, scoped viewer activity and playback trends.
+- Fix widescreen quality labels, seeking, paused playback accounting and package size summaries.
+- Keep database revision 0021. See [operations](docs/OPERATIONS_V3.md) for backup and release gates.
+
+## 1.1.9 — 2026-12-18
+
+- Add seek-preview sprites for new server transcodes, optional outro skipping and next-episode navigation.
+- Add queue priority controls, output-size diagnostics, live viewer counts and resource monitoring.
+- Studio version 1.1.2. Remote Studio GPU dispatch remains outside this release.
+
+
 ## 1.1.8-final3-rc4 — 2026-12-14
 
 Source release for the deployed RC4 platform. This tag covers the source and configuration required by the platform release; it does not package production settings, images, databases, user media, or WordPress installation files.

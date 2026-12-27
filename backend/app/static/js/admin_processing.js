@@ -238,6 +238,64 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         }
     }
 
+    function showDevices(kind, devices) {
+        const status = document.getElementById(kind + '-live');
+        const root = document.getElementById(kind + '-metrics');
+        const online = devices.length > 0;
+        status.classList.toggle('online', online);
+        status.textContent = online
+            ? window.AVi18n.t('متصل') + ' · ' + new Date().toLocaleTimeString()
+            : window.AVi18n.t('غير متصل');
+        root.replaceChildren();
+        if (!online) {
+            root.textContent = kind === 'studio'
+                ? window.AVi18n.t('افتح Studio على جهاز التحويل لعرض الاستهلاك المباشر.')
+                : window.AVi18n.t('غير متاح');
+        }
+        for (const device of devices) {
+            const box = document.createElement('div');
+            box.className = 'live-device';
+            const name = document.createElement('p');
+            name.dir = 'auto';
+            name.textContent = (device.gpu_name || 'GPU · ' + window.AVi18n.t('غير متاح'))
+                + (device.temperature != null ? ' · ' + device.temperature + ' °C' : '');
+            box.append(name);
+            for (const [key, label] of [['cpu','CPU'],['memory','RAM'],['gpu','GPU'],['nvenc','NVENC'],['vram','VRAM']]) {
+                const value = device[key];
+                if (!Number.isFinite(value)) continue;
+                const row = document.createElement('div');
+                row.className = 'live-meter' + (['gpu','nvenc','vram'].includes(key) ? ' hardware' : '');
+                const title = document.createElement('strong');
+                title.textContent = label;
+                const meter = document.createElement('progress');
+                meter.setAttribute('aria-label', label);
+                meter.max = 100;
+                meter.value = value;
+                const output = document.createElement('b');
+                output.textContent = value + '%';
+                row.append(title, meter, output);
+                box.append(row);
+            }
+            root.append(box);
+        }
+    }
+
+    async function fetchSystem() {
+        try {
+            const response = await fetch('/api/v1/admin/dashboard/system', {
+                credentials:'include', cache:'no-store', signal:AbortSignal.timeout(6500)
+            });
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            showDevices('server', [{cpu:data.cpu_percent, memory:data.memory_percent,
+                gpu_name:data.gpus?.[0]?.name, gpu:data.gpus?.[0]?.utilization_percent}]);
+        } catch (_) {
+            showDevices('server', []);
+        } finally {
+            window.setTimeout(fetchSystem, 5000);
+        }
+    }
+
     async function fetchLocalStudioProcessing() {
         if (localStudioRequestInFlight) return;
         localStudioRequestInFlight = true;
@@ -245,12 +303,14 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         const statusEl = document.getElementById('local-studio-status');
         try {
             const res = await fetch('/api/v1/admin/transcodes/local-studio', {
+                signal: AbortSignal.timeout(6500),
                 credentials: 'include', cache: 'no-store',
                 headers: { 'X-CSRF-Token': csrfToken }
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             const items = Array.isArray(data.items) ? data.items : [];
+            showDevices('studio', data.devices || []);
             cachedStudioItems = items;
             updateTabBadge('ready', items.filter(x => String(x.status || '').toUpperCase() === 'READY_TO_UPLOAD').length);
             const active = items.filter(x => ['connected', 'stale'].includes(x.connection_state));
@@ -259,11 +319,13 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             if (statusEl) {
                 if (connectedCount) statusEl.textContent = window.AVi18n.tpl`Studio متصل — ${connectedCount} مهمة نشطة${staleCount ? window.AVi18n.tpl`، و${staleCount} حالة قديمة بانتظار استئناف الإرسال` : ''}.`;
                 else if (staleCount) statusEl.textContent = window.AVi18n.tpl`لا يوجد اتصال حديث من Studio — ${staleCount} مهمة توقفت تقاريرها؛ آخر حالة محفوظة أدناه.`;
+                else if (data.devices?.length) statusEl.textContent = window.AVi18n.t('Studio متصل وجاهز لاستقبال تحديثات المهام');
                 else statusEl.textContent = window.AVi18n.t('لا يوجد تقرير حديث من Studio. تظهر الحالات هنا عند التحويل أو الرفع.');
             }
             if (!body) return;
             renderStudioForTab();
         } catch (_) {
+            showDevices('studio', []);
             if (statusEl) statusEl.textContent = window.AVi18n.t('تعذر جلب حالة Studio المحلي.');
             if (body) body.innerHTML = window.AVi18n.t('<tr><td colspan="7" class="table-empty-cell text-danger">تعذر الاتصال بتقارير Studio المحلية.</td></tr>');
         } finally {
@@ -301,7 +363,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 return `<tr><td><strong>${esc(item.title || '—')}</strong><div class="text-muted">${esc(location || window.AVi18n.t('Studio المحلي'))}</div></td>
                     <td>${esc(labels[String(item.status || '').toUpperCase()] || item.status || '—')}${esc(connectionLabel)}<div class="text-muted">${esc(item.stage || '')}</div></td>
                     <td><div class="job-progress-row" aria-label="${pct}%"><div class="progress-bar"><div class="progress-bar__fill" style="width:${pct}%"></div></div><span class="progress-pct">${pct.toFixed(1)}%</span></div></td>
-                    <td>${esc(item.quality || '—')}</td><td>${esc(item.speed || '—')} ${item.fps ? `· ${esc(item.fps)} FPS` : ''}</td>
+                    <td>${esc(item.quality || '—')}<div dir="ltr">${esc(item.encoder || '')}</div></td><td>${esc(item.speed || '—')} ${item.fps ? `· ${esc(item.fps)} FPS` : ''}</td>
                     <td>${esc(item.eta || '—')}</td><td>${esc(when)}</td></tr>`;
             }).join('');
     }
@@ -508,6 +570,9 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 </button>`;
         } else if (status === 'QUEUED') {
             itemsHtml += window.AVi18n.tpl`
+                <button type="button" class="dropdown-item" data-action="priority-job" data-id="${esc(job.id)}" data-priority="${esc(job.priority)}">
+                    <span>تعديل أولوية المهمة</span>
+                </button>
                 <button type="button" class="dropdown-item is-danger" data-action="cancel-job" data-id="${esc(job.id)}">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
                     <span>إلغاء من الطابور</span>
@@ -548,6 +613,26 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     /* ------------------------------------------------------------
        7. Job Actions: Cancel & Retry
        ------------------------------------------------------------ */
+    async function changePriority(jobId, current) {
+        const value = window.prompt(window.AVi18n.t('أدخل أولوية المهمة من 0 إلى 10'), current);
+        if (value === null) return;
+        if (!/^\d+$/.test(value.trim()) || Number(value) > 10) {
+            showFeedback(window.AVi18n.t('الأولوية يجب أن تكون بين 0 و10'), true);
+            return;
+        }
+        try {
+            const res = await fetch(`/api/v1/admin/transcodes/${jobId}/priority?priority=${Number(value)}`, {
+                method: 'PATCH', headers: { 'X-CSRF-Token': csrfToken }
+            });
+            if (!res.ok) throw new Error();
+            showFeedback(window.AVi18n.t('تم تحديث أولوية المهمة'));
+            fetchJobs();
+            fetchQueueStats();
+        } catch (_) {
+            showFeedback(window.AVi18n.t('تعذر تحديث أولوية المهمة'), true);
+        }
+    }
+
     async function cancelJob(jobId) {
         if (!await confirmAction(window.AVi18n.t('هل أنت متأكد من إلغاء وظيفة التحويل هذه فورياً؟'), true)) return;
         try {
@@ -616,6 +701,12 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             setText('diag-worker', data.worker_id || 'RQ Worker');
             setText('diag-started-at', data.started_at ? new Date(data.started_at).toLocaleString((document.documentElement.lang === 'en' ? 'en-US' : 'ar-EG')) : '—');
             setText('diag-completed-at', data.completed_at ? new Date(data.completed_at).toLocaleString((document.documentElement.lang === 'en' ? 'en-US' : 'ar-EG')) : '—');
+            const formatSize = bytes => bytes > 0
+                ? new Intl.NumberFormat(document.documentElement.lang === 'en' ? 'en' : 'ar', {
+                    style: 'unit', unit: 'gigabyte', maximumFractionDigits: 2
+                }).format(bytes / 1e9) : '—';
+            setText('diag-source-size', formatSize(data.video_source_size));
+            setText('diag-output-size', formatSize(data.output_size_bytes));
 
             // Populate Checkpoint Recovery Card
             const recoveryBox = document.getElementById('diag-recovery-box');
@@ -688,7 +779,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             }
 
             const modal = document.getElementById('diag-modal');
-            if (modal) modal.classList.add('is-open');
+            if (modal && !modal.open) modal.showModal();
         } catch (_) {
             showFeedback(window.AVi18n.t('تعذر جلب تفاصيل التشخيص الفني.'), true);
         }
@@ -696,7 +787,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
     function closeModal() {
         const modal = document.getElementById('diag-modal');
-        if (modal) modal.classList.remove('is-open');
+        if (modal && modal.open) modal.close();
     }
 
     function attachPosters(root) {
@@ -822,6 +913,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 viewDiag(id);
             } else if (action === 'cancel-job') {
                 cancelJob(id);
+            } else if (action === 'priority-job') {
+                changePriority(id, target.getAttribute('data-priority'));
             } else if (action === 'retry-job') {
                 const regen = (target.getAttribute('data-regenerate') || '').split(',').filter(Boolean);
                 retryJob(id, regen);
@@ -835,6 +928,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         fetchLocalStudioProcessing();
 
         // Intervals
+        fetchSystem();
         window.setInterval(fetchWorkerStatus, 5000);
         window.setInterval(fetchJobs, 3000);
         window.setInterval(fetchQueueStats, 10000);

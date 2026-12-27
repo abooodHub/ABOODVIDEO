@@ -1,5 +1,8 @@
 """Admin Video Management API Endpoints."""
+import asyncio
 import os
+import subprocess
+from functools import lru_cache
 import uuid
 import secrets
 from pathlib import Path
@@ -15,6 +18,7 @@ from app.core.redis import get_redis
 from app.core.config import settings
 from app.core.logging import logger
 from app.models.user import User
+from app.models.package import PackageFile, PackageUploadSession
 from app.models.video import Video, VideoStatus, VideoVisibility, VideoRendition, TranscodeJob, TranscodeJobStatus
 from app.models.upload import UploadSession, UploadSessionStatus
 from app.security.auth import require_owner_or_admin, record_audit_log
@@ -403,17 +407,44 @@ _FALLBACK_POSTER_SVG = (
 )
 
 
+# Keep the original WebP for the player. Limit preview work per API process.
+_preview_slots = asyncio.Semaphore(2)
+
+
+@lru_cache(maxsize=128)
+def _library_preview(poster: Path, modified_ns: int) -> bytes:
+    """Use the generation path and modification time as the cache key."""
+    return subprocess.run(
+        [
+            "ffmpeg", "-nostdin", "-v", "error", "-threads", "1",
+            "-filter_threads", "1", "-i", str(poster), "-frames:v", "1",
+            "-vf", "scale=480:270:force_original_aspect_ratio=decrease:force_divisible_by=2",
+            "-c:v", "mjpeg", "-threads", "1", "-q:v", "4", "-f", "image2pipe", "pipe:1",
+        ],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=6,
+    ).stdout
+
+
 @router.get("/{video_id}/poster")
 async def get_admin_video_poster(
     video_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_owner_or_admin),
+    thumbnail: bool = False,
 ):
     """Serve the active generation's poster to authenticated admins only. Returns fallback SVG if poster file is absent."""
     video = await db.get(Video, video_id)
     if video and video.status == VideoStatus.READY and video.active_generation_id:
         poster = Path(settings.STORAGE_VIDEOS_PATH) / str(video.id) / "generations" / str(video.active_generation_id) / "poster.webp"
         if poster.is_file():
+            if thumbnail:
+                try:
+                    async with _preview_slots:
+                        image = await asyncio.to_thread(_library_preview, poster, poster.stat().st_mtime_ns)
+                    if image:
+                        return Response(image, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
+                except (OSError, subprocess.SubprocessError):
+                    logger.warning("Unable to resize poster for video %s", video_id)
             return FileResponse(poster, media_type="image/webp", headers={"Cache-Control": "private, max-age=300"})
     return Response(
         content=_FALLBACK_POSTER_SVG,
@@ -422,7 +453,12 @@ async def get_admin_video_poster(
     )
 
 
-@router.get("/{video_id}", response_model=VideoListItem)
+class VideoDetailItem(VideoListItem):
+    studio_package: bool = False
+    fonts: List[dict] = Field(default_factory=list)
+
+
+@router.get("/{video_id}", response_model=VideoDetailItem)
 async def get_video(
     video_id: uuid.UUID,
     response: Response,
@@ -431,7 +467,9 @@ async def get_video(
 ):
     """Retrieve full video details (Admin only)."""
     response.headers["Cache-Control"] = "no-store"
-    stmt = select(Video).options(selectinload(Video.renditions), selectinload(Video.subtitles)).where(Video.id == video_id)
+    stmt = select(Video).options(
+        selectinload(Video.renditions), selectinload(Video.subtitles), selectinload(Video.font_assets)
+    ).where(Video.id == video_id)
     video = (await db.execute(stmt)).scalar_one_or_none()
     require_video_owner(video, current_user)
     if not video:
@@ -439,7 +477,40 @@ async def get_video(
 
     from app.services.drive_service import DriveService
     eff_allowed = await DriveService.get_effective_download_policy(db, video)
-    return serialize_video(video, effective_download_allowed=eff_allowed)
+    detail = VideoDetailItem(
+        **serialize_video(video, effective_download_allowed=eff_allowed).model_dump(),
+        fonts=[
+            {"family": font.family_name, "name": font.filename, "size": font.size_bytes}
+            for font in video.font_assets
+            if font.generation_id is None or font.generation_id == video.active_generation_id
+        ],
+    )
+    # Studio records the package total as the source size, including its HLS tracks.
+    if video.active_generation_id and (video.source_filename or "").startswith("studio_package_"):
+        detail.studio_package = True
+        detail.stored_total_size_bytes = video.source_size_bytes
+        detail.rendition_savings_percent = None
+        if any(not item["size_bytes"] for item in detail.available_renditions):
+            # Older imports left rendition sizes unset. Aggregate the active manifest only.
+            directory = func.split_part(PackageFile.relative_path, "/", 1)
+            rows = await db.execute(
+                select(directory, func.sum(PackageFile.expected_size))
+                .join(PackageUploadSession, PackageUploadSession.id == PackageFile.package_session_id)
+                .where(
+                    PackageUploadSession.video_id == video.id,
+                    PackageUploadSession.target_generation_id == video.active_generation_id,
+                    PackageUploadSession.status == "READY",
+                    PackageFile.status == "COMPLETED",
+                )
+                .group_by(directory)
+            )
+            sizes = {name: int(size) for name, size in rows}
+            for item in detail.available_renditions:
+                if not item["size_bytes"] and item["quality"] in sizes:
+                    item["size_bytes"] = sizes[item["quality"]]
+            detail.renditions_size_bytes = sum(item["size_bytes"] or 0 for item in detail.available_renditions)
+    return detail
+
 
 
 @router.patch("/{video_id}", response_model=VideoListItem)

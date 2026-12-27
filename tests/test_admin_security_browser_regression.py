@@ -111,3 +111,56 @@ def test_video_metadata_is_rendered_as_text_not_markup_in_browser() -> None:
         assert page.locator("#videos-tbody img").count() == 0
         assert page.evaluate("() => window.__xss === true") is False
         browser.close()
+
+
+def test_dashboard_loads_posters_and_live_samples_in_browser() -> None:
+    """Run the actual dashboard against deterministic local responses."""
+    from jinja2 import Environment, FileSystemLoader
+
+    sync_api = pytest.importorskip("playwright.sync_api")
+    root = app_root()
+    env = Environment(loader=FileSystemLoader(root / "templates"), autoescape=True)
+    template = env.get_template("admin_dashboard.html")
+    body = "".join(template.blocks["content"](template.new_context({})))
+    script = (root / "static/js/admin_dashboard.js").read_text(encoding="utf-8")
+    calls = []
+    errors = []
+
+    def fulfill(route):
+        path = urlsplit(route.request.url).path
+        if path == "/":
+            route.fulfill(content_type="text/html", body=(
+                '<html lang="ar" dir="rtl"><body>' + body +
+                '<script>window.AVi18n={t:s=>s,tpl:String.raw}</script>'
+                '<script src="/dashboard.js"></script></body></html>'
+            ))
+        elif path == "/dashboard.js":
+            route.fulfill(content_type="application/javascript", body=script)
+        elif path == "/api/v1/admin/dashboard":
+            route.fulfill(json={
+                "storage": {"total_bytes": 400, "used_bytes": 100, "free_bytes": 300},
+                "latest_videos": [{"id": "sample", "title": "Sample", "status": "READY"}],
+            })
+        elif path == "/api/v1/admin/dashboard/live":
+            calls.append(path)
+            route.fulfill(json={"available": True, "sent_bytes": 300 * len(calls),
+                                "received_bytes": 500 * len(calls)})
+        elif path == "/api/v1/admin/videos/sample/poster":
+            route.fulfill(content_type="image/svg+xml",
+                          body='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"/>')
+        else:
+            route.fulfill(status=204)
+
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", fulfill)
+        page.goto("http://localhost/")
+        page.wait_for_selector(".dash-video-thumb img", timeout=5000)
+        assert page.locator("#diskUsage").evaluate("el => el.value") == 25
+        page.wait_for_function("document.getElementById('trafficIn').points.length >= 2", timeout=8000)
+        page.locator("#dashTabQueue").click()
+        assert page.locator("#dashQueuePanel").is_visible()
+        assert not errors
+        browser.close()

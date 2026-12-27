@@ -97,6 +97,21 @@ def generate_poster_webp(source_path: Path, duration: float, output_path: Path, 
     return output_path
 
 
+def _probe_cuda_pipeline(ffmpeg_bin, source, encoder, runner):
+    cmd = [
+        ffmpeg_bin, "-hide_banner", "-v", "error", "-nostdin",
+        "-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-i", str(source),
+        "-an", "-sn", "-frames:v", "1", "-vf",
+        "scale_cuda=w=640:h=360:force_original_aspect_ratio=decrease:force_divisible_by=2:format=yuv420p",
+        "-c:v", encoder, "-f", "null", "-",
+    ]
+    try:
+        result = runner(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=15, check=False)
+        return result is not None and result.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def transcode_package_renditions(
     source_path: Path,
     output_dir: Path,
@@ -179,6 +194,7 @@ def transcode_package_renditions(
     if not ffmpeg_bin:
         raise RuntimeError("أداة ffmpeg غير متوفرة في النظام.")
 
+    cuda_supported = None if actual_encoder.endswith("_nvenc") and subtitle_mode != "hardsub" else False
     encoded_rendition_results = []
     rendition_methods: Dict[str, Dict[str, Any]] = {}
     start_time_all = time.time()
@@ -246,16 +262,13 @@ def transcode_package_renditions(
                     "four_k_audio_mode": "COPY" if copy_audio else ("TRANSCODE" if has_audio else "NONE"),
                 })
         else:
-            source_pixel_format = str(probe_info.get("pixel_format") or "").lower()
-            source_is_10bit = bool(probe_info.get("is_10bit")) or "10" in source_pixel_format or "p010" in source_pixel_format
-            # Keep 10-bit HEVC decode and scaling on NVIDIA hardware when NVENC
-            # is selected. This avoids software-decoding 4K Main 10 frames and
-            # uploading each full frame again for encoding.
-            use_cuda_video_path = bool(
-                actual_encoder.endswith("_nvenc")
-                and source_is_10bit
-                and subtitle_mode != "hardsub"
-            )
+            # Test the actual input once. NVENC availability alone does not
+            # guarantee that NVDEC supports the source codec or pixel format.
+            if cuda_supported is None:
+                cuda_supported = _probe_cuda_pipeline(
+                    ffmpeg_bin, source_path, actual_encoder, process_runner or run_headless
+                )
+            use_cuda_video_path = cuda_supported
             scale_filter = f"scale=w={target_w}:h={target_h}:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2"
             if use_cuda_video_path:
                 scale_filter = (

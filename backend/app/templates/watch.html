@@ -7,7 +7,8 @@
     <script src="/static/vendor/jassub/jassub.umd.js?v=m6-admin-platform-20261016-fix2"></script>
     <link rel="stylesheet" href="/static/css/viewer_watch.css?v=m6-admin-platform-20261016-fix2">
     <link rel="stylesheet" href="/static/css/watch.css?v=m6-admin-platform-20261016-fix2">
-    <link rel="stylesheet" href="/static/css/watch_premium.css?v=ass-viewport-20261018">
+    <link rel="stylesheet" href="/static/css/watch_premium.css?v=lagoon-v3b">
+    <link rel="stylesheet" href="/static/css/watch_theater.css?v=20261227-1">
     {% if PRIMARY_COLOR %}
     <style id="custom-theme-color" nonce="{{ CSP_NONCE }}">
         :root {
@@ -27,15 +28,21 @@
     <div class="viewer-container viewer-header-inner watch-cinema-header-inner">
         <!-- Minimal cinema branding only: ABOOD + accent VIDEO -->
         <span class="viewer-brand" aria-label="ABOODVIDEO">
-            ABOOD<span class="brand-accent">VIDEO</span>
+            <img class="av-mark" src="/static/aboodvideo.svg?v=1" width="40" height="40" alt=""><span>ABOOD<span class="brand-accent">VIDEO</span></span>
         </span>
+        {% if ADMIN_VIDEO_ID %}
+        <a class="watch-back-link" href="/admin/videos/detail?v={{ ADMIN_VIDEO_ID }}">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+            العودة لتفاصيل الفيديو
+        </a>
+        {% endif %}
     </div>
 </header>{% endif %}{% endblock %}
 
 {% block drawer %}{% endblock %}
 
 {% block content %}
-<div class="watch-page-wrapper">
+<div class="watch-page-wrapper{% if not EMBED_MODE %} watch-theater{% endif %}">
     {% if IS_PASSWORD_REQUIRED %}
     <!-- Password Verification Form -->
     <div class="watch-password-wrap">
@@ -54,32 +61,9 @@
         </div>
     </div>
     {% else %}
-    {% if not EMBED_MODE %}<!-- Cinema Video Title Header above Player -->
-    <div class="watch-title-header">
-        <h1 class="watch-cinema-title"><bdi dir="auto">{{ VIDEO_TITLE }}</bdi></h1>
-        {% if IS_ADMIN_PREVIEW %}<span class="admin-preview-badge">معاينة خاصة</span>{% endif %}
-        {% if SERIES_NAME or SEASON_NUMBER or EPISODE_NUMBER %}
-        <div class="watch-series-meta">
-            {% if SERIES_NAME %}
-            <span class="watch-series-name">{{ SERIES_NAME }}</span>
-            {% endif %}
-            {% if SEASON_NUMBER_FORMATTED %}
-            <span class="watch-meta-dot">•</span>
-            <span class="watch-season-number">الموسم {{ SEASON_NUMBER_FORMATTED }}</span>
-            {% elif SEASON_NUMBER %}
-            <span class="watch-meta-dot">•</span>
-            <span class="watch-season-number">الموسم {{ "%02d"|format(SEASON_NUMBER) if SEASON_NUMBER is number else SEASON_NUMBER }}</span>
-            {% endif %}
-            {% if EPISODE_NUMBER_FORMATTED %}
-            <span class="watch-meta-dot">•</span>
-            <span class="watch-episode-number">الحلقة {{ EPISODE_NUMBER_FORMATTED }}</span>
-            {% elif EPISODE_NUMBER %}
-            <span class="watch-meta-dot">•</span>
-            <span class="watch-episode-number">الحلقة {{ EPISODE_NUMBER }}</span>
-            {% endif %}
-        </div>
-        {% endif %}
-    </div>{% endif %}
+    {% if not EMBED_MODE and POSTER_URL %}
+    <div class="watch-atmosphere" aria-hidden="true"><img src="{{ POSTER_URL }}" alt=""></div>
+    {% endif %}
 
     <!-- Custom ABOODVIDEO Player V2 Frame -->
     <div class="watch-player-frame">
@@ -121,6 +105,7 @@
             <!-- Dynamic Watermark -->
             <div class="player-watermark" id="player-watermark">{{ WATERMARK_TEXT or 'ABOODVIDEO' }}</div>
 
+            {% if NEXT_EPISODE or EMBED_MODE %}
             <!-- Floating Next Episode Card -->
             <div class="next-episode-card hidden" id="next-episode-card">
                 <div class="next-card-content">
@@ -133,11 +118,14 @@
                 </div>
             </div>
 
+            {% endif %}
             <!-- Floating Skip Intro Button -->
             <button type="button" class="skip-intro-btn hidden" id="btn-skip-intro" data-skip-seconds="{{ SKIP_INTRO_SECONDS if SKIP_INTRO_SECONDS is not none else 85 }}" aria-label="تخطي شارة البداية">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
                 <span>تخطي شارة البداية</span>
             </button>
+
+            <button type="button" class="skip-intro-btn hidden" id="btn-skip-outro" aria-label="تخطي شارة النهاية"><span>تخطي شارة النهاية</span></button>
 
             <!-- Custom Pause Promo Banner Overlay -->
             {% if PAUSE_BANNER %}
@@ -151,10 +139,14 @@
             {% endif %}
 
             <!-- Custom Controls -->
+            {% if not EMBED_MODE %}
+            <div class="cinema-caption" aria-hidden="true"><img src="/static/aboodvideo.svg?v=1" width="32" height="32" alt=""><bdi dir="auto">{{ VIDEO_TITLE }}</bdi></div>
+            {% endif %}
             <div class="player-controls" id="player-controls">
                 <div class="timeline-container" id="timeline" role="slider" tabindex="0" aria-label="موضع التشغيل" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                     <canvas class="timeline-buffered" id="buffered-bar" aria-hidden="true"></canvas>
                     <canvas class="timeline-progress" id="progress-bar" aria-hidden="true"></canvas>
+                    <span class="timeline-preview" id="timeline-preview" hidden aria-hidden="true"></span>
                     <canvas class="timeline-tooltip-canvas" id="timeline-tooltip-canvas" aria-hidden="true"></canvas>
                     <output class="sr-only" id="time-tooltip">00:00</output>
                 </div>
@@ -166,6 +158,11 @@
                             <svg id="icon-pause" class="hidden" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
                         </button>
 
+                        {% for seconds, label in [(-10, 'ترجيع 10 ثوانٍ'), (10, 'تقديم 10 ثوانٍ')] %}
+                        <button type="button" class="btn-ctrl seek-ten" data-seek="{{ seconds }}" aria-label="{{ label }}" title="{{ label }}">
+                            <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 9a10.5 10.5 0 1 1-1 9M5 3v6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>10</span>
+                        </button>
+                        {% endfor %}
                         <div class="volume-group">
                             <button class="btn-ctrl" id="btn-mute" title="كتم الصوت (M)" aria-label="كتم الصوت">
                                 <svg id="icon-vol-high" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
@@ -189,11 +186,19 @@
                         </div>
 
                         <!-- Settings -->
-                        <button class="btn-ctrl" id="btn-settings" type="button" title="الإعدادات" aria-label="إعدادات المشغل" aria-expanded="false" aria-controls="player-menu-panel">
+                        <div class="quality-stack">
+                            <button type="button" class="btn-ctrl live-quality" data-panel="quality" aria-label="الجودة" title="الجودة">Auto</button>
+                            <button class="btn-ctrl" id="btn-settings" type="button" title="الإعدادات" aria-label="إعدادات المشغل" aria-expanded="false" aria-controls="player-menu-panel">
                             <svg viewBox="0 0 24 24"><path d="M10 2h4l.5 2.2 1.7.7 1.9-1.2 2.8 2.8-1.2 1.9.7 1.7L22 10v4l-2.2.5-.7 1.7 1.2 1.9-2.8 2.8-1.9-1.2-1.7.7L14 22h-4l-.5-2.2-1.7-.7-1.9 1.2-2.8-2.8 1.2-1.9-.7-1.7L2 14v-4l2.2-.5.7-1.7-1.2-1.9 2.8-2.8 1.9 1.2 1.7-.7L10 2zm2 7a3 3 0 100 6 3 3 0 000-6z"/></svg>
                         </button>
+                        </div>
 
                         <!-- PiP -->
+                        {% if not EMBED_MODE %}
+                        <button type="button" id="btn-theater" class="btn-ctrl" title="وضع السينما (T)" aria-label="وضع السينما (T)" aria-pressed="false">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M3 9h18M3 15h18"/></svg>
+                        </button>
+                        {% endif %}
                         <button class="btn-ctrl" id="btn-pip" title="صورة داخل صورة" aria-label="صورة داخل صورة">
                             <svg viewBox="0 0 24 24"><path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z"/></svg>
                         </button>
@@ -208,7 +213,6 @@
 
                 <!-- Settings Slide-over Menu Panel -->
                 <div class="player-menu-panel" id="player-menu-panel" role="dialog" aria-label="إعدادات المشغل" aria-hidden="true">
-                    <label class="language-control"><span>اللغة</span><select data-language-select aria-label="اللغة"><option value="ar">العربية</option><option value="en">English</option></select></label>
                     <section class="player-menu-screen is-active" data-screen="root">
                         <div class="player-menu-heading">الإعدادات</div>
                         <button class="player-menu-row" type="button" data-open-screen="quality"><span>الجودة</span><span id="quality-summary">تلقائي (Auto)</span></button>
@@ -237,18 +241,31 @@
 
     <!-- Below-Player Metadata Section -->
     {% if not EMBED_MODE %}<div class="watch-details-container">
+        <div class="watch-heading">
+            <div class="watch-heading-label">
+                {% if IS_ADMIN_PREVIEW %}<span class="admin-preview-badge">معاينة خاصة</span>{% else %}<span>مشاهدة الفيديو</span>{% endif %}
+            </div>
+            <h1 class="watch-cinema-title"><bdi dir="auto">{{ VIDEO_TITLE }}</bdi></h1>
+            {% if SERIES_NAME or SEASON_NUMBER or EPISODE_NUMBER %}
+            <div class="watch-series-meta">
+                {% if SERIES_NAME %}<span class="watch-series-name">{{ SERIES_NAME }}</span>{% endif %}
+                {% if SEASON_NUMBER_FORMATTED or SEASON_NUMBER %}<span class="watch-season-number">الموسم {{ SEASON_NUMBER_FORMATTED or SEASON_NUMBER }}</span>{% endif %}
+                {% if EPISODE_NUMBER_FORMATTED or EPISODE_NUMBER %}<span class="watch-episode-number">الحلقة {{ EPISODE_NUMBER_FORMATTED or EPISODE_NUMBER }}</span>{% endif %}
+            </div>
+            {% endif %}
+        </div>
         <div class="watch-primary-meta">
             <div class="watch-capabilities-bar">
                 {% if IS_4K %}
                 <span class="viewer-badge viewer-badge-4k">4K UHD</span>
                 {% endif %}
                 {% if HAS_ASS %}
-                <span class="viewer-badge viewer-badge-ass" title="ترجمة ASS متقدمة مع خطوط مدمجة كاملة">العربية · ASS متقدم (11 خط)</span>
+                <span class="viewer-badge viewer-badge-ass">ترجمة ASS</span>
                 {% endif %}
                 <span class="viewer-badge viewer-badge-neutral">HLS متكيف</span>
             </div>
 
-            {% if LIBRARY_META %}
+            {% if LIBRARY_META and not (SERIES_NAME or SEASON_NUMBER or EPISODE_NUMBER) %}
             <div class="watch-library-meta">{{ LIBRARY_META }}</div>
             {% endif %}
 
@@ -275,7 +292,7 @@
         </div>
         {% endif %}
 
-        {% if MORE_EPISODES and MORE_EPISODES|length > 0 %}
+        {% if MORE_EPISODES and not ADMIN_VIDEO_ID %}
         <section class="viewer-row-section watch-more-section">
             <div class="viewer-row-header">
                 <h2 class="viewer-row-title">حلقات أخرى من {{ SERIES_NAME or 'السلسلة' }}</h2>
@@ -327,10 +344,12 @@
     "primaryColor": {% if PRIMARY_COLOR %}"{{ PRIMARY_COLOR }}"{% else %}null{% endif %},
     "watermarkText": {% if WATERMARK_TEXT %}"{{ WATERMARK_TEXT }}"{% else %}"ABOODVIDEO"{% endif %},
     "skipIntroSeconds": {{ SKIP_INTRO_SECONDS if SKIP_INTRO_SECONDS is not none else 85 }},
+    "skipOutroSeconds": {{ SKIP_OUTRO_SECONDS or 0 }},
+    "nextEpisodeUrl": {{ (((prefix or "") ~ "/watch/" ~ NEXT_EPISODE.share_id) | tojson) if NEXT_EPISODE and NEXT_EPISODE.share_id else "null" }},
     "autoPlay": {{ 'true' if AUTO_PLAY else 'false' }},
     "startTime": {{ START_TIME if START_TIME is not none else 'null' }},
     "hasPauseBanner": {{ 'true' if PAUSE_BANNER else 'false' }}
 }
 </script>
-<script src="/static/js/player.js?v=github-readiness-20261019-i18n-110" defer></script>
+<script src="/static/js/player.js?v=metrics-3" defer></script>
 {% endblock %}

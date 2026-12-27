@@ -6,6 +6,7 @@ ONE request instead of 5+ parallel calls. Read-only: no state is mutated and
 no dashboard data model is persisted.
 """
 import re
+import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -13,7 +14,8 @@ from typing import Any, Dict, List, Optional
 import redis as redis_sync
 from fastapi import APIRouter, Depends
 from rq import Queue
-from sqlalchemy import Date, cast, func, select
+from app.security.ownership import owner_scope
+from sqlalchemy import and_, Date, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -30,6 +32,7 @@ from app.models.video import (
 )
 from app.security.auth import require_owner_or_admin
 from app.services.health_service import HealthService
+from app.services.system_telemetry import read_system_telemetry
 from app.workers.transcode_worker import get_worker_status
 
 router = APIRouter(tags=["Admin Dashboard"])
@@ -65,13 +68,7 @@ def _is_test(text: Optional[str]) -> bool:
     return bool(TEST_RE.search(text))
 
 
-def _non_test(video_cls=Video) -> Any:
-    """Mirror the test-data isolation used by the admin list endpoints."""
-    cond = (
-        func.coalesce(video_cls.title, "").regexp_match(TEST_TITLE_PATTERN, flags="i")
-        | func.coalesce(video_cls.source_filename, "").regexp_match(TEST_TITLE_PATTERN, flags="i")
-    )
-    return ~cond
+
 
 
 def _iso(dt: Optional[datetime]) -> Optional[str]:
@@ -113,6 +110,12 @@ async def get_admin_dashboard_live_metrics(
     return _read_network_counters()
 
 
+@router.get("/admin/dashboard/system")
+async def get_admin_system_metrics(current_user=Depends(require_owner_or_admin)) -> Dict[str, Any]:
+    """Host metrics visible to the API, with unavailable sensors marked null."""
+    return await asyncio.to_thread(read_system_telemetry)
+
+
 @router.get("/admin/dashboard")
 async def get_admin_dashboard_summary(
     db: AsyncSession = Depends(get_db),
@@ -120,6 +123,12 @@ async def get_admin_dashboard_summary(
 ) -> Dict[str, Any]:
     """Aggregated, read-only dashboard summary built from existing records."""
     now = datetime.now(timezone.utc)
+    scope = owner_scope(current_user)
+    video_scope = Video.user_id == scope if scope is not None else True
+    visible = and_(Video.is_test_content.is_(False), Video.trashed_at.is_(None), video_scope)
+    session_scope = PlaybackSession.video_id.in_(select(Video.id).where(visible))
+    share_scope = Share.owner_id == scope if scope is not None else True
+    audit_scope = AuditLog.user_id == scope if scope is not None else True
     day_30_ago = now - timedelta(days=30)
 
     # ── Video KPI counts (mirror admin list: exclude test noise, exclude trash)
@@ -128,7 +137,7 @@ async def get_admin_dashboard_summary(
         for row in (
             await db.execute(
                 select(Video.status, func.count(Video.id))
-                .where(_non_test(), Video.trashed_at.is_(None))
+                .where(visible)
                 .group_by(Video.status)
             )
         ).all()
@@ -139,7 +148,7 @@ async def get_admin_dashboard_summary(
                 func.count(Video.id),
                 func.coalesce(func.sum(Video.view_count), 0),
                 func.coalesce(func.sum(Video.source_size_bytes), 0),
-            ).where(_non_test(), Video.trashed_at.is_(None))
+            ).where(visible)
         )
     ).one()
 
@@ -159,7 +168,7 @@ async def get_admin_dashboard_summary(
     video_rows = (
         await db.execute(
             select(Video)
-            .where(_non_test(Video), Video.trashed_at.is_(None))
+            .where(visible)
             .order_by(Video.created_at.desc(), Video.id.desc())
             .limit(6)
         )
@@ -224,7 +233,7 @@ async def get_admin_dashboard_summary(
             select(TranscodeJob, Video.title)
             .join(Video, TranscodeJob.video_id == Video.id)
             .where(
-                _non_test(Video),
+                visible,
                 TranscodeJob.status.in_(ACTIVE_JOB_STATUSES),
             )
             .order_by(TranscodeJob.created_at.desc())
@@ -251,7 +260,7 @@ async def get_admin_dashboard_summary(
             select(func.count(TranscodeJob.id))
             .join(Video, TranscodeJob.video_id == Video.id)
             .where(
-                _non_test(Video),
+                visible,
                 TranscodeJob.status.in_(ACTIVE_JOB_STATUSES),
             )
         )
@@ -261,7 +270,7 @@ async def get_admin_dashboard_summary(
             select(func.count(TranscodeJob.id))
             .join(Video, TranscodeJob.video_id == Video.id)
             .where(
-                _non_test(Video),
+                visible,
                 TranscodeJob.status.in_(
                     [TranscodeJobStatus.QUEUED, TranscodeJobStatus.PROBING]
                 ),
@@ -271,7 +280,7 @@ async def get_admin_dashboard_summary(
 
     # ── Shares (active = not revoked and not expired)
     share_rows = (
-        await db.execute(select(Share).limit(500))
+        await db.execute(select(Share).where(share_scope).limit(500))
     ).scalars().all()
     now_naive = now.replace(tzinfo=None)
     active_shares = 0
@@ -308,7 +317,7 @@ async def get_admin_dashboard_summary(
             await db.execute(
                 select(video_day, func.count(Video.id))
                 .where(
-                    _non_test(),
+                    visible,
                     Video.trashed_at.is_(None),
                     Video.created_at >= day_30_ago,
                 )
@@ -323,7 +332,7 @@ async def get_admin_dashboard_summary(
         for row in (
             await db.execute(
                 select(play_day, func.count(PlaybackSession.id))
-                .where(PlaybackSession.started_at >= day_30_ago)
+                .where(session_scope, PlaybackSession.started_at >= day_30_ago)
                 .group_by(play_day)
             )
         ).all()
@@ -344,7 +353,7 @@ async def get_admin_dashboard_summary(
     recent_uploads = (
         await db.execute(
             select(Video.title, Video.created_at)
-            .where(_non_test(), Video.trashed_at.is_(None))
+            .where(visible)
             .order_by(Video.created_at.desc())
             .limit(6)
         )
@@ -361,7 +370,7 @@ async def get_admin_dashboard_summary(
             select(Video.title, TranscodeJob.completed_at)
             .join(Video, TranscodeJob.video_id == Video.id)
             .where(
-                _non_test(Video),
+                visible,
                 TranscodeJob.status == TranscodeJobStatus.COMPLETED,
             )
             .order_by(TranscodeJob.completed_at.desc())
@@ -382,7 +391,7 @@ async def get_admin_dashboard_summary(
             select(Video.title, TranscodeJob.completed_at, TranscodeJob.created_at)
             .join(Video, TranscodeJob.video_id == Video.id)
             .where(
-                _non_test(Video),
+                visible,
                 TranscodeJob.status == TranscodeJobStatus.FAILED,
             )
             .order_by(TranscodeJob.created_at.desc())
@@ -399,7 +408,8 @@ async def get_admin_dashboard_summary(
     recent_shares_rows = (
         await db.execute(
             select(Share, Video.title)
-            .outerjoin(Video, (Share.target_type == "video") & (Share.target_id == Video.id))
+            .outerjoin(Video, (Share.target_type == "video") & (Share.target_id == Video.id) & visible)
+            .where(share_scope)
             .order_by(Share.created_at.desc())
             .limit(10)
         )
@@ -414,7 +424,7 @@ async def get_admin_dashboard_summary(
     for sh, v_title in recent_shares_rows:
         if share_count_added >= 4:
             break
-        if sh.target_type == "video" and v_title and _is_test(v_title):
+        if sh.target_type == "video" and v_title is None:
             continue
         label = target_labels.get(sh.target_type, "عنصر")
         activity.append({
@@ -427,7 +437,7 @@ async def get_admin_dashboard_summary(
     audit_rows = (
         await db.execute(
             select(AuditLog.action, AuditLog.metadata_json, AuditLog.created_at)
-            .where(AuditLog.action.in_(list(AUDIT_ACTION_LABELS.keys())))
+            .where(audit_scope, AuditLog.action.in_(list(AUDIT_ACTION_LABELS.keys())))
             .order_by(AuditLog.created_at.desc())
             .limit(12)
         )
@@ -457,8 +467,26 @@ async def get_admin_dashboard_summary(
     activity.sort(key=lambda a: a["at"], reverse=True)
     activity = activity[:8]
 
+    live_viewers = int((await db.execute(
+        select(func.count(PlaybackSession.id)).where(
+            session_scope,
+            PlaybackSession.last_heartbeat_at >= now - timedelta(seconds=45),
+            PlaybackSession.last_heartbeat_at <= now,
+        )
+    )).scalar() or 0)
+    alerts = []
+    if (storage_details.get("used_percentage") or 0) >= 85:
+        alerts.append("مساحة التخزين المستخدمة تجاوزت 85٪")
+    for name, state in services.items():
+        if state in ("unhealthy", "degraded"):
+            alerts.append(f"الخدمة تحتاج مراجعة: {name}")
+    if settings.ENABLE_TRANSCODING and worker.get("status") != "ONLINE":
+        alerts.append("عامل التحويل غير متصل")
+
     return {
         "generated_at": _iso(now),
+        "live_viewers": live_viewers,
+        "alerts": alerts,
         "videos": {
             "total": totals[0] or 0,
             "ready": status_counts.get(VideoStatus.READY, 0),

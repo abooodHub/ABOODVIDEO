@@ -127,7 +127,7 @@ def get_gpu_telemetry() -> Dict[str, Any]:
     }
     if not nvidia_smi:
         return empty
-    cmd = [nvidia_smi, "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu", "--format=csv,noheader,nounits"]
+    cmd = [nvidia_smi, "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,utilization.encoder,utilization.decoder", "--format=csv,noheader,nounits"]
     try:
         proc = run_headless(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5, check=False)
         if proc.returncode == 0 and proc.stdout.strip():
@@ -137,6 +137,8 @@ def get_gpu_telemetry() -> Dict[str, Any]:
             return {
                 "gpu_detected": True, "gpu_name": parts[0], "nvenc_supported": check_nvenc_support(),
                 "gpu_util_pct": int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0,
+                "nvenc_util_pct": int(parts[5]) if len(parts) > 5 and parts[5].isdigit() else None,
+                "nvdec_util_pct": int(parts[6]) if len(parts) > 6 and parts[6].isdigit() else None,
                 "vram_used_mb": used, "vram_total_mb": total,
                 "vram_util_pct": round(used / total * 100, 1) if total else 0.0,
                 "gpu_temp_c": int(parts[4]) if len(parts) > 4 and parts[4].isdigit() else 0,

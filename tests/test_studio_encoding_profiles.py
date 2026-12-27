@@ -91,3 +91,35 @@ def test_h265_encoder_resolution_uses_matching_runtime_encoder(monkeypatch):
     assert hardware.resolve_encoder_choice("gpu", "h265") == "hevc_nvenc"
     assert hardware.resolve_encoder_choice("cpu", "h265") == "libx265"
     assert hardware.resolve_encoder_choice("auto", "h264") == "h264_nvenc"
+
+
+@pytest.mark.parametrize("probe_code", [0, 1])
+def test_nvenc_8bit_cuda_probe_and_software_scaling(monkeypatch, tmp_path, probe_code):
+    from studio.core import encoder
+
+    monkeypatch.setattr(encoder, "probe_video", lambda _: {
+        "width": 1920, "height": 1080, "duration_seconds": 1, "fps": 30,
+        "video_codec": "h264", "pixel_format": "yuv420p", "has_audio": False,
+    })
+    monkeypatch.setattr(encoder, "generate_poster_webp", lambda *args, **kwargs: None)
+    monkeypatch.setattr(encoder, "resolve_encoder_choice", lambda *args, **kwargs: "h264_nvenc")
+    commands, probes = [], []
+
+    def run(cmd, **kwargs):
+        probes.append(cmd)
+        return encoder.subprocess.CompletedProcess(cmd, probe_code)
+
+    def launch(cmd, **kwargs):
+        commands.append(cmd)
+        return _CompletedProcess()
+
+    encoder.transcode_package_renditions(
+        tmp_path / "input.mp4", tmp_path / "out", ["720p", "480p"],
+        encoder_choice="gpu", process_launcher=launch, process_runner=run,
+    )
+    assert len(probes) == 1
+    assert len(commands) == 2
+    for cmd in commands:
+        assert cmd[cmd.index("-c:v") + 1] == "h264_nvenc"
+        assert ("-hwaccel" in cmd) == (probe_code == 0)
+        assert ("scale_cuda" in cmd[cmd.index("-vf") + 1]) == (probe_code == 0)

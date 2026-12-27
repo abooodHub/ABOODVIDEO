@@ -16,6 +16,22 @@ import pytest
 from app.security.playback_jwt import issue_playback_jwt, verify_playback_jwt
 from app.security.playback_session import session_allows_quality
 from app.api.v1.playback import _filter_master_variants, _codec_allowed, _direct_source_allowed
+
+
+@pytest.mark.parametrize("codec,family", [
+    ("avc1.4d401f", "h264"),
+    ("AVC1.640033", "h264"),
+    ("avc3.42e01e", "h264"),
+    ("hvc1.1.6.L120.B0", "h265"),
+    ("hev1.2.4.L153.B0", "h265"),
+])
+def test_rfc6381_codec_entitlements(codec, family):
+    assert _codec_allowed("720p", codec, {family})
+    assert not _codec_allowed("720p", codec, {"h265" if family == "h264" else "h264"})
+
+
+def test_unknown_codec_cannot_be_granted_by_quality_label():
+    assert not _codec_allowed("720p-h264", "unknown", {"h264"})
 from app.models.user import UserRole
 from app.services.entitlements import playback_entitlement_for_user_db, playback_entitlement_for_user
 

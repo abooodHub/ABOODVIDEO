@@ -1,7 +1,7 @@
 {% extends 'admin_base.html' %}
 {% block title %}المعالجة{% endblock %}
-{% block topbar_title %}طابور المعالجة{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_processing.css?v=m6-admin-platform-20261016-fix2"><link rel="stylesheet" href="/static/css/system/layout-admin-operations.css?v=m6-admin-platform-20261016-fix2">
+{% block topbar_title %}مركز الرفع والتحويل{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_processing.css?v=v3-live1"><link rel="stylesheet" href="/static/css/system/layout-admin-operations.css?v=m6-admin-platform-20261016-fix2">
 {% endblock %}
 
 {% block content %}
@@ -12,11 +12,12 @@
   ════════════════════════════════════════════ -->
   <div class="page-header">
     <div class="page-header__info">
-      <h1 class="page-header__title">طابور المعالجة</h1>
+      <h1 class="page-header__title">مركز الرفع والتحويل</h1>
       <p class="page-header__desc">متابعة عمليات تحويل الفيديو</p>
     </div>
 
     <div class="page-header__actions">
+      <a class="btn btn-primary" href="/admin/upload">رفع فيديو</a>
       <!-- Worker Status Badge -->
       <div id="worker-status-box" class="worker-badge worker-badge--unknown" title="حالة العامل">
         <span class="worker-badge__dot" id="worker-dot"></span>
@@ -30,7 +31,7 @@
           <path stroke-linecap="round" stroke-linejoin="round"
             d="M9 3H5.5A1.5 1.5 0 004 4.5v11A1.5 1.5 0 005.5 17h9a1.5 1.5 0 001.5-1.5v-7M13 3h4m0 0v4m0-4L9.5 10.5"/>
         </svg>
-        سجلات خدم
+        مسح السجل
       </button>
 
       <!-- Refresh All -->
@@ -45,6 +46,16 @@
   </div>
   <!-- /PAGE HEADER -->
 
+  <div class="live-systems">
+    <section class="live-panel">
+      <h2>Studio <span id="studio-live"></span></h2>
+      <div id="studio-metrics"></div>
+    </section>
+    <section class="live-panel">
+      <h2>أداء الخادم <span id="server-live"></span></h2>
+      <div id="server-metrics"></div>
+    </section>
+  </div>
   <section class="data-table-wrapper jobs-table-wrapper" aria-labelledby="local-studio-heading" style="margin-block:1rem">
     <div class="page-header__info" style="padding:1rem 1.25rem 0">
       <h2 id="local-studio-heading" class="page-header__title" style="font-size:1.1rem">تحويل Studio المحلي</h2>
@@ -115,7 +126,25 @@
   </div>
   <!-- /TAB PANEL HISTORY -->
 
+  <dialog id="diag-modal" class="processing-diagnostics" aria-labelledby="diag-heading">
+    <h2 id="diag-heading">تفاصيل المهمة</h2>
+    <div id="diag-summary-box"><strong id="diag-summary-title"></strong><p id="diag-summary-desc"></p></div>
+    <dl class="processing-diagnostics__facts">
+      <div><dt>معرف المهمة</dt><dd id="diag-job-id"></dd></div>
+      <div><dt>العامل</dt><dd id="diag-worker"></dd></div>
+      <div><dt>المحاولة</dt><dd id="diag-attempt"></dd></div>
+      <div><dt>بداية المعالجة</dt><dd id="diag-started-at"></dd></div>
+      <div><dt>نهاية المعالجة</dt><dd id="diag-completed-at"></dd></div>
+      <div><dt>حجم المصدر</dt><dd id="diag-source-size">—</dd></div>
+      <div><dt>حجم مخرجات التحويل</dt><dd id="diag-output-size">—</dd></div>
+    </dl>
+    <details id="diag-log-details"><summary>البيانات الفنية</summary><pre id="diag-content" dir="ltr"></pre></details>
+    <div class="processing-diagnostics__actions">
+      <button type="button" id="btn-diag-retry" class="btn btn-secondary hidden">إعادة المحاولة</button>
+      <button type="button" id="btn-diag-close" class="btn btn-secondary">إغلاق</button>
+    </div>
+  </dialog>
 </div><!-- /page-wrapper -->
 {% endblock %}
 
-{% block extra_js %}<script src="/static/js/admin_processing.js?v=github-readiness-20261019-i18n-110"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_processing.js?v=v3-live1"></script>{% endblock %}

@@ -5,7 +5,7 @@
 <p align="center"><img src="docs/assets/hero.svg" alt="ABOODVIDEO — Styled subtitles. No burn-in." width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Release 1.1.8 final3 RC4" src="https://img.shields.io/badge/release-1.1.8--final3--rc4-65dfc7?style=flat-square&labelColor=10212b"></a>
+  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Source 1.2.0" src="https://img.shields.io/badge/source-1.2.0-65dfc7?style=flat-square&labelColor=10212b"></a>
   <a href="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml"><img alt="Project checks" src="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-8aa8ba?style=flat-square&labelColor=10212b"></a>
   <img alt="Arabic and English" src="https://img.shields.io/badge/languages-Arabic_RTL_%2B_English_LTR-10212b?style=flat-square">
@@ -90,13 +90,9 @@ For a new local installation accepting prepared HLS/MP4. The installer creates p
 
 ### Studio — Windows
 
-**Studio 1.1.1 - Windows x64**
+[Studio 1.2.0 · Windows x64 · ZIP / Setup / SHA256SUMS](https://github.com/abooodHub/ABOODVIDEO/releases/tag/v1.2.0)
 
-- [Portable ZIP](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/ABOODVIDEO-Studio-1.1.1-windows-x64-portable.zip)
-- [Setup.exe](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/ABOODVIDEO-Studio-Setup-v1.1.1.exe)
-- [SHA256SUMS.txt](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/SHA256SUMS.txt)
-
-For Portable, extract the whole ZIP and run `ABOODVIDEO Studio.exe`. Setup installs for the current Windows user. Close Studio before upgrading. Settings, processing history, queue records and upload-resume data live in `%LOCALAPPDATA%\ABOODVIDEO Studio`; uninstalling Setup leaves this user data in place. Compare the downloaded ZIP or Setup hash with `SHA256SUMS.txt` using `Get-FileHash -Algorithm SHA256` before running it. Setup includes Microsoft's signed WebView2 Evergreen bootstrapper for the runtime prerequisite. Configure **your own server URL** and Studio API key in Settings; no production server address is preconfigured. The Studio executable and Setup are unsigned.
+Download the portable ZIP or setup package from [Releases](https://github.com/abooodHub/ABOODVIDEO/releases). Configure **your own server URL** and Studio API key in Settings. A new installation has no server address saved.
 
 To run from source:
 
@@ -107,6 +103,14 @@ py -3.12 -m venv .venv
 ```
 
 Install FFmpeg/FFprobe and Microsoft WebView2 Runtime for source execution. See [development and builds](docs/DEVELOPMENT.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Playback and operations in 1.2.0
+
+The player supports quality and subtitle selection, saved playback position, intro and optional outro skipping, and next-episode navigation. New server transcodes generate seek-preview sprites when FFmpeg succeeds. Existing videos need reprocessing to acquire previews. Player defaults are managed in the administration settings.
+
+The processing queue supports priorities from 0 to 10 and displays source and published rendition sizes in job details. The dashboard shows recent active playback sessions, CPU and memory readings, and NVIDIA utilization when available to the API container. Country statistics require a trusted geographic header. Bandwidth figures based on player reporting are estimates.
+
+Studio 1.2.0 can encode locally with a supported GPU and upload prepared packages. A remotely dispatched Studio GPU worker is not included in this release.
 
 ## Architecture
 
@@ -142,7 +146,7 @@ flowchart LR
 
 ## Release status
 
-Platform source is **1.1.8-final3-rc4**; Studio remains **1.1.1** (Windows file version `1.1.1.0`) and was built from clean source commit `376e75a08f2c7ee51f4af5ce7879c16984e77ec7`. The published x64 Portable and Setup packages were launched and tested through fresh install, in-place Setup upgrade and uninstall with a disposable profile and synthetic media. Settings, processing/queue records, upload-session fields and the encrypted test credential survived upgrade and uninstall; no production server was contacted. The existing WebView2 Runtime was present during this test, so the missing-runtime path was not exercised. The application executable and Setup are **unsigned**. See [Current state](docs/CURRENT_STATE.md) for validation scope.
+Platform and Studio 1.2.0 ship unsigned Windows binaries. Review the [deployment and recovery checklist](docs/OPERATIONS_V3.md) before exposing the site to the Internet.
 
 Runtime databases, media, private settings, local backups and development history are excluded from this repository. The screenshot generator uses offline fixtures only; [regenerate the gallery](scripts/generate_documentation_visuals.py) without accessing a deployment.
 

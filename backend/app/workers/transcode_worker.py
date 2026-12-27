@@ -35,6 +35,7 @@ from app.services.transcoder import (
     verify_transcoded_output,
     execute_transcode_rendition,
 )
+from app.services.playback_previews import generate_playback_previews
 from app.services.transcode_plan import build_legacy_transcode_configuration_snapshot, validate_transcode_configuration_snapshot
 from app.services.rendition_checkpoint import (
     build_rendition_fingerprint,
@@ -401,6 +402,7 @@ def process_transcode_job(job_id_str: str) -> None:
 
             poster_path = temp_dir / "poster.webp"
             generate_poster(source_path, probe_info["duration"], poster_path)
+            generate_playback_previews(source_path, probe_info["duration"], temp_dir)
             job.progress_percent = 93.0
             video.transcode_progress_percent = 93.0
             db.commit()

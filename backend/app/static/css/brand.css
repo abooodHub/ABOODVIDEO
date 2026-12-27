@@ -1,0 +1,40 @@
+/* Shared ABOODVIDEO identity */
+:root {
+  --brand-mint:#41e7c1;
+  --brand-wash:#103a3c;
+  --brand-line:#21776f;
+  --accent:var(--brand-mint);
+  --accent-hover:#82f5d7;
+  --accent-soft:#153e40;
+}
+.av-mark { display:block; object-fit:contain; flex:none; width:38px; height:38px; }
+.console-brand-row .sidebar-brand, .login-brand, .viewer-brand {
+  direction:ltr; display:inline-flex; align-items:center; gap:10px;
+}
+.login-brand { justify-content:center; }
+.login-brand .av-mark { width:48px; height:48px; }
+.viewer-brand .av-mark { width:32px; height:32px; }
+.console-brand-row .brand-wordmark, .viewer-brand > span, .login-brand > span {
+  font-family:system-ui,sans-serif; font-weight:850; letter-spacing:-.035em; color:#f0fffc;
+}
+.console-brand-row .brand-wordmark strong, .viewer-brand .brand-accent, .login-brand .brand-accent { color:var(--brand-mint); }
+body.abv-interface :is(.detail-tab.is-active,.view-btn.is-active,.quality-choice[aria-pressed=true],.drive-row.is-selected,.processing-tab.is-active),
+body.abv-interface #video-detail .detail-tab.is-active {
+  background:var(--brand-wash); border-color:var(--brand-line); color:#e4fffa;
+}
+body.abv-interface #video-detail :is(.video-hero-banner,.detail-tabs),
+body.abv-interface .live-panel, body.abv-interface .library-workspace .is-grid-view .drive-row:not([data-type="video"]) {
+  background:linear-gradient(120deg,#101f25,#112f34); border-color:#25434a;
+}
+body.abv-interface #video-detail :is(.quality-choice,.asset-entry,.video-subtitle-row),
+body.abv-interface .library-workspace .is-grid-view .drive-row[data-type="video"] { background:#102229; border-color:#29434a; }
+body.abv-interface #video-detail :is(.quality-choice:hover,.quality-choice[aria-pressed=true]),
+body.abv-interface .library-workspace .is-grid-view .drive-row:is(:hover,.is-selected) { border-color:var(--brand-mint); }
+body.abv-interface #video-detail :is(.detail-tab[data-count]::after,.hero-play-btn),
+body.abv-interface .library-workspace .is-grid-view .drive-row .name-icon-wrap {
+  color:var(--brand-mint); background:var(--brand-wash);
+}
+body.abv-interface #video-detail :is(.quality-settings,.asset-entry strong,#renditions-tbody td:first-child) { color:var(--brand-mint); }
+body.abv-interface .live-meter { --meter-color:#65baf6; }
+body.abv-interface .live-meter.hardware { --meter-color:var(--brand-mint); }
+.quality-choice meter::-webkit-meter-optimum-value { background:var(--brand-mint); }

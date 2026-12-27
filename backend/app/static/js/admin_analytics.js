@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let geoMap = null;
 
     function formatNumber(num) {
-        return new Intl.NumberFormat('ar-EG').format(num || 0);
+        return new Intl.NumberFormat(document.documentElement.lang === 'en' ? 'en-US' : 'ar-EG').format(num || 0);
     }
 
     function showToast(msg) {
@@ -25,24 +25,127 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 3000);
     }
 
+    const byId = id => document.getElementById(id);
+    const text = (id, value) => { if (byId(id)) byId(id).textContent = value; };
+    const ranking = byId('video-ranking');
+    const metric = byId('trend-key');
+    const locale = document.documentElement.lang === 'en' ? 'en' : 'ar';
+    let history = [];
+    let requestId = 0;
+    let liveBusy = false;
+
+    function size(bytes) {
+        const units = ['B','KB','MB','GB','TB','PB'];
+        let i = 0;
+        while (bytes >= 1024 && i < units.length - 1) { bytes /= 1024; i++; }
+        return Number(bytes.toFixed(2)) + ' ' + units[i];
+    }
+
+    function trend() {
+        if (!metric || !history.length) return;
+        const key = metric.value;
+        const max = Math.max(1, ...history.map(x => x[key]));
+        const date = value => new Date(value).toLocaleString(locale, {
+            day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'
+        });
+        const bars = byId('trend-bars');
+        bars.replaceChildren();
+        history.forEach((point, index) => {
+            const bar = document.createElement('button');
+            bar.type = 'button';
+            const label = date(point.start) + ' · ' + (key === 'bytes' ? size(point.bytes) : formatNumber(point.views));
+            bar.title = label;
+            bar.setAttribute('aria-label', label);
+            const column = document.createElement('span');
+            column.style.height = (point[key] / max * 100) + '%';
+            bar.append(column);
+            const inspect = () => {
+                bars.querySelector('.picked')?.classList.remove('picked');
+                bar.classList.add('picked');
+                text('trend-readout', label);
+            };
+            for (const event of ['mouseenter','focus','click']) bar.addEventListener(event, inspect);
+            bars.append(bar);
+            if (index === history.length - 1) inspect();
+        });
+        text('trend-start', date(history[0].start));
+        text('trend-end', date(Date.now()));
+    }
+
+    function distribution(id, entries) {
+        const root = byId(id);
+        if (!root) return;
+        root.replaceChildren();
+        const total = entries.reduce((sum, [,n]) => sum + n, 0);
+        if (!total) { if (id !== 'country-bars') root.textContent = '—'; return; }
+        for (const [name,n] of entries) {
+            const row = document.createElement('div');
+            row.className = 'audience-row';
+            const label = document.createElement('bdi');
+            label.textContent = name;
+            const bar = document.createElement('progress');
+            bar.max = total;
+            bar.value = n;
+            bar.setAttribute('aria-label', name);
+            const count = document.createElement('bdi');
+            count.textContent = formatNumber(n) + ' · ' + Math.round(n * 100 / total) + '%';
+            row.append(label,bar,count);
+            root.append(row);
+        }
+    }
+
+    async function refreshLive() {
+        if (liveBusy || document.hidden || !byId('live-state')) return;
+        liveBusy = true;
+        try {
+            const res = await fetch('/api/v1/admin/analytics/live', {cache:'no-store', signal:AbortSignal.timeout(8000)});
+            if (!res.ok) throw new Error();
+            const data = await res.json();
+            text('live-sessions',formatNumber(data.sessions));
+            text('live-visitors',formatNumber(data.visitors));
+            text('live-rate',data.mbps == null ? '—' : data.mbps + ' Mbps');
+            text('live-state',window.AVi18n.t('تحديث مباشر') + ' · ' + new Date(data.updated_at).toLocaleTimeString(locale));
+            const container = byId('live-videos');
+            container.replaceChildren();
+            for (const video of data.videos) {
+                const link = document.createElement('a');
+                link.href = '/admin/videos/detail?v=' + encodeURIComponent(video.id);
+                const title = document.createElement('bdi');
+                title.textContent = video.title;
+                const count = document.createElement('strong');
+                count.textContent = formatNumber(video.sessions);
+                link.append(title, count);
+                container.append(link);
+            }
+            if (!data.videos.length) container.textContent = window.AVi18n.t('لا توجد جلسات نشطة');
+        } catch (_) {
+            for (const id of ['live-sessions','live-visitors','live-rate','live-videos']) text(id,'—');
+            text('live-state',window.AVi18n.t('تعذر التحديث'));
+        } finally { liveBusy = false; }
+    }
+
     async function loadAnalytics() {
         const days = periodSelect ? periodSelect.value : 30;
+        const current = ++requestId;
         try {
-            const res = await fetch(`/api/v1/admin/analytics/overview?days=${days}`, {
-                headers: { 'Accept': 'application/json' }
+            const res = await fetch(`/api/v1/admin/analytics/overview?days=${days}&ranking=${ranking?.value || 'views'}`, {
+                cache:'no-store', signal:AbortSignal.timeout(15000)
             });
-            if (!res.ok) {
-                console.error('Failed to load analytics', res.status);
-                return;
-            }
+            if (!res.ok) throw new Error();
             const data = await res.json();
-            renderKPIs(data.kpis);
+            if (current !== requestId) return;
+            renderKPIs({...data.kpis, top_quality:data.popular_quality});
             renderQualityDistribution(data.quality_distribution);
             renderReferrers(data.referrer_domains);
             renderVideosTable(data.top_videos);
-            await loadGeoAnalytics(days);
-        } catch (err) {
-            console.error('Error loading analytics:', err);
+            history = data.timeline || [];
+            trend();
+            text('avg-time',data.kpis.avg_duration_formatted || '—');
+            const names = {desktop:window.AVi18n.t('حاسوب'),mobile:window.AVi18n.t('جوال'),tablet:window.AVi18n.t('جهاز لوحي')};
+            distribution('device-bars',Object.entries(data.device_distribution || {}).map(([k,v]) => [Object.hasOwn(names,k) ? names[k] : k,v.count]));
+            await loadGeoAnalytics(days, current);
+        } catch (_) {
+            if (current === requestId) showToast(window.AVi18n.t('تعذر التحديث'));
         }
     }
 
@@ -58,7 +161,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const badge = document.getElementById('geo-map-count');
         if (badge) badge.textContent = window.AVi18n.tpl`${formatNumber(entries.length)} دولة`;
         if (empty) empty.classList.toggle('hidden', entries.length > 0);
-        if (!host || !window.jsVectorMap) return;
+        const regions = new Intl.DisplayNames([locale], {type:'region'});
+        distribution('country-bars',entries.map(([code,n]) => [regions.of(code) || code,n]));
+        if (host) host.parentElement.hidden = !entries.length;
+        if (!host || !window.jsVectorMap || !entries.length) return;
 
         const values = Object.fromEntries(entries);
         if (!geoMap) {
@@ -84,12 +190,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function loadGeoAnalytics(days) {
+    async function loadGeoAnalytics(days, current) {
         try {
             const geoResponse = await fetch(`/api/v1/admin/analytics/geography?days=${days}`, { headers: { 'Accept': 'application/json' } });
-            if (geoResponse.ok) renderGeoMap((await geoResponse.json()).countries);
+            if (!geoResponse.ok) throw new Error();
+            const data = await geoResponse.json();
+            if (current === requestId) renderGeoMap(data.countries);
         } catch (error) {
-            const status = document.getElementById('geo-policy-status');
+            if (current !== requestId) return;
+            renderGeoMap({});
+            const status = document.getElementById('geo-map-empty');
             if (status) status.textContent = window.AVi18n.t('تعذر تحميل إعدادات الموقع الجغرافي.');
         }
     }
@@ -116,12 +226,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const pct = item.percentage || 0;
             const cnt = item.count || 0;
 
-            let fillClass = 'progress-fill-1080p';
-            if (q.includes('4K') || q.includes('2160')) fillClass = 'progress-fill-4k';
-            else if (q.includes('720')) fillClass = 'progress-fill-720p';
-            else if (q.includes('480')) fillClass = 'progress-fill-480p';
-            else if (q.toLowerCase() === 'auto') fillClass = 'progress-fill-auto';
-
             const row = document.createElement('div');
             row.className = 'quality-bar-row';
             row.innerHTML = `
@@ -129,9 +233,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <span class="quality-bar-label dir-ltr">${escapeHTML(q)}</span>
                     <span class="quality-bar-metrics">${escapeHTML(pct)}% (${formatNumber(cnt)})</span>
                 </div>
-                <div class="progress-track">
-                    <div class="progress-fill ${fillClass}" style="width: ${escapeHTML(pct)}%"></div>
-                </div>
+                <progress class="quality-meter" max="100" value="${Number(pct)}" aria-label="${escapeHTML(q)}"></progress>
             `;
             container.appendChild(row);
         });
@@ -159,7 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${escapeHTML(item.domain)}
                 </span>
                 <div class="referrer-stats">
-                    <span class="badge-views">${formatNumber(item.views)} مشاهدة</span>
+                    <span class="badge-views">${formatNumber(item.views)}</span>
                     <span class="text-muted dir-ltr">${escapeHTML(item.percentage)}%</span>
                 </div>
             `;
@@ -181,7 +283,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const epLabel = String(v.title || '').trim() || (v.episode_number ? window.AVi18n.tpl`الحلقة ${v.episode_number}` : window.AVi18n.t('فيديو بدون اسم'));
             const contextLabel = [v.series_name && v.series_name !== 'عام' ? v.series_name : '', v.episode_number ? window.AVi18n.tpl`الحلقة ${v.episode_number}` : ''].filter(Boolean).join(' · ') || v.series_name || '—';
             tr.innerHTML = `
-                <td><strong>${escapeHTML(epLabel)}</strong></td>
+                <td><a class="report-title" href="/admin/videos/detail?v=${encodeURIComponent(v.id)}"><bdi>${escapeHTML(epLabel)}</bdi></a></td>
                 <td><span class="text-muted">${escapeHTML(contextLabel)}</span></td>
                 <td><span class="dir-ltr font-bold">${formatNumber(v.views)}</span></td>
                 <td><span class="dir-ltr text-muted">${formatNumber(v.visitors)}</span></td>
@@ -200,5 +302,12 @@ document.addEventListener('DOMContentLoaded', () => {
         refreshBtn.addEventListener('click', loadAnalytics);
     }
 
+    metric?.addEventListener('change',trend);
+    ranking?.addEventListener('change',loadAnalytics);
+    refreshBtn?.addEventListener('click',refreshLive);
+    document.addEventListener('visibilitychange',refreshLive);
+    window.setInterval(refreshLive,5000);
+    window.setInterval(() => { if (!document.hidden) loadAnalytics(); },60000);
+    refreshLive();
     loadAnalytics();
 });

@@ -35,6 +35,7 @@ class EmbedSettingsResponse(BaseModel):
     default_color: str
     default_watermark: str
     default_skip_intro: int
+    default_skip_outro: int = 0
     pause_banner: PauseBannerModel
 
 
@@ -45,6 +46,7 @@ class UpdateEmbedSettingsPayload(BaseModel):
     default_color: Optional[str] = None
     default_watermark: Optional[str] = None
     default_skip_intro: Optional[int] = Field(None, ge=0, le=600)
+    default_skip_outro: Optional[int] = Field(None, ge=0, le=600)
     pause_banner: Optional[PauseBannerModel] = None
 
 

@@ -17,6 +17,7 @@ from app.core.redis import get_redis
 from app.security.csrf import check_csrf_protection
 from app.services.geo_access import GEO_POLICY_CACHE_KEY, GEO_POLICY_KEY, get_geo_policy, trusted_country_code
 import redis.asyncio as aioredis
+from redis.exceptions import RedisError
 import json
 import re
 
@@ -64,11 +65,43 @@ def _format_duration(seconds: Any) -> str:
     return f"{m:02d}:{s:02d}"
 
 
+@router.get("/live")
+async def live_metrics(response: Response, db: AsyncSession = Depends(get_db),
+                       current_user=Depends(require_owner_or_admin), cache=Depends(get_redis)):
+    response.headers["Cache-Control"] = "private, no-store"
+    now = datetime.now(timezone.utc)
+    scope = owner_scope(current_user)
+    filters = [PlaybackSession.last_heartbeat_at.between(now - timedelta(seconds=45), now),
+               Video.trashed_at.is_(None)]
+    if scope is not None:
+        filters.append(Video.user_id == scope)
+    sessions, visitors = (await db.execute(
+        select(func.count(PlaybackSession.id), func.count(distinct(PlaybackSession.ip_hash)))
+        .join(Video).where(*filters)
+    )).one()
+    rows = (await db.execute(
+        select(Video.id, Video.title, func.count(PlaybackSession.id).label("n"))
+        .join(PlaybackSession, PlaybackSession.video_id == Video.id).where(*filters)
+        .group_by(Video.id, Video.title).order_by(desc("n"), Video.id).limit(5)
+    )).all()
+    # Use six closed 5-second buckets to smooth uneven player reporting.
+    bucket = int(now.timestamp()) // 5
+    try:
+        samples = await cache.mget([f"analytics:traffic:{scope or 'all'}:{bucket - n}" for n in range(1, 7)])
+        mbps = round(sum(int(value or 0) for value in samples) * 8 / 30_000_000, 3)
+    except (RedisError, ValueError):
+        mbps = None
+    return {"sessions": sessions, "visitors": visitors, "mbps": mbps,
+            "videos": [{"id": str(vid), "title": title, "sessions": count} for vid, title, count in rows],
+            "updated_at": now.isoformat()}
+
+
 @router.get("/overview")
 async def get_analytics_overview(
     days: int = Query(default=30, ge=1, le=365),
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_owner_or_admin),
+    ranking: str = "views",
 ) -> Dict[str, Any]:
     """Retrieve platform-wide analytics: views, unique visitors, quality usage, and bandwidth."""
     now = datetime.now(timezone.utc)
@@ -78,6 +111,7 @@ async def get_analytics_overview(
     if owner_scope(current_user) is not None:
         accessible = accessible.where(Video.user_id == current_user.id)
 
+    ranking = ranking if ranking in ("views", "traffic", "visitors") else "views"
     # 1. High-level KPIs
     # Unique visitors
     visitors_res = await db.execute(
@@ -202,15 +236,21 @@ async def get_analytics_overview(
         PlaybackSession.video_id.label("vid"),
         func.sum(case((PlaybackSession.is_completed.is_(True), 1), else_=0)).label("views"),
         func.sum(PlaybackSession.bytes_served).label("bytes"),
+        func.count(distinct(PlaybackSession.ip_hash)).label("visitors"),
     ).where(PlaybackSession.started_at >= cutoff, PlaybackSession.started_at <= now, PlaybackSession.video_id.in_(accessible)).group_by(PlaybackSession.video_id).subquery()
+    highest = (select(VideoRendition.quality_label)
+               .where(VideoRendition.video_id == Video.id, VideoRendition.is_ready.is_(True))
+               .order_by(VideoRendition.resolution_height.desc()).limit(1).scalar_subquery())
     top_vids_stmt = select(
         Video.id, Video.title, Video.series_name, Video.episode_number, Video.share_id,
         func.coalesce(period.c.views, 0), func.coalesce(period.c.bytes, 0),
-        Video.view_count, Video.bandwidth_bytes,
+        Video.view_count, Video.bandwidth_bytes, period.c.visitors, highest,
     ).outerjoin(period, period.c.vid == Video.id).where(Video.trashed_at.is_(None))
     if owner_scope(current_user) is not None:
         top_vids_stmt = top_vids_stmt.where(Video.user_id == current_user.id)
-    top_vids_stmt = top_vids_stmt.order_by(desc(func.coalesce(period.c.views, 0)), desc(Video.created_at)).limit(15)
+    metric = {"views": period.c.views, "traffic": period.c.bytes, "visitors": period.c.visitors}[ranking]
+    top_vids_stmt = top_vids_stmt.where(period.c.vid.is_not(None)).order_by(
+        desc(metric), desc(period.c.bytes), Video.id).limit(15)
     top_vids = (await db.execute(top_vids_stmt)).all()
     ready_quality = select(VideoRendition.quality_label).join(Video).where(VideoRendition.is_ready.is_(True), Video.trashed_at.is_(None))
     if owner_scope(current_user) is not None:
@@ -218,17 +258,7 @@ async def get_analytics_overview(
     top_quality = (await db.execute(ready_quality.order_by(VideoRendition.resolution_height.desc()).limit(1))).scalar_one_or_none()
     videos_data = []
     for vid in top_vids:
-        v_id, v_title, v_series, v_ep, v_share, v_views, v_bw, v_lifetime_views, v_lifetime_bw = vid
-        v_q_stmt = select(VideoRendition.quality_label).where(VideoRendition.video_id == v_id, VideoRendition.is_ready.is_(True)).order_by(VideoRendition.resolution_height.desc()).limit(1)
-        v_top_q = (await db.execute(v_q_stmt)).scalar_one_or_none()
-
-        # Per-video unique visitors
-        v_vis_stmt = (
-            select(func.count(distinct(PlaybackSession.ip_hash)))
-            .where(PlaybackSession.video_id == v_id, PlaybackSession.started_at >= cutoff, PlaybackSession.started_at <= now, PlaybackSession.video_id.in_(accessible))
-        )
-        v_vis = int((await db.execute(v_vis_stmt)).scalar() or 0)
-
+        v_id, v_title, v_series, v_ep, v_share, v_views, v_bw, v_lifetime_views, v_lifetime_bw, v_vis, v_top_q = vid
         videos_data.append({
             "id": str(v_id),
             "title": v_title,
@@ -245,8 +275,26 @@ async def get_analytics_overview(
             "top_quality": v_top_q,
         })
 
+    # Equal intervals anchored to the same rolling window as the KPI cards.
+    slots = 24 if days == 1 else min(days, 30)
+    step = (now - cutoff) / slots
+    slot = func.floor((func.extract("epoch", PlaybackSession.started_at) - cutoff.timestamp()) / step.total_seconds())
+    timeline = [{"start": (cutoff + step * i).isoformat(), "views": 0, "bytes": 0} for i in range(slots)]
+    samples = (await db.execute(
+        select(slot, func.count(PlaybackSession.id).filter(PlaybackSession.is_completed.is_(True)),
+               func.sum(PlaybackSession.bytes_served))
+        .where(PlaybackSession.video_id.in_(accessible), PlaybackSession.started_at.between(cutoff, now))
+        .group_by(slot)
+    )).all()
+    for index, count, volume in samples:
+        entry = timeline[max(0, min(slots - 1, int(index)))]
+        entry["views"] += count
+        entry["bytes"] += int(volume or 0)
+
     return {
         "period_days": days,
+        "timeline": timeline,
+        "popular_quality": quality_distribution[0]["quality"] if quality_distribution else None,
         "kpis": {
             "views": int(display_views),
             "lifetime_views": int(lifetime_views),
