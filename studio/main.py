@@ -265,7 +265,8 @@ def main():
                     height=900,
                     min_size=(1024, 700),
                 )
-                webview.start(gui="edgechromium", debug=False)
+                icon_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+                webview.start(gui="edgechromium", debug=False, icon=str(icon_root / "app.ico"))
                 on_app_exit()
                 sys.exit(0)
             except Exception as e:
