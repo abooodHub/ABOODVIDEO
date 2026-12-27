@@ -7,7 +7,7 @@
     <script src="/static/vendor/jassub/jassub.umd.js?v=m6-admin-platform-20261016-fix2"></script>
     <link rel="stylesheet" href="/static/css/viewer_watch.css?v=m6-admin-platform-20261016-fix2">
     <link rel="stylesheet" href="/static/css/watch.css?v=m6-admin-platform-20261016-fix2">
-    <link rel="stylesheet" href="/static/css/watch_premium.css?v=ass-viewport-20261018">
+    <link rel="stylesheet" href="/static/css/watch_premium.css?v=cinema-1227b">
     <link rel="stylesheet" href="/static/css/watch_theater.css?v=20261227-1">
     {% if PRIMARY_COLOR %}
     <style id="custom-theme-color" nonce="{{ CSP_NONCE }}">
@@ -155,6 +155,11 @@
                             <svg id="icon-pause" class="hidden" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
                         </button>
 
+                        {% for seconds, label in [(-10, 'ترجيع 10 ثوانٍ'), (10, 'تقديم 10 ثوانٍ')] %}
+                        <button type="button" class="btn-ctrl seek-ten" data-seek="{{ seconds }}" aria-label="{{ label }}" title="{{ label }}">
+                            <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 9a10.5 10.5 0 1 1-1 9M5 3v6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>10</span>
+                        </button>
+                        {% endfor %}
                         <div class="volume-group">
                             <button class="btn-ctrl" id="btn-mute" title="كتم الصوت (M)" aria-label="كتم الصوت">
                                 <svg id="icon-vol-high" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
@@ -167,6 +172,10 @@
                     </div>
 
                     <div class="controls-right">
+                        {% if MORE_EPISODES %}
+                        <button type="button" class="btn-ctrl" data-panel="episodes" aria-label="الحلقات" title="الحلقات"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M3 5h3m3 0h12M3 12h3m3 0h12M3 19h3m3 0h12"/></svg></button>
+                        {% endif %}
+                        <button type="button" class="btn-ctrl live-quality" data-panel="quality" aria-label="الجودة" title="الجودة">Auto</button>
                         <!-- Subtitles Selector -->
                         <div class="menu-anchor">
                             <button class="btn-ctrl" id="btn-subs" title="الترجمة" aria-label="الترجمة">
@@ -205,6 +214,17 @@
                         <button class="player-menu-row" type="button" data-open-screen="speed"><span>سرعة التشغيل</span><span id="speed-summary">طبيعي</span></button>
                         <button class="player-menu-row" type="button" data-open-screen="subtitles"><span>الترجمة</span><span id="subtitle-summary">إيقاف</span></button>
                     </section>
+                    {% if MORE_EPISODES %}
+                    <section class="player-menu-screen" data-screen="episodes">
+                        <button class="player-menu-back" type="button" data-open-screen="root">الحلقات</button>
+                        {% for ep in MORE_EPISODES %}
+                        <a class="episode-option" href="{{ ep.admin_url or ((prefix or '') ~ '/watch/' ~ ep.share_id) }}">
+                            {% if ep.poster_url %}<img loading="lazy" src="{{ ep.poster_url }}" alt="">{% endif %}
+                            <bdi dir="auto">{{ ep.title }}</bdi>
+                        </a>
+                        {% endfor %}
+                    </section>
+                    {% endif %}
                     <section class="player-menu-screen" data-screen="quality"><button class="player-menu-back" type="button" data-open-screen="root">→ الجودة</button><div id="quality-options"><div class="menu-popup" id="quality-menu"></div></div></section>
                     <section class="player-menu-screen" data-screen="audio"><button class="player-menu-back" type="button" data-open-screen="root">→ مسار الصوت</button><div id="audio-options"><div class="menu-popup" id="audio-menu"></div></div></section>
                     <section class="player-menu-screen" data-screen="speed"><button class="player-menu-back" type="button" data-open-screen="root">→ سرعة التشغيل</button><div id="speed-options"><div class="menu-popup" id="speed-menu"></div></div></section>
@@ -277,7 +297,7 @@
         </div>
         {% endif %}
 
-        {% if MORE_EPISODES and MORE_EPISODES|length > 0 %}
+        {% if MORE_EPISODES and not ADMIN_VIDEO_ID %}
         <section class="viewer-row-section watch-more-section">
             <div class="viewer-row-header">
                 <h2 class="viewer-row-title">حلقات أخرى من {{ SERIES_NAME or 'السلسلة' }}</h2>
@@ -336,5 +356,5 @@
     "hasPauseBanner": {{ 'true' if PAUSE_BANNER else 'false' }}
 }
 </script>
-<script src="/static/js/player.js?v=github-readiness-20261019-i18n-110" defer></script>
+<script src="/static/js/player.js?v=cinema-1227b" defer></script>
 {% endblock %}

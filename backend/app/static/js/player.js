@@ -350,6 +350,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
             hls.on(Hls.Events.LEVEL_SWITCHED, (event, data) => {
                 actualQualityIndex = data.level;
+                const badge = document.querySelector('.live-quality');
+                if (badge) badge.textContent = getQualityShortLabel(data.level);
                 if (!isQualitySwitching) {
                     updateQualityMenuSelection(data.level);
                 }
@@ -647,7 +649,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 const end = Math.max(start, Math.min(duration, video.buffered.end(i)));
                 buffered.fillRect(start / duration * bufferedBar.width, 0, (end - start) / duration * bufferedBar.width, bufferedBar.height);
             }
-            played.fillStyle = (playerConfig && playerConfig.primaryColor) || '#56a9ff';
+            played.fillStyle = playerConfig.primaryColor || '#56e2bd';
             played.fillRect(0, 0, Math.max(0, Math.min(1, video.currentTime / duration)) * progressBar.width, progressBar.height);
             if (timeDisplay) timeDisplay.textContent = formatTime(video.currentTime) + ' / ' + formatTime(duration);
             timeline.setAttribute('aria-valuenow', String(Math.round(video.currentTime / duration * 100)));
@@ -1106,6 +1108,16 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             panel.setAttribute('aria-hidden', 'true');
             settingsBtn?.setAttribute('aria-expanded', 'false');
         }
+        controls.querySelectorAll('[data-seek]').forEach(button => button.addEventListener('click', event => {
+            event.stopPropagation();
+            if (Number.isFinite(video.duration)) video.currentTime = Math.min(video.duration,
+                Math.max(0, video.currentTime + Number(button.dataset.seek)));
+        }));
+        controls.querySelectorAll('[data-panel]').forEach(button => button.addEventListener('click', event => {
+            event.stopPropagation();
+            if (panel.classList.contains('is-open') && panel.querySelector('.is-active')?.dataset.screen === button.dataset.panel) close();
+            else { open(button.dataset.panel); panel.scrollTop = 0; }
+        }));
         settingsBtn?.addEventListener('click', e => {
             e.stopPropagation();
             if (panel.classList.contains('is-open')) close(); else open('root');
