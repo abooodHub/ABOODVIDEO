@@ -238,6 +238,7 @@ def render_watch_template(
     csp_nonce: str = "",
     playback_policy: Optional[dict] = None,
     embed_parent_origin: Optional[str] = None,
+    admin_video_id: Optional[uuid.UUID] = None,
 ) -> HTMLResponse:
     """Render watch.html with context and strict no-referrer header."""
     csp_nonce = csp_nonce or secrets.token_urlsafe(18)
@@ -262,6 +263,7 @@ def render_watch_template(
         POSTER_URL=poster_url or "",
         IS_PASSWORD_REQUIRED=is_password_required,
         IS_ADMIN_PREVIEW=is_admin_preview,
+        ADMIN_VIDEO_ID=str(admin_video_id) if admin_video_id else "",
         SUBTITLES_JSON=json.dumps(subtitles or []).replace("<", "\\u003c"),
         LIBRARY_META=library_meta,
         SERIES_NAME=series_name,
@@ -763,6 +765,7 @@ async def admin_video_preview_page(
     return render_watch_template(
         title=video.title,
         share_id=video.share_id or "private-preview",
+        admin_video_id=video.id,
         playback_token=token,
         direct_media_url=direct_mp4_playback_url(video, token),
         cookie_header=cookie_hdr,

@@ -1,0 +1,163 @@
+/* The standalone watch page. Embedded players retain their compact layout. */
+.watch-cinema-header .watch-cinema-header-inner {
+    max-width: 1660px;
+    margin-inline: auto;
+    padding-inline: clamp(16px, 3vw, 48px);
+    justify-content: space-between !important;
+    gap: 16px;
+}
+.watch-cinema-header .viewer-brand {
+    font-size: 19px;
+    font-weight: 850;
+    letter-spacing: -.055em;
+    color: #f3f8fa;
+}
+.watch-cinema-header .brand-accent { color: #62ddc7; }
+.watch-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 13px;
+    border: 1px solid #33434a;
+    border-radius: 10px;
+    background: #132027;
+    color: #dce8ea;
+    font-size: 13px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.watch-back-link:hover, .watch-back-link:focus-visible {
+    background: #20343b;
+    color: #fff;
+}
+.watch-page-wrapper.watch-theater {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    max-width: 1660px;
+    margin-inline: auto;
+    padding: clamp(18px, 2.5vh, 34px) clamp(16px, 3vw, 48px) 64px !important;
+    background: transparent;
+    color: #edf4f5;
+}
+body:has(.watch-theater) {
+    background: #080d12;
+}
+.watch-theater .watch-atmosphere {
+    position: absolute;
+    z-index: -1;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    width: 100%;
+    height: min(65vh, 620px);
+    overflow: hidden;
+    pointer-events: none;
+    mask-image: linear-gradient(#000 5%, transparent 95%);
+}
+.watch-atmosphere img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: blur(52px) saturate(1.3);
+    opacity: .27;
+    transform: scale(1.15);
+}
+.watch-theater .watch-player-frame {
+    max-width: min(100%, calc((100vh - 160px) * 1.7778));
+    margin: 0 auto 0;
+    border: 1px solid #35434b;
+    border-radius: 18px;
+    box-shadow: 0 24px 70px #0009, 0 0 0 1px #ffffff08;
+    background: #000;
+}
+.watch-theater .watch-player-frame .player-wrapper {
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    border: 0;
+    border-radius: 17px;
+    overflow: hidden;
+}
+.watch-theater .watch-details-container {
+    width: 100%;
+    max-width: min(100%, calc((100vh - 160px) * 1.7778));
+    margin-inline: auto;
+    padding: 24px 2px 0;
+    gap: 20px;
+}
+.watch-theater .watch-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.watch-theater .watch-heading-label {
+    color: #64ddc6;
+    font-size: 12px;
+    font-weight: 750;
+    letter-spacing: .02em;
+}
+.watch-theater .admin-preview-badge {
+    display: inline-flex;
+    padding: 5px 11px;
+    color: #7fe9d5;
+    background: #15332e;
+    border: 1px solid #27594f;
+    font-size: 12px;
+}
+.watch-theater .watch-cinema-title {
+    color: #f5f8fa;
+    font-size: clamp(24px, 3vw, 44px);
+    line-height: 1.25;
+    font-weight: 800;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.watch-theater .watch-series-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.watch-theater .watch-series-meta > span,
+.watch-theater .watch-capabilities-bar .viewer-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 11px;
+    border: 1px solid #30414a;
+    border-radius: 7px;
+    background: #132129;
+    color: #c5d4da;
+    font-size: 12px;
+    font-weight: 600;
+}
+.watch-theater .watch-primary-meta {
+    align-items: center;
+    padding: 16px 0;
+    border-block: 1px solid #26343c;
+}
+.watch-theater .watch-description-box {
+    padding: 20px 22px;
+    border-radius: 14px;
+    background: #101a21;
+    border: 1px solid #26363e;
+    gap: 8px;
+}
+.watch-theater .watch-desc-heading { color: #f0f5f7; }
+.watch-theater .watch-desc-text { color: #b8c8d0; }
+.watch-theater .watch-nav-btn {
+    border-radius: 9px;
+    color: #e4eeef;
+    background: #17262e;
+    border: 1px solid #33464e;
+}
+.watch-theater .watch-more-section { margin-top: 8px; }
+@media (max-width: 700px) {
+    .watch-page-wrapper.watch-theater { padding: 12px 0 36px !important; }
+    .watch-theater .watch-player-frame,
+    .watch-theater .watch-player-frame .player-wrapper { border-radius: 0; }
+    .watch-theater .watch-player-frame { max-width: 100%; border-inline: 0; }
+    .watch-theater .watch-details-container { max-width: 100%; padding: 18px 16px 0; }
+    .watch-theater .watch-cinema-title { font-size: clamp(21px, 6vw, 30px); }
+    .watch-back-link { padding: 7px 9px; font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .watch-theater * { scroll-behavior: auto !important; }
+}

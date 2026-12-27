@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/static/css/viewer_watch.css?v=m6-admin-platform-20261016-fix2">
     <link rel="stylesheet" href="/static/css/watch.css?v=m6-admin-platform-20261016-fix2">
     <link rel="stylesheet" href="/static/css/watch_premium.css?v=ass-viewport-20261018">
+    <link rel="stylesheet" href="/static/css/watch_theater.css?v=20261227-1">
     {% if PRIMARY_COLOR %}
     <style id="custom-theme-color" nonce="{{ CSP_NONCE }}">
         :root {
@@ -29,13 +30,19 @@
         <span class="viewer-brand" aria-label="ABOODVIDEO">
             ABOOD<span class="brand-accent">VIDEO</span>
         </span>
+        {% if ADMIN_VIDEO_ID %}
+        <a class="watch-back-link" href="/admin/videos/detail?v={{ ADMIN_VIDEO_ID }}">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+            العودة لتفاصيل الفيديو
+        </a>
+        {% endif %}
     </div>
 </header>{% endif %}{% endblock %}
 
 {% block drawer %}{% endblock %}
 
 {% block content %}
-<div class="watch-page-wrapper">
+<div class="watch-page-wrapper{% if not EMBED_MODE %} watch-theater{% endif %}">
     {% if IS_PASSWORD_REQUIRED %}
     <!-- Password Verification Form -->
     <div class="watch-password-wrap">
@@ -54,32 +61,9 @@
         </div>
     </div>
     {% else %}
-    {% if not EMBED_MODE %}<!-- Cinema Video Title Header above Player -->
-    <div class="watch-title-header">
-        <h1 class="watch-cinema-title"><bdi dir="auto">{{ VIDEO_TITLE }}</bdi></h1>
-        {% if IS_ADMIN_PREVIEW %}<span class="admin-preview-badge">معاينة خاصة</span>{% endif %}
-        {% if SERIES_NAME or SEASON_NUMBER or EPISODE_NUMBER %}
-        <div class="watch-series-meta">
-            {% if SERIES_NAME %}
-            <span class="watch-series-name">{{ SERIES_NAME }}</span>
-            {% endif %}
-            {% if SEASON_NUMBER_FORMATTED %}
-            <span class="watch-meta-dot">•</span>
-            <span class="watch-season-number">الموسم {{ SEASON_NUMBER_FORMATTED }}</span>
-            {% elif SEASON_NUMBER %}
-            <span class="watch-meta-dot">•</span>
-            <span class="watch-season-number">الموسم {{ "%02d"|format(SEASON_NUMBER) if SEASON_NUMBER is number else SEASON_NUMBER }}</span>
-            {% endif %}
-            {% if EPISODE_NUMBER_FORMATTED %}
-            <span class="watch-meta-dot">•</span>
-            <span class="watch-episode-number">الحلقة {{ EPISODE_NUMBER_FORMATTED }}</span>
-            {% elif EPISODE_NUMBER %}
-            <span class="watch-meta-dot">•</span>
-            <span class="watch-episode-number">الحلقة {{ EPISODE_NUMBER }}</span>
-            {% endif %}
-        </div>
-        {% endif %}
-    </div>{% endif %}
+    {% if not EMBED_MODE and POSTER_URL %}
+    <div class="watch-atmosphere" aria-hidden="true"><img src="{{ POSTER_URL }}" alt=""></div>
+    {% endif %}
 
     <!-- Custom ABOODVIDEO Player V2 Frame -->
     <div class="watch-player-frame">
@@ -242,18 +226,31 @@
 
     <!-- Below-Player Metadata Section -->
     {% if not EMBED_MODE %}<div class="watch-details-container">
+        <div class="watch-heading">
+            <div class="watch-heading-label">
+                {% if IS_ADMIN_PREVIEW %}<span class="admin-preview-badge">معاينة خاصة</span>{% else %}<span>مشاهدة الفيديو</span>{% endif %}
+            </div>
+            <h1 class="watch-cinema-title"><bdi dir="auto">{{ VIDEO_TITLE }}</bdi></h1>
+            {% if SERIES_NAME or SEASON_NUMBER or EPISODE_NUMBER %}
+            <div class="watch-series-meta">
+                {% if SERIES_NAME %}<span class="watch-series-name">{{ SERIES_NAME }}</span>{% endif %}
+                {% if SEASON_NUMBER_FORMATTED or SEASON_NUMBER %}<span class="watch-season-number">الموسم {{ SEASON_NUMBER_FORMATTED or SEASON_NUMBER }}</span>{% endif %}
+                {% if EPISODE_NUMBER_FORMATTED or EPISODE_NUMBER %}<span class="watch-episode-number">الحلقة {{ EPISODE_NUMBER_FORMATTED or EPISODE_NUMBER }}</span>{% endif %}
+            </div>
+            {% endif %}
+        </div>
         <div class="watch-primary-meta">
             <div class="watch-capabilities-bar">
                 {% if IS_4K %}
                 <span class="viewer-badge viewer-badge-4k">4K UHD</span>
                 {% endif %}
                 {% if HAS_ASS %}
-                <span class="viewer-badge viewer-badge-ass" title="ترجمة ASS متقدمة مع خطوط مدمجة كاملة">العربية · ASS متقدم (11 خط)</span>
+                <span class="viewer-badge viewer-badge-ass">ترجمة ASS</span>
                 {% endif %}
                 <span class="viewer-badge viewer-badge-neutral">HLS متكيف</span>
             </div>
 
-            {% if LIBRARY_META %}
+            {% if LIBRARY_META and not (SERIES_NAME or SEASON_NUMBER or EPISODE_NUMBER) %}
             <div class="watch-library-meta">{{ LIBRARY_META }}</div>
             {% endif %}
 

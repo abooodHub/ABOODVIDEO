@@ -2335,5 +2335,8 @@
   "بداية المعالجة": "Processing started",
   "حجم مخرجات التحويل": "Encoded output size",
   "معرف المهمة": "Job ID",
-  "نهاية المعالجة": "Processing completed"
+  "نهاية المعالجة": "Processing completed",
+  "العودة لتفاصيل الفيديو": "Back to video details",
+  "مشاهدة الفيديو": "Watch video",
+  "ترجمة ASS": "ASS subtitles"
 }
