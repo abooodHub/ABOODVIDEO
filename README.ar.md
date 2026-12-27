@@ -5,7 +5,7 @@
 <p align="center"><img src="docs/assets/hero.svg" alt="ABOODVIDEO — ترجمة احترافية بدون حرق" width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Release 1.1.8 final3 RC4" src="https://img.shields.io/badge/release-1.1.8--final3--rc4-65dfc7?style=flat-square&labelColor=10212b"></a>
+  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Source 1.1.9" src="https://img.shields.io/badge/source-1.1.9-65dfc7?style=flat-square&labelColor=10212b"></a>
   <a href="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml"><img alt="Project checks" src="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-8aa8ba?style=flat-square&labelColor=10212b"></a>
   <img alt="Windows desktop and self-hosted platform" src="https://img.shields.io/badge/Windows_Studio_%2B_Self--hosted_Platform-10212b?style=flat-square">
@@ -88,13 +88,9 @@ For a new local installation accepting prepared HLS/MP4. The installer creates p
 
 ### Studio — Windows
 
-**Studio 1.1.1 - Windows x64**
+تظل ملفات الإصدار السابق متاحة عبر [ZIP](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/ABOODVIDEO-Studio-1.1.1-windows-x64-portable.zip) و[Setup](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/ABOODVIDEO-Studio-Setup-v1.1.1.exe) و[البصمات](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/SHA256SUMS.txt). جُهز Studio 1.1.2 محلياً كملف ZIP محمول غير موقع.
 
-- [Portable ZIP](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/ABOODVIDEO-Studio-1.1.1-windows-x64-portable.zip)
-- [Setup.exe](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/ABOODVIDEO-Studio-Setup-v1.1.1.exe)
-- [SHA256SUMS.txt](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/SHA256SUMS.txt)
-
-For Portable, extract the whole ZIP and run `ABOODVIDEO Studio.exe`. Setup installs for the current Windows user. Close Studio before upgrading. Settings, processing history, queue records and upload-resume data live in `%LOCALAPPDATA%\ABOODVIDEO Studio`; uninstalling Setup leaves this user data in place. Compare the downloaded ZIP or Setup hash with `SHA256SUMS.txt` using `Get-FileHash -Algorithm SHA256` before running it. Setup includes Microsoft's signed WebView2 Evergreen bootstrapper for the runtime prerequisite. Configure **your own server URL** and Studio API key in Settings; no production server address is preconfigured. The Studio executable and Setup are unsigned.
+Download the Windows portable ZIP or setup package from [Releases](https://github.com/abooodHub/ABOODVIDEO/releases). Configure **your own server URL** and Studio API key in Settings. A new installation has no server address saved.
 
 To run from source:
 
@@ -105,6 +101,14 @@ py -3.12 -m venv .venv
 ```
 
 Install FFmpeg/FFprobe and the Microsoft WebView2 Runtime for source execution. See [development and builds](docs/DEVELOPMENT.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## المشغل والعمليات في 1.1.9
+
+يدعم المشغل اختيار الجودة والترجمة واستكمال المشاهدة وتخطي المقدمة والنهاية الاختياري والانتقال للحلقة التالية. تنشئ عمليات التحويل الجديدة معاينات شريط الوقت عند نجاح FFmpeg. تحتاج الفيديوهات القديمة إلى إعادة معالجة للحصول على المعاينات. تُضبط الإعدادات الافتراضية من لوحة الإدارة.
+
+يدعم طابور التحويل أولويات من 0 إلى 10 ويعرض حجم المصدر والمخرجات المنشورة في تفاصيل المهمة. تعرض اللوحة جلسات المشاهدة الحديثة واستهلاك المعالج والذاكرة وبطاقة NVIDIA عند إتاحتها لحاوية الواجهة. تحتاج إحصائيات الدول إلى ترويسة جغرافية موثوقة. بيانات الباندويث المبلّغ عنها من المشغل تقديرية.
+
+يدعم Studio 1.1.2 الترميز المحلي بكرت متوافق ورفع الحزم الجاهزة. لم يُضمّن عامل GPU بعيد يوزع عليه الخادم المهام في هذا الإصدار.
 
 ## Architecture
 
@@ -139,7 +143,7 @@ flowchart LR
 
 ## Release status
 
-Platform source is **1.1.8-final3-rc4**; Studio remains **1.1.1** (Windows file version `1.1.1.0`) and was built from clean source commit `376e75a08f2c7ee51f4af5ce7879c16984e77ec7`. The published x64 Portable and Setup packages were launched and tested through fresh install, in-place Setup upgrade and uninstall with a disposable profile and synthetic media. Settings, processing/queue records, upload-session fields and the encrypted test credential survived upgrade and uninstall; no production server was contacted. The existing WebView2 Runtime was present during this test, so the missing-runtime path was not exercised. The application executable and Setup are **unsigned**. See [Current state](docs/CURRENT_STATE.md) for validation scope.
+Platform source is **1.1.9**. Studio keeps its own version metadata; do not infer or change it from the Platform version. Automated tests and Windows portable-launch checks are documented with their scope and limitations in [Current state](docs/CURRENT_STATE.md). The project executable and installer are **unsigned**. A clean Windows installer / upgrade / uninstall cycle, including a machine without WebView2, remains unverified.
 
 Runtime databases, media, private settings, local backups and development history are excluded from this repository. The screenshot generator uses offline fixtures only; [regenerate the gallery](scripts/generate_documentation_visuals.py) without accessing a deployment.
 

@@ -489,3 +489,19 @@
 .processing-filters{display:flex;align-items:center;gap:8px;margin:12px 0}.processing-filters .input{max-width:240px;min-height:36px}.jobs-list{display:grid;gap:8px}.job-card{padding:14px;border-radius:var(--radius-md)}@media(max-width:640px){.processing-filters{display:grid;grid-template-columns:1fr}.processing-filters .input{max-width:none}}
 
 .jobs-table-wrapper{max-width:100%;overflow:auto}.jobs-table{min-width:900px}.jobs-table td{vertical-align:middle}.state-empty-padded{padding:24px 12px;text-align:center}@media(max-width:640px){.jobs-table-wrapper{overscroll-behavior-inline:contain}}
+.processing-diagnostics {
+    width: min(600px, calc(100vw - 2rem));
+    max-height: 85vh;
+    overflow: auto;
+    border: 1px solid var(--border-color, #344650);
+    border-radius: 16px;
+    background: var(--surface, #142128);
+    color: var(--text-primary, #edf5f3);
+    padding: 24px;
+}
+.processing-diagnostics::backdrop { background: rgb(0 0 0 / 60%); }
+.processing-diagnostics__facts { display: grid; gap: 12px; }
+.processing-diagnostics__facts > div { display: flex; justify-content: space-between; gap: 12px; }
+.processing-diagnostics__facts dd { margin: 0; overflow-wrap: anywhere; }
+.processing-diagnostics pre { overflow: auto; max-height: 220px; }
+.processing-diagnostics__actions { display: flex; gap: 8px; margin-top: 20px; }

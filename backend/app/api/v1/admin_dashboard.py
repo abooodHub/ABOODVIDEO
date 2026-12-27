@@ -6,6 +6,7 @@ ONE request instead of 5+ parallel calls. Read-only: no state is mutated and
 no dashboard data model is persisted.
 """
 import re
+import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -30,6 +31,7 @@ from app.models.video import (
 )
 from app.security.auth import require_owner_or_admin
 from app.services.health_service import HealthService
+from app.services.system_telemetry import read_system_telemetry
 from app.workers.transcode_worker import get_worker_status
 
 router = APIRouter(tags=["Admin Dashboard"])
@@ -111,6 +113,12 @@ async def get_admin_dashboard_live_metrics(
 ) -> Dict[str, Any]:
     """Lightweight live network counters for the authenticated dashboard."""
     return _read_network_counters()
+
+
+@router.get("/admin/dashboard/system")
+async def get_admin_system_metrics(current_user=Depends(require_owner_or_admin)) -> Dict[str, Any]:
+    """Host metrics visible to the API, with unavailable sensors marked null."""
+    return await asyncio.to_thread(read_system_telemetry)
 
 
 @router.get("/admin/dashboard")
@@ -457,8 +465,25 @@ async def get_admin_dashboard_summary(
     activity.sort(key=lambda a: a["at"], reverse=True)
     activity = activity[:8]
 
+    live_viewers = int((await db.execute(
+        select(func.count(PlaybackSession.id)).where(
+            PlaybackSession.last_heartbeat_at >= now - timedelta(seconds=45),
+            PlaybackSession.last_heartbeat_at <= now,
+        )
+    )).scalar() or 0)
+    alerts = []
+    if (storage_details.get("used_percentage") or 0) >= 85:
+        alerts.append("مساحة التخزين المستخدمة تجاوزت 85٪")
+    for name, state in services.items():
+        if state in ("unhealthy", "degraded"):
+            alerts.append(f"الخدمة تحتاج مراجعة: {name}")
+    if settings.ENABLE_TRANSCODING and worker.get("status") != "ONLINE":
+        alerts.append("عامل التحويل غير متصل")
+
     return {
         "generated_at": _iso(now),
+        "live_viewers": live_viewers,
+        "alerts": alerts,
         "videos": {
             "total": totals[0] or 0,
             "ready": status_counts.get(VideoStatus.READY, 0),

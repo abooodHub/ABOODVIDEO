@@ -233,6 +233,7 @@ def render_watch_template(
     primary_color: Optional[str] = None,
     watermark_text: Optional[str] = None,
     skip_intro_seconds: Optional[int] = 85,
+    skip_outro_seconds: int = 0,
     auto_play: bool = False,
     start_time: Optional[float] = None,
     pause_banner: Optional[dict] = None,
@@ -281,6 +282,7 @@ def render_watch_template(
         PRIMARY_COLOR=primary_color,
         WATERMARK_TEXT=watermark_text,
         SKIP_INTRO_SECONDS=skip_intro_seconds,
+        SKIP_OUTRO_SECONDS=skip_outro_seconds,
         AUTO_PLAY=auto_play,
         START_TIME=start_time,
         PAUSE_BANNER=pause_banner,
@@ -499,9 +501,9 @@ async def watch_video_page(
             return render_not_found_page(prefix=prefix, embed_mode=embed_mode)
 
     # 0. Check Platform Embed-Only (CDN) Mode for direct public visits
+    from app.services.embed_settings import get_all_embed_settings
+    embed_cfg = await get_all_embed_settings(db)
     if not admin_user and not embed_mode:
-        from app.services.embed_settings import get_all_embed_settings
-        embed_cfg = await get_all_embed_settings(db)
         if embed_cfg.get("embed_only_mode"):
             target_url = embed_cfg.get("external_redirect_url", "")
             return RedirectResponse(url=target_url, status_code=307) if target_url else Response(status_code=404)
@@ -527,6 +529,10 @@ async def watch_video_page(
             title=video.title,
             share_id=share_id,
             playback_token=token,
+            skip_intro_seconds=embed_cfg.get("default_skip_intro", 85),
+            skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
+            primary_color=embed_cfg.get("default_color"),
+            watermark_text=embed_cfg.get("default_watermark"),
             direct_media_url=direct_mp4_playback_url(video, token),
             cookie_header=cookie_hdr,
             playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
@@ -652,6 +658,10 @@ async def watch_video_page(
             title=video.title,
             share_id=share_id,
             playback_token=token,
+            skip_intro_seconds=embed_cfg.get("default_skip_intro", 85),
+            skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
+            primary_color=embed_cfg.get("default_color"),
+            watermark_text=embed_cfg.get("default_watermark"),
             direct_media_url=direct_mp4_playback_url(video, token),
             cookie_header=cookie_hdr,
             playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
@@ -688,6 +698,10 @@ async def watch_video_page(
         title=video.title,
         share_id=share_id,
         playback_token=token,
+        skip_intro_seconds=embed_cfg.get("default_skip_intro", 85),
+        skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
+        primary_color=embed_cfg.get("default_color"),
+        watermark_text=embed_cfg.get("default_watermark"),
         direct_media_url=direct_mp4_playback_url(video, token),
         cookie_header=cookie_hdr,
         playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),

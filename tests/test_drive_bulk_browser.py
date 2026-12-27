@@ -42,6 +42,10 @@ def test_drive_bulk_trash_restore_and_mobile_controls():
             elif path.endswith(".css"):
                 stylesheet = app_root / "static" / "css" / Path(path.split("/static/css/", 1)[-1])
                 route.fulfill(status=200, content_type="text/css", body=stylesheet.read_text(encoding="utf-8"))
+            elif path.endswith("/poster"):
+                assert parse_qs(parsed.query).get("thumbnail") == ["true"]
+                route.fulfill(content_type="image/svg+xml",
+                              body='<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"/>')
             elif path.endswith("/api/v1/drive/tree"):
                 route.fulfill(status=200, content_type="application/json", body=json.dumps({"tree": [], "trash_count": len(trashed)}))
             elif path.endswith("/api/v1/drive/scope"):
@@ -94,6 +98,20 @@ def test_drive_bulk_trash_restore_and_mobile_controls():
             }, ensure_ascii=True))
             raise
         page.locator(".drive-row").first.wait_for()
+        preview = page.locator(".library-preview-link").first
+        page.wait_for_function("document.querySelector('.library-preview-link img')?.naturalWidth === 480")
+        assert preview.is_visible()
+        assert preview.get_attribute("href").startswith("/admin/videos/detail?v=")
+        assert not page.locator("#multiActionBar").is_visible()
+        page.locator("#btnViewGrid").click()
+        assert page.locator("#btnViewGrid").get_attribute("aria-pressed") == "true"
+        assert preview.is_visible()
+        page.set_viewport_size({"width": 390, "height": 800})
+        assert page.locator("#btnViewList").is_visible()
+        page.locator("#btnViewList").click()
+        assert preview.is_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.set_viewport_size({"width": 1200, "height": 800})
         assert page.locator(".drive-row").count() == 25
 
         page.locator(".drive-row .drive-checkbox").first.check()
@@ -181,6 +199,9 @@ def test_drive_partial_trash_keeps_failed_row_selected():
             elif path.endswith(".css"):
                 stylesheet = app_root / "static" / "css" / Path(path.split("/static/css/", 1)[-1])
                 route.fulfill(status=200, content_type="text/css", body=stylesheet.read_text(encoding="utf-8"))
+            elif path.endswith("/poster"):
+                # Missing images must not break selection or partial failures.
+                route.fulfill(status=404)
             elif path.endswith("/api/v1/drive/tree"):
                 route.fulfill(status=200, content_type="application/json", body=json.dumps({"tree": [], "trash_count": len(trashed)}))
             elif path.endswith("/api/v1/drive/scope"):

@@ -31,7 +31,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const remove = node('button',window.AVi18n.t('حذف'),'btn btn-ghost text-danger'); remove.type='button'; remove.addEventListener('click',() => {if (busy) return; pendingDelete=subtitle; get('delete-label').textContent=subtitle.label; get('delete-feedback').textContent=''; removeDialog.showModal();});
         actions.append(edit,remove); row.append(info,actions); list.append(row);
       });
-      const count = document.getElementById('spec-subtitles'); if (count) count.textContent = subtitles.length ? window.AVi18n.tpl`${subtitles.length} مسار متوفر` : window.AVi18n.t('لا يوجد');
+      const count = document.getElementById('spec-subtitles');
+      if (count) count.textContent = String(subtitles.length);
     } catch (_) {list.replaceChildren(node('p',window.AVi18n.t('تعذر تحميل الترجمات. استخدم تحديث لإعادة المحاولة.'),'text-danger'));}
     finally {list.setAttribute('aria-busy','false');}
   }

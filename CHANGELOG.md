@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.1.9 — 2026-12-18
+
+- Add seek-preview sprites for new server transcodes, optional outro skipping and next-episode navigation.
+- Add queue priority controls, output-size diagnostics, live viewer counts and resource monitoring.
+- Studio version 1.1.2. Remote Studio GPU dispatch remains outside this release.
+
+
 ## 1.1.8-final3-rc4 — 2026-12-14
 
 Source release for the deployed RC4 platform. This tag covers the source and configuration required by the platform release; it does not package production settings, images, databases, user media, or WordPress installation files.

@@ -508,6 +508,9 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 </button>`;
         } else if (status === 'QUEUED') {
             itemsHtml += window.AVi18n.tpl`
+                <button type="button" class="dropdown-item" data-action="priority-job" data-id="${esc(job.id)}" data-priority="${esc(job.priority)}">
+                    <span>تعديل أولوية المهمة</span>
+                </button>
                 <button type="button" class="dropdown-item is-danger" data-action="cancel-job" data-id="${esc(job.id)}">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
                     <span>إلغاء من الطابور</span>
@@ -548,6 +551,26 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     /* ------------------------------------------------------------
        7. Job Actions: Cancel & Retry
        ------------------------------------------------------------ */
+    async function changePriority(jobId, current) {
+        const value = window.prompt(window.AVi18n.t('أدخل أولوية المهمة من 0 إلى 10'), current);
+        if (value === null) return;
+        if (!/^\d+$/.test(value.trim()) || Number(value) > 10) {
+            showFeedback(window.AVi18n.t('الأولوية يجب أن تكون بين 0 و10'), true);
+            return;
+        }
+        try {
+            const res = await fetch(`/api/v1/admin/transcodes/${jobId}/priority?priority=${Number(value)}`, {
+                method: 'PATCH', headers: { 'X-CSRF-Token': csrfToken }
+            });
+            if (!res.ok) throw new Error();
+            showFeedback(window.AVi18n.t('تم تحديث أولوية المهمة'));
+            fetchJobs();
+            fetchQueueStats();
+        } catch (_) {
+            showFeedback(window.AVi18n.t('تعذر تحديث أولوية المهمة'), true);
+        }
+    }
+
     async function cancelJob(jobId) {
         if (!await confirmAction(window.AVi18n.t('هل أنت متأكد من إلغاء وظيفة التحويل هذه فورياً؟'), true)) return;
         try {
@@ -616,6 +639,12 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             setText('diag-worker', data.worker_id || 'RQ Worker');
             setText('diag-started-at', data.started_at ? new Date(data.started_at).toLocaleString((document.documentElement.lang === 'en' ? 'en-US' : 'ar-EG')) : '—');
             setText('diag-completed-at', data.completed_at ? new Date(data.completed_at).toLocaleString((document.documentElement.lang === 'en' ? 'en-US' : 'ar-EG')) : '—');
+            const formatSize = bytes => bytes > 0
+                ? new Intl.NumberFormat(document.documentElement.lang === 'en' ? 'en' : 'ar', {
+                    style: 'unit', unit: 'gigabyte', maximumFractionDigits: 2
+                }).format(bytes / 1e9) : '—';
+            setText('diag-source-size', formatSize(data.video_source_size));
+            setText('diag-output-size', formatSize(data.output_size_bytes));
 
             // Populate Checkpoint Recovery Card
             const recoveryBox = document.getElementById('diag-recovery-box');
@@ -688,7 +717,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             }
 
             const modal = document.getElementById('diag-modal');
-            if (modal) modal.classList.add('is-open');
+            if (modal && !modal.open) modal.showModal();
         } catch (_) {
             showFeedback(window.AVi18n.t('تعذر جلب تفاصيل التشخيص الفني.'), true);
         }
@@ -696,7 +725,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
     function closeModal() {
         const modal = document.getElementById('diag-modal');
-        if (modal) modal.classList.remove('is-open');
+        if (modal && modal.open) modal.close();
     }
 
     function attachPosters(root) {
@@ -822,6 +851,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 viewDiag(id);
             } else if (action === 'cancel-job') {
                 cancelJob(id);
+            } else if (action === 'priority-job') {
+                changePriority(id, target.getAttribute('data-priority'));
             } else if (action === 'retry-job') {
                 const regen = (target.getAttribute('data-regenerate') || '').split(',').filter(Boolean);
                 retryJob(id, regen);

@@ -1,11 +1,11 @@
 # Current source state
 
-Updated 2026-12-14. Platform RC4 source and the Studio 1.1.1 Windows x64 release assets are published on GitHub Releases. Studio package build source: clean commit `376e75a08f2c7ee51f4af5ce7879c16984e77ec7`.
+Updated 2026-12-18. This document describes the local 1.1.9 source tree; it does not assert that a new GitHub commit or GitHub Release has been published.
 
 | Component | Version / state |
 | --- | --- |
-| ABOODVIDEO Platform | `1.1.8-final3-rc4` |
-| ABOODVIDEO Studio | `1.1.1` (`1.1.1.0` Windows file version) |
+| ABOODVIDEO Platform | `1.1.9` |
+| ABOODVIDEO Studio | `1.1.2` (`1.1.2.0` Windows file version) |
 | Database schema head | `0021_wordpress_membership_sync` |
 | WordPress bridge | Optional; disabled until a matching HTTPS origin and signing configuration are supplied |
 | Public deployment defaults | No deployment address or partner origin preconfigured |
@@ -20,9 +20,12 @@ Updated 2026-12-14. Platform RC4 source and the Studio 1.1.1 Windows x64 release
 
 ## Validation evidence and limits
 
+The 1.1.9 working tree completed the isolated PostgreSQL/Redis suite with **744 passed, 75 skipped, 13 warnings**. The portable Studio 1.1.2 build passed payload and version validation and started successfully with a disposable profile. Its ZIP checksum and source manifest were verified. The deployed LAN site passed readiness, authenticated dashboard/settings/processing requests, and Chromium page checks for the dashboard and an admin video preview. GPU telemetry was unavailable in the deployed API container. The new portable was not signed or tested with a clean Windows installer.
+
+
 The full automated suite on a clean RC4 source export completed with **726 passed, 74 skipped, 15 warnings, and 2 subtests passed**. The separate Chromium subset used by CI completed with **11 passed, 1 warning**. The 74 skips include opt-in browser tests, special-host acceptance, unavailable original fonts/long media, and packaged Studio/Docker scenarios; skips are not counted as passes. The warnings are third-party deprecations from OpenTelemetry, Starlette/httpx and websockets/uvicorn. The default suite migrated an isolated database through 0021; neither run is a fresh Windows installer test. Base, Public and LAN Docker Compose configurations passed syntax validation with temporary test-only settings.
 
-The Studio 1.1.1 x64 executable and Setup are unsigned. The published Portable ZIP launched successfully. Setup fresh install, same-version in-place upgrade and uninstall passed in a disposable install directory/profile using synthetic media and a local unreachable test endpoint. Settings, SQLite batch/episode history including upload-session fields, and the encrypted test credential matched before and after upgrade and uninstall; uninstall removed the program and its registration while leaving profile data intact. No production endpoint was contacted. WebView2 Runtime was already installed on the test machine, so the installer missing-runtime path and a clean machine without WebView2 remain unverified. The browser suite is run separately from the default suite. Its 11 acceptance cases passed after updating offline synthetic fixtures and adding missing English strings for subscription history and active playback sessions. The WordPress production site is not part of this repository and its live configuration is not included.
+The Windows executable is unsigned. A fresh Windows installation/upgrade/uninstall cycle for 1.1.2 remains unverified. The browser suite is run separately from the default suite. Its 11 acceptance cases passed after updating offline synthetic fixtures and adding missing English strings for subscription history and active playback sessions. The WordPress production site is not part of this repository and its live configuration is not included.
 
 ## Source and local data boundaries
 

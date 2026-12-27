@@ -1,10 +1,10 @@
 {% extends 'admin_base.html' %}
 {% block title %}مكتبة المحتوى{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/drive.css?v=m6-admin-platform-20261016-fix2">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/drive.css?v=library-1218b">{% endblock %}
 {% block content %}
 <div class="library-workspace">
   <div class="library-page-heading">
-    <div><span class="console-eyebrow">CONTENT MANAGEMENT</span><h1>مكتبة المحتوى</h1><p>تنظيم الملفات والترجمات وروابط المشاركة من مساحة واحدة.</p></div>
+    <div><h1>مكتبة المحتوى</h1><p>تنظيم الملفات والترجمات وروابط المشاركة من مساحة واحدة.</p></div>
     <nav class="library-section-tabs" aria-label="أقسام مكتبة المحتوى">
       <a href="/admin/videos" class="is-current">الملفات والمجلدات</a>
       <a href="/admin/shares">المشاركة والتضمين</a>
@@ -100,11 +100,11 @@
                     </div>
 
                     <!-- VIEW MODE TOGGLE -->
-                    <div class="view-toggle-wrap">
-                        <button type="button" class="view-btn is-active" id="btnViewList" title="عرض القائمة" aria-label="عرض القائمة">
+                    <div class="view-toggle-wrap" role="group" aria-label="مكتبة المحتوى">
+                        <button type="button" class="view-btn is-active" id="btnViewList" aria-pressed="true" title="عرض القائمة" aria-label="عرض القائمة">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
                         </button>
-                        <button type="button" class="view-btn" id="btnViewGrid" title="عرض الشبكة" aria-label="عرض الشبكة">
+                        <button type="button" class="view-btn" id="btnViewGrid" aria-pressed="false" title="عرض الشبكة" aria-label="عرض الشبكة">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
                         </button>
                     </div>
@@ -923,4 +923,4 @@
     <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="false"></div>
 
 {% endblock %}
-{% block extra_js %}<script src="/static/js/drive.js?v=github-readiness-20261019-i18n-110"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/drive.js?v=library-1218"></script>{% endblock %}

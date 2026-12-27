@@ -20,6 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const embedDefaultColorPicker = document.getElementById('embed-default-color-picker');
     const embedDefaultWatermarkInput = document.getElementById('embed-default-watermark');
     const embedDefaultSkipInput = document.getElementById('embed-default-skip');
+    const embedDefaultOutroInput = document.getElementById('embed-default-outro');
     const embedBannerEnabledCb = document.getElementById('embed-banner-enabled');
     const embedBannerTitleInput = document.getElementById('embed-banner-title');
     const embedBannerLinkInput = document.getElementById('embed-banner-link');
@@ -33,6 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
         default_color: '#00d2be',
         default_watermark: 'ABOODVIDEO',
         default_skip_intro: 85,
+        default_skip_outro: 0,
         pause_banner: {
             enabled: false,
             title: window.AVi18n.t('تابعنا على قنواتنا الرسمية'),
@@ -117,6 +119,7 @@ document.addEventListener('DOMContentLoaded', () => {
         embedDefaultColorInput,
         embedDefaultWatermarkInput,
         embedDefaultSkipInput,
+        embedDefaultOutroInput,
         embedBannerEnabledCb,
         embedBannerTitleInput,
         embedBannerLinkInput,
@@ -136,7 +139,8 @@ document.addEventListener('DOMContentLoaded', () => {
             external_redirect_url: embedRedirectUrlInput ? embedRedirectUrlInput.value.trim() : '',
             default_color: embedDefaultColorInput ? embedDefaultColorInput.value.trim() : '#00d2be',
             default_watermark: embedDefaultWatermarkInput ? embedDefaultWatermarkInput.value.trim() : 'ABOODVIDEO',
-            default_skip_intro: embedDefaultSkipInput ? parseInt(embedDefaultSkipInput.value, 10) || 85 : 85,
+            default_skip_intro: embedDefaultSkipInput ? Number(embedDefaultSkipInput.value) : 85,
+            default_skip_outro: embedDefaultOutroInput ? Number(embedDefaultOutroInput.value) : 0,
             pause_banner: {
                 enabled: embedBannerEnabledCb ? embedBannerEnabledCb.checked : false,
                 title: embedBannerTitleInput ? embedBannerTitleInput.value.trim() : '',
@@ -159,6 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
             currentEmbed.default_color !== initialEmbedState.default_color ||
             currentEmbed.default_watermark !== initialEmbedState.default_watermark ||
             currentEmbed.default_skip_intro !== initialEmbedState.default_skip_intro ||
+            currentEmbed.default_skip_outro !== initialEmbedState.default_skip_outro ||
             currentEmbed.pause_banner.enabled !== initialEmbedState.pause_banner.enabled ||
             currentEmbed.pause_banner.title !== initialEmbedState.pause_banner.title ||
             currentEmbed.pause_banner.link !== initialEmbedState.pause_banner.link ||
@@ -222,6 +227,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     default_color: savedEmbed.default_color,
                     default_watermark: savedEmbed.default_watermark,
                     default_skip_intro: savedEmbed.default_skip_intro,
+                    default_skip_outro: savedEmbed.default_skip_outro,
                     pause_banner: { ...savedEmbed.pause_banner }
                 };
 
@@ -289,6 +295,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (embedDefaultColorPicker) embedDefaultColorPicker.value = data.default_color || '#00d2be';
             if (embedDefaultWatermarkInput) embedDefaultWatermarkInput.value = data.default_watermark || 'ABOODVIDEO';
             if (embedDefaultSkipInput) embedDefaultSkipInput.value = data.default_skip_intro !== undefined ? data.default_skip_intro : 85;
+            if (embedDefaultOutroInput) embedDefaultOutroInput.value = data.default_skip_outro ?? 0;
 
             const pb = data.pause_banner || {};
             if (embedBannerEnabledCb) embedBannerEnabledCb.checked = Boolean(pb.enabled);
@@ -303,6 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 default_color: data.default_color || '#00d2be',
                 default_watermark: data.default_watermark || 'ABOODVIDEO',
                 default_skip_intro: data.default_skip_intro !== undefined ? data.default_skip_intro : 85,
+                default_skip_outro: data.default_skip_outro ?? 0,
                 pause_banner: {
                     enabled: Boolean(pb.enabled),
                     title: pb.title || window.AVi18n.t('تابعنا على قنواتنا الرسمية'),

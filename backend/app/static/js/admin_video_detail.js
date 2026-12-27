@@ -31,9 +31,28 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const el = (tag, text, cls = []) => { const e = document.createElement(tag); if (text !== '') e.textContent = String(text); e.classList.add(...cls); return e; };
+    // Local HTTP deployments may not expose the asynchronous Clipboard API.
+    async function copyText(value) {
+        if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(value);
+        const previous = document.activeElement;
+        const field = document.createElement('textarea');
+        field.value = value;
+        field.className = 'detail-copy-source';
+        field.readOnly = true;
+        document.body.appendChild(field);
+        try {
+            field.select();
+            if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
+        } finally {
+            field.remove();
+            previous?.focus({preventScroll: true});
+        }
+    }
+
     const dtPair = (grid, label, value) => {
         const tile = el('div', '', ['spec-tile']);
         tile.append(el('span', label, ['spec-tile-label']), el('span', value, ['spec-tile-val']));
+        tile.lastElementChild.dir = 'auto';
         grid.appendChild(tile);
     };
 
@@ -74,7 +93,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!['ArrowRight','ArrowLeft','Home','End'].includes(event.key)) return;
             event.preventDefault();
             const index = tabNames.indexOf(tab.id.replace('tab-btn-',''));
-            const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabNames.length - 1 : (index + (event.key === 'ArrowLeft' ? 1 : -1) + tabNames.length) % tabNames.length;
+            const forward = document.documentElement.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabNames.length - 1 : (index + (event.key === forward ? 1 : -1) + tabNames.length) % tabNames.length;
             activateTab(tabNames[next]); document.getElementById('tab-btn-'+tabNames[next]).focus();
         });
     });
@@ -105,18 +125,16 @@ document.addEventListener('DOMContentLoaded', () => {
         document.title = `${video.title} | ABOODVIDEO`;
 
         document.getElementById('detail-title').textContent = video.title;
-        const parts = [video.category, video.series_name, video.season_number ? window.AVi18n.tpl`الموسم ${video.season_number}` : '', video.episode_number ? window.AVi18n.tpl`الحلقة ${video.episode_number}` : ''].filter(Boolean);
-        document.getElementById('detail-subtitle').textContent = parts.join(' · ') || video.source_filename;
+        const parts = [video.category, video.series_name, video.season_number != null ? window.AVi18n.tpl`الموسم ${video.season_number}` : '', video.episode_number != null ? window.AVi18n.tpl`الحلقة ${video.episode_number}` : ''].filter(Boolean);
+        document.getElementById('detail-subtitle').textContent = parts.join(' · ');
 
         const badges = document.getElementById('detail-badges');
         badges.replaceChildren(
             el('span', statusLabels[video.status] || video.status, ['badge', `status-${String(video.status).toLowerCase()}`]),
             el('span', visibilityLabels[video.visibility] || video.visibility, ['badge', 'badge-muted']),
         );
-        const top = video.available_renditions && video.available_renditions.length
-            ? video.available_renditions[video.available_renditions.length - 1].quality : null;
-        if (top) badges.appendChild(el('span', top === '2160p' ? '4K' : top, ['badge', 'badge-quality']));
-        if (video.subtitle_count) badges.appendChild(el('span', window.AVi18n.tpl`${video.subtitle_count} ترجمة`, ['badge', 'badge-muted']));
+        const top = (video.available_renditions || []).map(item => item.quality)
+            .sort((a, b) => parseInt(b, 10) - parseInt(a, 10))[0];
 
         const bcrumb = document.getElementById('breadcrumb-title');
         if (bcrumb) bcrumb.textContent = video.title;
@@ -137,6 +155,8 @@ document.addEventListener('DOMContentLoaded', () => {
             preview.href = watchUrl;
             preview.classList.remove('hidden');
             if (heroPlay) heroPlay.href = watchUrl;
+        } else if (heroPlay) {
+            heroPlay.hidden = true;
         }
 
         const inspectBtn = document.getElementById('btn-inspect');
@@ -162,22 +182,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const link = video.share_id && !video.share_revoked
                 ? `${window.location.origin}/watch/${video.share_id}`
                 : `${window.location.origin}/admin/videos/${video.id}/watch`;
-            try { await navigator.clipboard.writeText(link); feedbackMessage(window.AVi18n.t('تم نسخ رابط المشاهدة.')); }
+            try { await copyText(link); feedbackMessage(window.AVi18n.t('تم نسخ رابط المشاهدة.')); }
             catch (_) { feedbackMessage(window.AVi18n.t('تعذر نسخ الرابط.'), true); }
         });
 
         // Populate Header & Human-readable Specs box
         const qualityText = top ? (top === '2160p' ? '4K UHD' : top) : (video.source_resolution_height ? `${video.source_resolution_height}p` : '—');
         const durationText = fmtDuration(video.source_duration_seconds);
-
-        const heroQuality = document.getElementById('hero-quality-chip');
-        if (heroQuality) heroQuality.textContent = qualityText;
-
-        const heroDuration = document.getElementById('hero-duration-chip');
-        if (heroDuration) heroDuration.textContent = durationText;
-
-        const specFilename = document.getElementById('spec-source-filename');
-        if (specFilename) specFilename.textContent = video.source_filename || '—';
 
         const specQuality = document.getElementById('spec-quality');
         if (specQuality) specQuality.textContent = qualityText;
@@ -189,7 +200,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (specSize) specSize.textContent = fmtBytes(video.source_size_bytes);
 
         const specSubs = document.getElementById('spec-subtitles');
-        if (specSubs) specSubs.textContent = video.subtitle_count ? window.AVi18n.tpl`${video.subtitle_count} مسار متوفر` : window.AVi18n.t('لا يوجد');
+        if (specSubs) specSubs.textContent = String(video.subtitle_count ?? 0);
 
         // Download Policy Controls
         const policySelect = document.getElementById('detail-policy-select');
@@ -219,7 +230,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         async function savePolicy() {
-            const val = policySelect ? policySelect.value : 'INHERIT';
+            if (savePolicyBtn.disabled) return;
+            const val = policySelect.value;
+            policySelect.disabled = true;
+            savePolicyBtn.disabled = true;
             try {
                 const res = await fetch(`/api/v1/admin/videos/${video.id}`, {
                     method: 'PATCH',
@@ -239,25 +253,32 @@ document.addEventListener('DOMContentLoaded', () => {
                 feedbackMessage(window.AVi18n.t('تم حفظ سياسة التنزيل بنجاح.'));
             } catch (_) {
                 feedbackMessage(window.AVi18n.t('تعذر حفظ سياسة التنزيل.'), true);
+            } finally {
+                policySelect.disabled = false;
+                updateSaveState();
             }
         }
 
         if (savePolicyBtn) savePolicyBtn.onclick = savePolicy;
-        if (policySelect) policySelect.onchange = savePolicy;
+        function updateSaveState() {
+            savePolicyBtn.disabled = policySelect.value === (video.allow_download_policy || 'INHERIT');
+        }
+        policySelect.addEventListener('change', () => {
+            policyFeedback.textContent = '';
+            updateSaveState();
+        });
 
         // Overview Grid
         const overview = document.getElementById('overview-grid');
         overview.replaceChildren();
-        dtPair(overview, window.AVi18n.t('العنوان'), video.title);
-        dtPair(overview, window.AVi18n.t('الوصف'), video.description || '—');
-        dtPair(overview, window.AVi18n.t('المسلسل'), video.series_name || '—');
-        dtPair(overview, window.AVi18n.t('الموسم'), video.season_number || '—');
-        dtPair(overview, window.AVi18n.t('الحلقة'), video.episode_number || '—');
-        dtPair(overview, window.AVi18n.t('المجلد'), video.category || '—');
-        dtPair(overview, window.AVi18n.t('سياسة التنزيل المحددة'), video.allow_download_policy === 'ALLOW' ? window.AVi18n.t('سماح بالتنزيل دائماً (ALLOW)') : (video.allow_download_policy === 'DENY' ? window.AVi18n.t('تعطيل التنزيل دائماً (DENY)') : window.AVi18n.t('موروثة من الأصل (INHERIT)')));
-        dtPair(overview, window.AVi18n.t('الوضع الفعلي للتنزيل'), video.effective_download_allowed ? window.AVi18n.t('مسموح') : window.AVi18n.t('معطل'));
-        dtPair(overview, window.AVi18n.t('سياسة الظهور'), `${visibilityLabels[video.visibility] || video.visibility} (${video.visibility})`);
+        dtPair(overview, window.AVi18n.t('ملف المصدر'), video.source_filename || '—');
+        if (video.description) dtPair(overview, window.AVi18n.t('الوصف'), video.description);
+        if (video.series_name) dtPair(overview, window.AVi18n.t('المسلسل'), video.series_name);
+        if (video.season_number != null) dtPair(overview, window.AVi18n.t('الموسم'), video.season_number);
+        if (video.episode_number != null) dtPair(overview, window.AVi18n.t('الحلقة'), video.episode_number);
+        if (video.category) dtPair(overview, window.AVi18n.t('المجلد'), video.category);
         dtPair(overview, window.AVi18n.t('الحالة'), statusLabels[video.status] || video.status);
+        dtPair(overview, window.AVi18n.t('سياسة الظهور'), `${visibilityLabels[video.visibility] || video.visibility} (${video.visibility})`);
         dtPair(overview, window.AVi18n.t('أضيف في'), fmtDate(video.created_at));
 
         // Media
@@ -349,7 +370,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const copyBtn = document.getElementById('btn-copy-share');
         copyBtn.addEventListener('click', () => {
             const link = document.getElementById('share-link').value;
-            if (link) navigator.clipboard.writeText(link).then(() => feedbackMessage(window.AVi18n.t('تم نسخ الرابط.')), () => feedbackMessage(window.AVi18n.t('تعذر النسخ.'), true));
+            if (link) copyText(link).then(() => feedbackMessage(window.AVi18n.t('تم نسخ الرابط.')), () => feedbackMessage(window.AVi18n.t('تعذر النسخ.'), true));
         });
 
         const copyIframeBtn = document.getElementById('btn-copy-iframe-code');
@@ -358,7 +379,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const code = document.getElementById('embed-iframe-code').value;
                 const feedbackSpan = document.getElementById('embed-copy-feedback');
                 if (code) {
-                    navigator.clipboard.writeText(code).then(() => {
+                    copyText(code).then(() => {
                         feedbackMessage(window.AVi18n.t('تم نسخ كود الـ iframe بنجاح!'));
                         if (feedbackSpan) {
                             feedbackSpan.textContent = window.AVi18n.t('✓ تم نسخ كود التضمين للحافظة!');

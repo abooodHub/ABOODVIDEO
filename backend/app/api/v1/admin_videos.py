@@ -1,5 +1,8 @@
 """Admin Video Management API Endpoints."""
+import asyncio
 import os
+import subprocess
+from functools import lru_cache
 import uuid
 import secrets
 from pathlib import Path
@@ -403,17 +406,44 @@ _FALLBACK_POSTER_SVG = (
 )
 
 
+# Keep the original WebP for the player. Limit preview work per API process.
+_preview_slots = asyncio.Semaphore(2)
+
+
+@lru_cache(maxsize=128)
+def _library_preview(poster: Path, modified_ns: int) -> bytes:
+    """Use the generation path and modification time as the cache key."""
+    return subprocess.run(
+        [
+            "ffmpeg", "-nostdin", "-v", "error", "-threads", "1",
+            "-filter_threads", "1", "-i", str(poster), "-frames:v", "1",
+            "-vf", "scale=480:270:force_original_aspect_ratio=decrease:force_divisible_by=2",
+            "-c:v", "mjpeg", "-threads", "1", "-q:v", "4", "-f", "image2pipe", "pipe:1",
+        ],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=6,
+    ).stdout
+
+
 @router.get("/{video_id}/poster")
 async def get_admin_video_poster(
     video_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_owner_or_admin),
+    thumbnail: bool = False,
 ):
     """Serve the active generation's poster to authenticated admins only. Returns fallback SVG if poster file is absent."""
     video = await db.get(Video, video_id)
     if video and video.status == VideoStatus.READY and video.active_generation_id:
         poster = Path(settings.STORAGE_VIDEOS_PATH) / str(video.id) / "generations" / str(video.active_generation_id) / "poster.webp"
         if poster.is_file():
+            if thumbnail:
+                try:
+                    async with _preview_slots:
+                        image = await asyncio.to_thread(_library_preview, poster, poster.stat().st_mtime_ns)
+                    if image:
+                        return Response(image, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
+                except (OSError, subprocess.SubprocessError):
+                    logger.warning("Unable to resize poster for video %s", video_id)
             return FileResponse(poster, media_type="image/webp", headers={"Cache-Control": "private, max-age=300"})
     return Response(
         content=_FALLBACK_POSTER_SVG,

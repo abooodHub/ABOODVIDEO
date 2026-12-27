@@ -197,6 +197,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         const timeDisplay = document.getElementById('time-display');
         const timeTooltip = document.getElementById('time-tooltip');
         const tooltipCanvas = document.getElementById('timeline-tooltip-canvas');
+        const previewEl = document.getElementById('timeline-preview');
         const fsBtn = document.getElementById('btn-fullscreen');
         const pipBtn = document.getElementById('btn-pip');
 
@@ -716,7 +717,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             } else {
                 skipIntroBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    video.currentTime = customSkipSeconds + 3;
+                    video.currentTime = Math.min(customSkipSeconds, Math.max(0, video.duration - 0.1));
                     skipIntroBtn.classList.add('hidden');
                 });
             }
@@ -767,14 +768,35 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             }, 40000);
         }
 
+        const skipOutroBtn = document.getElementById('btn-skip-outro');
+        const outroSeconds = Number.isFinite(playerConfig.skipOutroSeconds) ? playerConfig.skipOutroSeconds : 0;
+        if (skipOutroBtn) skipOutroBtn.addEventListener('click', event => {
+            event.stopPropagation();
+            if (playerConfig.nextEpisodeUrl) triggerNextEpisode();
+            else if (Number.isFinite(video.duration)) video.currentTime = Math.max(0, video.duration - 0.1);
+            skipOutroBtn.classList.add('hidden');
+        });
+
         // ─── Next Episode Auto-Play Logic ─────────────────────────────────────
         const nextCard = document.getElementById('next-episode-card');
         const nextCountdown = document.getElementById('next-countdown-text');
         const nextPlayBtn = document.getElementById('btn-next-play-now');
         const nextCancelBtn = document.getElementById('btn-next-cancel');
         let nextCancelled = false;
+        let nextTriggered = false;
 
         function triggerNextEpisode() {
+            if (nextTriggered || nextCancelled) return;
+            const nextUrl = playerConfig.nextEpisodeUrl;
+            if (nextUrl) {
+                const url = new URL(nextUrl, window.location.origin);
+                if (url.origin === window.location.origin && url.pathname.includes('/watch/')) {
+                    nextTriggered = true;
+                    window.location.assign(url.href);
+                    return;
+                }
+            }
+            nextTriggered = true;
             try {
                 if (playerConfig.embedParentOrigin && window.parent !== window) {
                     window.parent.postMessage({ type: 'ABOODVIDEO_NEXT_EPISODE' }, playerConfig.embedParentOrigin);
@@ -826,7 +848,13 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                     skipIntroBtn.classList.add('hidden');
                 }
             }
-            if (nextCard && !nextCancelled && Number.isFinite(video.duration) && video.duration > 30) {
+            if (skipOutroBtn) {
+                const remaining = video.duration - video.currentTime;
+                const show = outroSeconds > 0 && Number.isFinite(video.duration)
+                    && video.duration > customSkipSeconds + outroSeconds + 10 && remaining > 0 && remaining <= outroSeconds;
+                skipOutroBtn.classList.toggle('hidden', !show);
+            }
+            if (nextCard && !nextCancelled && !nextTriggered && Number.isFinite(video.duration) && video.duration > 30) {
                 const remaining = video.duration - video.currentTime;
                 if (remaining <= 15 && remaining > 0.5) {
                     nextCard.classList.remove('hidden');
@@ -837,6 +865,10 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                     nextCard.classList.add('hidden');
                 }
             }
+        });
+
+        video.addEventListener('ended', () => {
+            if (nextCard && !nextCancelled) triggerNextEpisode();
         });
 
         video.addEventListener('pause', () => {
@@ -859,6 +891,37 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         video.addEventListener('loadedmetadata', checkResumePosition);
         window.addEventListener('beforeunload', savePlaybackPosition);
 
+        let previewLayout = null;
+        let previewImage = null;
+        let previewRequested = false;
+        let hoverTime = null;
+        function paintPreview() {
+            if (!previewEl || !previewLayout || !previewImage || hoverTime === null || !timeline) return;
+            const { interval, count, columns, rows } = previewLayout;
+            const frame = Math.max(0, Math.min(count - 1, Math.floor(hoverTime.time / interval)));
+            const x = frame % columns, y = Math.floor(frame / columns);
+            previewEl.style.backgroundImage = `url("${getPlaybackEndpoint('preview.webp')}")`;
+            previewEl.style.backgroundSize = `${columns * 100}% ${rows * 100}%`;
+            previewEl.style.backgroundPosition = `${columns > 1 ? x * 100 / (columns - 1) : 0}% ${rows > 1 ? y * 100 / (rows - 1) : 0}%`;
+            const width = previewEl.offsetWidth || 160;
+            previewEl.style.left = `${Math.max(0, Math.min(timeline.clientWidth - width, hoverTime.x - width / 2))}px`;
+            previewEl.hidden = false;
+        }
+        function requestPreview() {
+            if (previewRequested || !previewEl) return;
+            previewRequested = true;
+            fetch(getPlaybackEndpoint('preview.json'), { credentials: 'same-origin' })
+                .then(response => response.ok ? response.json() : null)
+                .then(layout => {
+                    if (!layout || !Number.isFinite(layout.interval) || layout.interval < 1
+                        || !Number.isInteger(layout.count) || layout.count < 1 || layout.count > 64
+                        || layout.columns !== 8 || layout.rows !== 8) return;
+                    previewLayout = layout;
+                    const image = new Image();
+                    image.onload = () => { previewImage = image; paintPreview(); };
+                    image.src = getPlaybackEndpoint('preview.webp');
+                }).catch(() => {});
+        }
         if (timeline) {
             timeline.addEventListener('click', (e) => {
                 const rect = timeline.getBoundingClientRect();
@@ -880,6 +943,9 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
                 if (Number.isFinite(video.duration) && timeTooltip && tooltipCanvas) {
                     const targetTime = pos * video.duration;
+                    hoverTime = { time: targetTime, x: pos * rect.width };
+                    requestPreview();
+                    paintPreview();
                     const label = formatTime(targetTime);
                     timeTooltip.textContent = label;
                     const scale = window.devicePixelRatio || 1;
@@ -901,7 +967,11 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                     tooltipCanvas.classList.add('is-visible');
                 }
             });
-            timeline.addEventListener('mouseleave', () => { if (tooltipCanvas) tooltipCanvas.classList.remove('is-visible'); });
+            timeline.addEventListener('mouseleave', () => {
+                hoverTime = null;
+                if (previewEl) previewEl.hidden = true;
+                if (tooltipCanvas) tooltipCanvas.classList.remove('is-visible');
+            });
         }
 
         // Volume & Mute

@@ -2319,5 +2319,21 @@
   "مسار الصوت": "Audio track",
   "→ مسار الصوت": "← Audio track",
   "سجل الاشتراكات": "Subscription history",
-  "جلسات المشاهدة النشطة": "Active playback sessions"
+  "جلسات المشاهدة النشطة": "Active playback sessions",
+  "آخر 45 ثانية": "Last 45 seconds",
+  "أداء الخادم": "Server performance",
+  "الموارد المتاحة للمنصة": "Resources visible to the platform",
+  "كرت الشاشة GPU": "GPU",
+  "تخطي النهاية (ثوانٍ، 0 للتعطيل)": "Skip outro (seconds, 0 to disable)",
+  "تخطي شارة النهاية": "Skip credits",
+  "تعديل أولوية المهمة": "Change job priority",
+  "أدخل أولوية المهمة من 0 إلى 10": "Enter job priority from 0 to 10",
+  "الأولوية يجب أن تكون بين 0 و10": "Priority must be between 0 and 10",
+  "تم تحديث أولوية المهمة": "Job priority updated",
+  "تعذر تحديث أولوية المهمة": "Could not update job priority",
+  "البيانات الفنية": "Technical data",
+  "بداية المعالجة": "Processing started",
+  "حجم مخرجات التحويل": "Encoded output size",
+  "معرف المهمة": "Job ID",
+  "نهاية المعالجة": "Processing completed"
 }

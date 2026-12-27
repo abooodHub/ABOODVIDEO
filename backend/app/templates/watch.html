@@ -121,6 +121,7 @@
             <!-- Dynamic Watermark -->
             <div class="player-watermark" id="player-watermark">{{ WATERMARK_TEXT or 'ABOODVIDEO' }}</div>
 
+            {% if NEXT_EPISODE or EMBED_MODE %}
             <!-- Floating Next Episode Card -->
             <div class="next-episode-card hidden" id="next-episode-card">
                 <div class="next-card-content">
@@ -133,11 +134,14 @@
                 </div>
             </div>
 
+            {% endif %}
             <!-- Floating Skip Intro Button -->
             <button type="button" class="skip-intro-btn hidden" id="btn-skip-intro" data-skip-seconds="{{ SKIP_INTRO_SECONDS if SKIP_INTRO_SECONDS is not none else 85 }}" aria-label="تخطي شارة البداية">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
                 <span>تخطي شارة البداية</span>
             </button>
+
+            <button type="button" class="skip-intro-btn hidden" id="btn-skip-outro" aria-label="تخطي شارة النهاية"><span>تخطي شارة النهاية</span></button>
 
             <!-- Custom Pause Promo Banner Overlay -->
             {% if PAUSE_BANNER %}
@@ -155,6 +159,7 @@
                 <div class="timeline-container" id="timeline" role="slider" tabindex="0" aria-label="موضع التشغيل" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                     <canvas class="timeline-buffered" id="buffered-bar" aria-hidden="true"></canvas>
                     <canvas class="timeline-progress" id="progress-bar" aria-hidden="true"></canvas>
+                    <span class="timeline-preview" id="timeline-preview" hidden aria-hidden="true"></span>
                     <canvas class="timeline-tooltip-canvas" id="timeline-tooltip-canvas" aria-hidden="true"></canvas>
                     <output class="sr-only" id="time-tooltip">00:00</output>
                 </div>
@@ -327,6 +332,8 @@
     "primaryColor": {% if PRIMARY_COLOR %}"{{ PRIMARY_COLOR }}"{% else %}null{% endif %},
     "watermarkText": {% if WATERMARK_TEXT %}"{{ WATERMARK_TEXT }}"{% else %}"ABOODVIDEO"{% endif %},
     "skipIntroSeconds": {{ SKIP_INTRO_SECONDS if SKIP_INTRO_SECONDS is not none else 85 }},
+    "skipOutroSeconds": {{ SKIP_OUTRO_SECONDS or 0 }},
+    "nextEpisodeUrl": {{ (((prefix or "") ~ "/watch/" ~ NEXT_EPISODE.share_id) | tojson) if NEXT_EPISODE and NEXT_EPISODE.share_id else "null" }},
     "autoPlay": {{ 'true' if AUTO_PLAY else 'false' }},
     "startTime": {{ START_TIME if START_TIME is not none else 'null' }},
     "hasPauseBanner": {{ 'true' if PAUSE_BANNER else 'false' }}

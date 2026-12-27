@@ -1,6 +1,7 @@
 """Admin Transcoding API Endpoints with DB Active Job Guarantee & Telemetry (Phase 3)."""
 from pathlib import Path
 import json
+import asyncio
 import time
 from typing import Optional, List, Tuple
 
@@ -20,7 +21,7 @@ from app.core.redis import get_cache_redis
 from app.api.v1.studio_processing import PROCESSING_INDEX_KEY
 from app.core.logging import logger
 from app.models.user import User
-from app.models.video import Video, VideoStatus, TranscodeJob, TranscodeJobStatus
+from app.models.video import Video, VideoStatus, VideoRendition, TranscodeJob, TranscodeJobStatus
 from app.security.auth import require_owner_or_admin, record_audit_log
 from app.security.ownership import owner_scope, require_video_owner
 from app.security.csrf import check_csrf_protection
@@ -29,6 +30,7 @@ from app.services.rendition_checkpoint import scan_generation_renditions
 from app.services.transcoder import select_quality_ladder
 from app.services.transcode_plan import build_transcode_configuration_snapshot, validate_transcode_configuration_snapshot
 from app.services.encoder_settings import EncoderSelection
+from app.services.transcode_queue import enqueue_transcode, update_queued_priority
 from app.workers.transcode_worker import get_worker_status
 
 
@@ -185,11 +187,7 @@ async def trigger_video_transcode(
             warnings.filterwarnings("ignore", category=DeprecationWarning)
             redis_conn = redis.from_url(settings.REDIS_QUEUE_URL)
             q = Queue("transcode", connection=redis_conn)
-            q.enqueue(
-                "app.workers.transcode_worker.process_transcode_job",
-                str(job.id),
-                job_timeout=settings.TRANSCODE_JOB_TIMEOUT_SECONDS,
-            )
+            enqueue_transcode(q, str(job.id), job.priority, settings.TRANSCODE_JOB_TIMEOUT_SECONDS)
     except Exception as e:
         # Revert job status if queue fails
         job.status = TranscodeJobStatus.FAILED
@@ -377,6 +375,12 @@ async def get_transcode_job_details(
     job, video = row
     require_video_owner(video, current_user)
     recoverable, regenerate = await _recovery_summary(db, job, video)
+    output_bytes = None
+    if job.status == TranscodeJobStatus.COMPLETED and video.active_generation_id == job.id:
+        size = await db.scalar(select(func.sum(VideoRendition.size_bytes)).where(
+            VideoRendition.video_id == video.id, VideoRendition.is_ready.is_(True),
+        ))
+        output_bytes = int(size) if size else None
     return {
         "id": str(job.id),
         "video_id": str(video.id),
@@ -399,10 +403,46 @@ async def get_transcode_job_details(
         "created_at": job.created_at.isoformat(),
         "video_status": video.status.value,
         "video_source_size": video.source_size_bytes,
+        "output_size_bytes": output_bytes,
         "video_active_generation_id": str(video.active_generation_id) if video.active_generation_id else None,
         "recoverable_renditions": recoverable,
         "regenerate_renditions": regenerate,
     }
+
+
+@router.patch("/admin/transcodes/{job_id}/priority")
+async def set_transcode_priority(
+    job_id: uuid.UUID,
+    priority: int = Query(..., ge=0, le=10),
+    current_user: User = Depends(require_owner_or_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    job = await db.get(TranscodeJob, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Transcode job not found")
+    require_video_owner(await db.get(Video, job.video_id), current_user)
+    if job.status != TranscodeJobStatus.QUEUED:
+        raise HTTPException(status_code=409, detail="Only queued jobs can be reprioritized")
+
+    def update_queue():
+        with redis.from_url(settings.REDIS_QUEUE_URL) as conn:
+            return update_queued_priority(Queue("transcode", connection=conn), str(job_id), priority)
+
+    try:
+        updated = await asyncio.to_thread(update_queue)
+    except Exception:
+        logger.exception("Unable to update transcode priority")
+        raise HTTPException(status_code=503, detail="Queue is temporarily unavailable")
+    if not updated:
+        raise HTTPException(status_code=409, detail="Job has already left the queue")
+    job.priority = priority
+    await db.commit()
+    await record_audit_log(
+        db=db, action="transcode.priority_changed", user_id=current_user.id,
+        target_entity="transcode_job", target_id=str(job.id),
+        metadata_json={"priority": priority}, commit=True,
+    )
+    return {"job_id": str(job.id), "priority": priority}
 
 
 @router.post("/admin/transcodes/{job_id}/cancel")
@@ -520,11 +560,7 @@ async def retry_transcode_job(
         warnings.filterwarnings("ignore", category=DeprecationWarning)
         redis_conn = redis.from_url(settings.REDIS_QUEUE_URL)
         q = Queue("transcode", connection=redis_conn)
-        q.enqueue(
-            "app.workers.transcode_worker.process_transcode_job",
-            str(new_job.id),
-            job_timeout=settings.TRANSCODE_JOB_TIMEOUT_SECONDS,
-        )
+        enqueue_transcode(q, str(new_job.id), new_job.priority, settings.TRANSCODE_JOB_TIMEOUT_SECONDS)
 
     recoverable, regenerate = await _recovery_summary(db, prior_job, video)
 

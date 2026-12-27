@@ -144,8 +144,6 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         sortDropdownMenu: document.getElementById('sortDropdownMenu'),
         currentSortLabel: document.getElementById('currentSortLabel'),
 
-        btnViewList: document.getElementById('btnViewList'),
-
         // Navigation Sidebar Links
         navLibraryLink: document.getElementById('navLibraryLink'),
         navTrashLink: document.getElementById('navTrashLink'),
@@ -658,6 +656,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
             // Click row to navigate (folders, series, seasons) or open details
             tr.addEventListener('click', (e) => {
+                if (e.target.closest('a.library-preview-link')) return;
                 if (e.target.closest('.drive-checkbox') || e.target.closest('.action-dots-btn') || e.target.closest('.dropdown-menu')) {
                     return;
                 }
@@ -738,10 +737,19 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
             // Checkbox
             const isChecked = state.selectedItems.has(selectionKey(item));
-            const gridPosterUrl = item.type === 'video' ? getAdminPosterUrl(item.id) : '';
-            const gridPosterMarkup = item.type === 'video'
-                ? `<div class="drive-grid-poster" aria-hidden="true">${gridPosterUrl ? `<img src="${escapeHtml(gridPosterUrl)}" alt="" loading="lazy" decoding="async">` : ''}<span class="drive-grid-poster-fallback">${getEntitySvg('video')}</span></div>`
-                : '';
+            const posterUrl = item.type === 'video' ? getAdminPosterUrl(item.id) : '';
+            const previewLink = posterUrl && !isTrash;
+            const posterTag = previewLink ? 'a' : 'div';
+            const linkAttrs = previewLink
+                ? `href="/admin/videos/detail?v=${encodeURIComponent(item.id)}" aria-label="${escapeHtml(item.name)}"`
+                : 'aria-hidden="true"';
+            const posterMarkup = item.type === 'video' ? `
+                <${posterTag} class="drive-grid-poster${previewLink ? ' library-preview-link' : ''}" ${linkAttrs}>
+                    <span class="drive-grid-poster-fallback">${getEntitySvg('video')}</span>
+                    ${posterUrl ? `<img data-src="${escapeHtml(posterUrl)}?thumbnail=true" alt="" width="480" height="270" loading="lazy" decoding="async" draggable="false">` : ''}
+                    ${item.duration_formatted && item.duration_formatted !== '—' ? `<span class="library-duration" dir="ltr">${escapeHtml(item.duration_formatted)}</span>` : ''}
+                    ${item.quality ? `<span class="library-quality" dir="ltr">${escapeHtml(item.quality)}</span>` : ''}
+                </${posterTag}>` : '';
 
             tr.innerHTML = window.AVi18n.tpl`
                 <td class="col-check">
@@ -749,7 +757,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 </td>
                 <td class="col-name">
                     <div class="name-cell-wrap">
-                        ${gridPosterMarkup}
+                        ${posterMarkup}
                         <div class="name-icon-wrap icon-${item.type}">
                             ${getEntitySvg(item.type)}
                         </div>
@@ -773,7 +781,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
             const gridPoster = tr.querySelector('.drive-grid-poster img');
             if (gridPoster) {
-                gridPoster.addEventListener('error', () => gridPoster.closest('.drive-grid-poster')?.classList.add('has-fallback'), { once: true });
+                gridPoster.addEventListener('error', () => gridPoster.remove(), { once: true });
+                gridPoster.src = gridPoster.dataset.src;
             }
 
             // Checkbox handler
@@ -1283,7 +1292,14 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     }
 
     // VIEW MODE TOGGLING
-    function setViewMode(mode) {
+    const libraryViewKey = 'aboodvideo.library.view';
+    function setViewMode(mode, remember = true) {
+        if (remember) {
+            try { localStorage.setItem(libraryViewKey, mode); } catch { /* Storage can be disabled. */ }
+        }
+        elements.btnViewList?.setAttribute('aria-pressed', String(mode === 'list'));
+        elements.btnViewGrid?.setAttribute('aria-pressed', String(mode === 'grid'));
+        document.querySelector('.drive-explorer')?.classList.toggle('show-grid', mode === 'grid');
         state.viewMode = mode;
         if (elements.tableContainer) {
             elements.tableContainer.classList.toggle('is-grid-view', mode === 'grid');
@@ -2903,6 +2919,9 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             document.body.classList.add('is-embedded');
         }
         initEventListeners();
+        let savedView;
+        try { savedView = localStorage.getItem(libraryViewKey); } catch { /* Use the list. */ }
+        setViewMode(savedView === 'grid' ? 'grid' : 'list', false);
         document.getElementById('btnDrawerCopyEmbedUrl')?.addEventListener('click', () => copyEmbed('url'));
         document.getElementById('btnDrawerCopyEmbedCode')?.addEventListener('click', () => copyEmbed('code'));
         const query = new URLSearchParams(window.location.search);

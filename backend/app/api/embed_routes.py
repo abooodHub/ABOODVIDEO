@@ -199,7 +199,7 @@ async def wordpress_embed_session(request: Request, db: AsyncSession = Depends(g
         season_number=video.season_number, episode_number=video.episode_number,
         description=video.description, is_4k=is_4k, has_ass=has_ass, embed_mode=True,
         primary_color=cfg.get("default_color"), watermark_text=cfg.get("default_watermark", "ABOODVIDEO"),
-        skip_intro_seconds=cfg.get("default_skip_intro", 85), embed_parent_origin=origin,
+        skip_intro_seconds=cfg.get("default_skip_intro", 85), skip_outro_seconds=cfg.get("default_skip_outro", 0), embed_parent_origin=origin,
     )
 
 
@@ -338,6 +338,7 @@ async def embed_video_page(
                 primary_color=primary_color,
                 watermark_text=watermark_text,
                 skip_intro_seconds=skip_intro_seconds,
+                skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
                 auto_play=auto_play,
                 start_time=start_time,
                 pause_banner=pause_banner,
@@ -383,6 +384,7 @@ async def embed_video_page(
         primary_color=primary_color,
         watermark_text=watermark_text,
         skip_intro_seconds=skip_intro_seconds,
+        skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
         auto_play=auto_play,
         start_time=start_time,
         pause_banner=pause_banner,
