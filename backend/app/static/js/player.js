@@ -187,6 +187,9 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     }
 
     function initPlayer() {
+        let playingSince = null;
+        let started = false;
+        let pausedFlush;
         const video = document.getElementById('video-element');
         const container = document.getElementById('player-container');
         const controls = document.getElementById('player-controls');
@@ -371,6 +374,11 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                     const stats = data.frag.stats || data.stats || {};
                     const bytes = data.payload?.byteLength || stats.loaded || stats.total || 0;
                     fragmentBytes += bytes;
+                    // A requested fragment can finish after the pause event has already flushed.
+                    if (started && video.paused) {
+                        clearTimeout(pausedFlush);
+                        pausedFlush = setTimeout(() => { if (video.paused) flushWatch(true); }, 750);
+                    }
                     const dtMs = (stats.loading?.end ?? stats.tload) -
                         (stats.loading?.start ?? stats.trequest ?? stats.tfirst);
                     if (!Number.isFinite(dtMs) || dtMs <= 0 || !bytes) return;
@@ -1126,8 +1134,6 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         initDiagnostics();
 
         // Track actual playing time, excluding seeks, pauses and rebuffering.
-        let playingSince = null;
-        let started = false;
         function flushWatch(stop = false) {
             if (!started) return;
             const now = performance.now();
@@ -1149,7 +1155,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             if (!video.paused && video.readyState >= 3) playingSince ??= performance.now();
         });
         window.addEventListener('pagehide', () => flushWatch(true));
-        setInterval(() => { if (!video.paused) flushWatch(); }, 10000);
+        setInterval(() => { if (!video.paused || fragmentBytes) flushWatch(); }, 10000);
     }
 
     function initMenus(video, container, controls, showControls) {

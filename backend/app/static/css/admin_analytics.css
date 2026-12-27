@@ -372,3 +372,6 @@
 #analytics-videos-table a.report-title:hover { color:var(--brand-mint); }
 #country-bars:empty { display:none; }
 .pulse-values strong { font-variant-numeric:tabular-nums; }
+
+#live-videos a { color:#d9f8f2; text-decoration:none; }
+#live-videos a:hover { color:var(--brand-mint); }
