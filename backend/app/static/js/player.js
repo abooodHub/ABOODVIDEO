@@ -1096,7 +1096,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             if (e.key === 'Escape' && !document.fullscreenElement && document.body.classList.contains('cinema-mode')) theater?.click();
             if (['input','textarea','select'].includes(document.activeElement.tagName.toLowerCase())) return;
             if (e.key?.toLowerCase() === 't' && theater && !e.repeat && !document.fullscreenElement) theater.click();
-            if (document.activeElement.tagName === 'BUTTON') return;
+            if (document.activeElement.tagName === 'BUTTON' && (e.key === ' ' || e.target.closest('#player-menu-panel'))) return;
             if (e.key === ' ' || e.key === 'k' || e.key === 'K') { e.preventDefault(); togglePlay(); }
             if (e.key === 'f' || e.key === 'F') { if (fsBtn) { e.preventDefault(); fsBtn.click(); } }
             if (e.key === 'm' || e.key === 'M') { if (muteBtn) { e.preventDefault(); muteBtn.click(); } }

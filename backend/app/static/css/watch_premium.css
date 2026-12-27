@@ -282,7 +282,11 @@ body .watch-theater .watch-player-frame { border-color:#28454a; box-shadow:0 22p
 #player-container .spinner { border-top-color:var(--transport); }
 .cinema-caption { display:none; }
 body.cinema-mode { overflow:hidden; }
+/* A transformed ancestor would offset the fixed cinema frame below the header. */
+body .viewer-main > .watch-theater { animation:none; transform:none; }
 body.cinema-mode .watch-theater { z-index:10000; }
+body.cinema-mode .watch-cinema-header { visibility:hidden; }
+body.cinema-mode .watch-theater .watch-player-frame #player-container { border-radius:0; }
 body.cinema-mode .watch-theater .watch-player-frame {
     position:fixed; inset:0; width:100%; height:100dvh; max-width:none; margin:0; border:0; z-index:10;
 }
@@ -302,3 +306,15 @@ body.cinema-mode #player-container video, #player-container:fullscreen video { o
     #player-menu-panel .menu-item { min-height:36px; padding:7px 10px; }
     #timeline .timeline-preview { width:112px; height:63px; }
 }
+
+@container (max-width:640px) {
+    #player-menu-panel:has([data-screen="quality"].is-active) {
+        bottom:58px; padding:5px; width:min(266px,94cqw); max-height:calc(56cqw - 62px);
+    }
+    #player-menu-panel [data-screen="quality"] .player-menu-back { min-height:26px; padding:4px 8px; font-size:12px; }
+    #player-menu-panel #quality-menu { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; padding:2px 0; }
+    #player-menu-panel #quality-menu .menu-item { min-height:31px; padding:4px 6px; font-size:11px; gap:3px; }
+    #player-menu-panel #quality-menu .menu-item small { font-size:9px; }
+    #player-menu-panel #quality-menu #qual-opt-auto { grid-column:1/-1; }
+}
+#player-controls #btn-theater svg { fill:none; stroke:currentColor; }
