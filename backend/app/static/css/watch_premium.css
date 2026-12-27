@@ -220,25 +220,25 @@ video::cue {
 #player-controls .btn-ctrl:focus-visible { outline:2px solid #56e2bd; }
 #player-controls .seek-ten span { position:absolute; inset:0; display:grid; place-items:center; font:700 10px system-ui; padding-top:2px; }
 .seek-ten[data-seek="10"] svg { transform:scaleX(-1); }
-#player-controls .live-quality {
-    width:auto; height:30px; padding:0 10px; border-radius:7px; border:1px solid #70efd6a6;
-    background:#102d28c9; color:#81f4d5; font:700 13px system-ui;
+#player-controls .quality-stack { position:relative; display:flex; align-items:center; }
+#player-controls .quality-stack .live-quality {
+    position:absolute; left:50%; transform:translateX(-50%); bottom:calc(100% - 5px);
+    width:auto; height:16px; padding:0 4px; border-radius:4px; z-index:2;
+    border:1px solid #70efd680; background:#102d28; color:#96ffe3; font:700 10px/1 system-ui;
 }
+#player-controls .quality-stack .live-quality:hover { background:#20564b; }
 #player-controls .time-display { font:600 14px system-ui; font-variant-numeric:tabular-nums; white-space:nowrap; }
 #player-controls .volume-slider { accent-color:#56e2bd; }
 #player-menu-panel { background:#0b151bef; border-color:#ffffff30; max-height:min(54vh,36cqw); overscroll-behavior:contain; }
 #player-menu-panel .menu-item.active { background:#173831; color:#79f1d1; }
-.episode-option { display:flex; align-items:center; gap:12px; padding:10px; border-radius:10px; color:white; font-size:13px; text-decoration:none; overflow-wrap:anywhere; }
-.episode-option:hover,.episode-option:focus-visible { background:#234039; }
-.episode-option img { width:88px; aspect-ratio:16/9; object-fit:cover; border-radius:6px; }
 @container (max-width: 780px) {
     #player-controls .volume-slider, #player-controls #btn-pip { display:none!important; }
     #player-controls .btn-ctrl:not(.live-quality) { width:34px; height:36px; padding:3px; }
     #player-controls .btn-ctrl svg { width:22px; height:22px; }
     #player-controls .time-display { position:absolute; left:3%; bottom:68px; font-size:11px; pointer-events:none; }
     #player-controls { padding:39px 2% 6px; }
-    #player-controls .timeline-container { margin-bottom:8px; }
-    #player-controls .live-quality { font-size:11px; padding:0 5px; height:26px; }
+    #player-controls .timeline-container { margin-bottom:15px; }
+    #player-controls .quality-stack .live-quality { font-size:9px; padding:0 2px; height:14px; }
     #player-controls :is(.controls-left,.controls-right) { gap:0; }
     #player-menu-panel { bottom:46px; right:2%; max-height:min(65dvh,39cqw); }
     #player-controls .seek-ten span { font-size:8px; }

@@ -1,7 +1,6 @@
 """Watch Page Routes for viewer playback and owner/admin private previews."""
 import json
 import secrets
-import re
 import uuid
 from pathlib import Path
 from urllib.parse import quote
@@ -765,35 +764,10 @@ async def admin_video_preview_page(
 
     from app.services.embed_settings import get_all_embed_settings
     cfg = await get_all_embed_settings(db)
-    episodes = []
-    if video.episode_number is not None:
-        def episode_group(item):
-            if item.series_id or item.series_name:
-                return (item.series_id or item.series_name, item.season_id or item.season_number)
-            name = re.sub(r"^\s*[\d.]+\s*-\s*(?:\[[^\]]+\])?\s*", "", item.title)
-            match = re.match(r"(.+?)[ _.-]+S0*(\d+)E\d+", name, re.I)
-            if match:
-                return (re.sub(r"[ _.-]+", "", match[1]).casefold(), int(match[2]))
-            return item.folder_id
-
-        group = episode_group(video)
-        if group:
-            candidates = await db.scalars(select(Video).where(
-                Video.user_id == video.user_id, Video.folder_id == video.folder_id,
-                Video.trashed_at.is_(None), Video.status == VideoStatus.READY,
-                Video.active_generation_id.is_not(None), Video.episode_number.is_not(None),
-                Video.id != video.id,
-            ).order_by(Video.episode_number, Video.title))
-            episodes = [{"title": item.title, "admin_url": f"/admin/videos/{item.id}/watch",
-                         "episode_number": item.episode_number,
-                         "poster_url": f"/api/v1/admin/videos/{item.id}/poster" if item.poster_path else ""}
-                        for item in candidates if episode_group(item) == group][:100]
-
     return render_watch_template(
         title=video.title,
         share_id=video.share_id or "private-preview",
         admin_video_id=video.id,
-        more_episodes=episodes,
         skip_intro_seconds=cfg.get("default_skip_intro", 85),
         skip_outro_seconds=cfg.get("default_skip_outro", 0),
         playback_token=token,
