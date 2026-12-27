@@ -2127,3 +2127,47 @@ html[dir=ltr] .library-workspace .is-grid-view .drive-row[data-type="video"] .co
     .library-workspace .is-grid-view .drive-table { display: grid; }
     .library-workspace .is-grid-view tbody { display: contents; }
 }
+
+/* Library V3 */
+.library-workspace .scope-find:not([hidden]) {
+    display:flex; align-items:center; gap:10px; flex:1; min-width:0; max-width:440px;
+    padding-inline:13px; color:#aaa6be; border:1px solid #343443;
+    border-radius:10px; background:#101016; min-height:40px;
+}
+.scope-find:focus-within { outline:2px solid #977afe; }
+.library-workspace .scope-find input {
+    color:inherit; background:none; border:0; box-shadow:none; outline:none;
+    min-width:0; width:100%; font:inherit; padding:0;
+}
+.library-workspace .drive-table .library-group { display:none; }
+.library-workspace .is-grid-view .drive-table .library-group {
+    display:block; grid-column:1/-1; background:none; height:auto;
+}
+.library-workspace .is-grid-view .library-group td {
+    display:flex; align-items:center; gap:14px; white-space:nowrap; padding:6px 0 0;
+    border:none; background:none; font-size:16px; font-weight:700; color:#edeaf9;
+}
+.library-group td::after { content:""; height:1px; flex:1; background:#292834; }
+.library-workspace .is-grid-view .drive-row:not([data-type="video"]) {
+    background:linear-gradient(115deg,#191820,#252234); border-color:#38324e;
+}
+.library-workspace .is-grid-view .drive-row:not([data-type="video"]) .name-cell-wrap {
+    padding:20px 46px;
+}
+.library-workspace .is-grid-view .drive-row .name-icon-wrap {
+    background:#40335f; color:#c5abff; border-radius:12px;
+}
+.library-workspace .is-grid-view .drive-row:hover,
+.library-workspace .is-grid-view .drive-row.is-selected { border-color:#9877ff; }
+.library-workspace .is-grid-view .drive-row[data-type="video"] { background:#17171f; }
+.library-workspace .is-grid-view .name-primary { font-size:14px; line-height:1.55; }
+.library-workspace .name-subtitle { color:#afaec1; font-size:12px; }
+.library-workspace .drive-grid-poster img { transition:transform .22s ease; }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+    .library-preview-link:hover img { transform:scale(1.04); }
+}
+.library-workspace .drive-table tbody .drive-row.is-selected { background:#28213f; }
+@media(max-width:1100px) {
+    .library-workspace .library-toolbar { flex-wrap:wrap; }
+    .library-workspace .scope-find:not([hidden]) { max-width:none; flex-basis:100%; order:5; grid-column:1/-1; grid-row:4; }
+}

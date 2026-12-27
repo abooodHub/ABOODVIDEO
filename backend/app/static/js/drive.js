@@ -377,7 +377,11 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         return `/api/v1/drive/scope?${params.toString()}`;
     }
 
+    const scopeFind = document.getElementById('scopeFind');
+    let requestId = 0;
     async function loadScope(scopeId, scopeType, query, retainSelection = false) {
+        const request = ++requestId;
+        if (scopeId !== state.currentScopeId || scopeType !== state.currentScopeType) scopeFind.value = '';
         const nextScopeId = scopeId || 'root';
         const nextScopeType = scopeType || 'root';
         const nextQuery = query === undefined ? state.searchQuery : query;
@@ -391,6 +395,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
         try {
             const data = await apiRequest(scopeUrl());
+            if (request !== requestId) return null;
             if (state.contentFilter === 'trash' && state.page > Math.max(1, data.pages || 1)) {
                 state.page = Math.max(1, data.pages || 1);
                 return await loadScope(state.currentScopeId, state.currentScopeType);
@@ -590,6 +595,10 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             ];
         }
         let items = rawItems.map(it => normalizeItem(it)).filter(Boolean);
+        scopeFind.parentElement.hidden = isTrash;
+        const term = isTrash ? '' : scopeFind.value.trim().toLocaleLowerCase();
+        if (term) items = items.filter(item =>
+            [item.name, item.filename, item.series_name].some(value => value?.toLocaleLowerCase().includes(term)));
         if (!isTrash) items = sortItems(items, state.sortKey, state.sortAsc);
         const totalItems = isTrash ? (data.total_items ?? items.length) : items.length;
         const pageCount = Math.max(1, isTrash ? (data.pages || 1) : Math.ceil(items.length / state.pageSize));
@@ -612,7 +621,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         elements.tableBody.innerHTML = '';
         syncSelectAllCheckboxes();
         if (items.length === 0) {
-            const filtered = !isTrash && (state.contentFilter !== 'all' || state.searchQuery);
+            const filtered = !isTrash && (term || state.contentFilter !== 'all' || state.searchQuery);
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td colspan="10">
@@ -626,6 +635,11 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             `;
             elements.tableBody.appendChild(tr);
             tr.querySelector('#showAllEmptyResults')?.addEventListener('click', () => {
+                if (term) {
+                    scopeFind.value = '';
+                    renderExplorer(data);
+                    return;
+                }
                 state.searchQuery = '';
                 if (elements.searchInput) elements.searchInput.value = '';
                 setFilterScope('all', true);
@@ -634,7 +648,19 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             return;
         }
 
+        let previousGroup;
         state.visibleItems.forEach(item => {
+            const group = item.type === 'video' ? 'video' : 'container';
+            if (!isTrash && previousGroup !== group) {
+                const header = elements.tableBody.insertRow();
+                header.className = 'library-group';
+                const cell = header.insertCell();
+                cell.colSpan = 10;
+                const label = group === 'video' ? window.AVi18n.t('الفيديوهات والحلقات') : window.AVi18n.t('التنظيم');
+                const count = state.visibleItems.filter(entry => (entry.type === 'video') === (group === 'video')).length;
+                cell.textContent = label + '  ·  ' + count;
+                previousGroup = group;
+            }
             const tr = document.createElement('tr');
             tr.className = 'drive-row';
             tr.dataset.id = item.id;
@@ -708,7 +734,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                     const ep = item.episode_number ? `E${String(item.episode_number).padStart(2, '0')}` : '';
                     subtitleText = `${item.series_name} · ${s}${ep}`;
                 } else {
-                    subtitleText = item.filename || window.AVi18n.t('فيديو');
+                    subtitleText = [item.quality, item.duration_formatted, item.has_subtitles && window.AVi18n.t('الترجمة')].filter(Boolean).join(' · ') || window.AVi18n.t('فيديو');
                 }
             }
 
@@ -2216,6 +2242,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     // =========================================================================
 
     function setFilterScope(filterValue, preserveScope = false) {
+        scopeFind.value = '';
         state.contentFilter = filterValue;
         state.page = 1;
         closeAllDropdowns();
@@ -2350,6 +2377,11 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         });
 
         // Search Input
+        scopeFind.addEventListener('input', () => {
+            state.page = 1;
+            clearSelection();
+            if (state.currentData) renderExplorer(state.currentData);
+        });
         let searchTimer = null;
         if (elements.searchInput) elements.searchInput.addEventListener('input', (e) => {
             clearTimeout(searchTimer);
@@ -2920,8 +2952,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         }
         initEventListeners();
         let savedView;
-        try { savedView = localStorage.getItem(libraryViewKey); } catch { /* Use the list. */ }
-        setViewMode(savedView === 'grid' ? 'grid' : 'list', false);
+        try { savedView = localStorage.getItem(libraryViewKey); } catch { /* Use the grid. */ }
+        setViewMode(savedView === 'list' ? 'list' : 'grid', false);
         document.getElementById('btnDrawerCopyEmbedUrl')?.addEventListener('click', () => copyEmbed('url'));
         document.getElementById('btnDrawerCopyEmbedCode')?.addEventListener('click', () => copyEmbed('code'));
         const query = new URLSearchParams(window.location.search);
