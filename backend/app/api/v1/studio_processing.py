@@ -50,8 +50,9 @@ async def processing_heartbeat(
     key = f"studio:processing:{api_key.id}:{payload.episode_id}"
     pipe = cache.pipeline(transaction=False)
     pipe.set(key, json.dumps(record, ensure_ascii=False, separators=(",", ":")), ex=ttl)
-    pipe.zadd(PROCESSING_INDEX_KEY, {key: record["updated_at"]})
-    pipe.expire(PROCESSING_INDEX_KEY, 86400)
+    for index in (PROCESSING_INDEX_KEY, f"{PROCESSING_INDEX_KEY}:{api_key.user_id}"):
+        pipe.zadd(index, {key: record["updated_at"]})
+        pipe.expire(index, 86400)
     await pipe.execute()
     return {"ok": True}
 
@@ -83,8 +84,9 @@ async def device_sample(
     key = f"studio:device:{api_key.id}:{payload.studio_id}"
     pipe = cache.pipeline(transaction=False)
     pipe.set(key, json.dumps(dict(payload.model_dump(), updated_at=now)), ex=15)
-    pipe.zadd(DEVICE_INDEX, {key: now})
-    pipe.zremrangebyscore(DEVICE_INDEX, "-inf", now - 15)
-    pipe.expire(DEVICE_INDEX, 20)
+    for index in (DEVICE_INDEX, f"{DEVICE_INDEX}:{api_key.user_id}"):
+        pipe.zadd(index, {key: now})
+        pipe.zremrangebyscore(index, "-inf", now - 15)
+        pipe.expire(index, 20)
     await pipe.execute()
     return {"ok": True}

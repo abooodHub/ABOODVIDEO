@@ -232,8 +232,11 @@ async def list_local_studio_processing(
 ):
     """Return sanitized, short-lived Studio heartbeats; local paths are never stored."""
     now = int(time.time())
-    await cache.zremrangebyscore(PROCESSING_INDEX_KEY, "-inf", now - 86400)
-    keys = await cache.zrevrange(PROCESSING_INDEX_KEY, 0, 199)
+    scope = owner_scope(current_user)
+    processing_index = f"{PROCESSING_INDEX_KEY}:{scope}" if scope is not None else PROCESSING_INDEX_KEY
+    device_index = f"{DEVICE_INDEX}:{scope}" if scope is not None else DEVICE_INDEX
+    await cache.zremrangebyscore(processing_index, "-inf", now - 86400)
+    keys = await cache.zrevrange(processing_index, 0, 199)
     values = await cache.mget(keys) if keys else []
     items = []
     stale_keys = []
@@ -253,9 +256,9 @@ async def list_local_studio_processing(
             item["connection_state"] = "connected" if is_active and now - updated_at <= 15 else ("stale" if is_active else "terminal")
             items.append(item)
     if stale_keys:
-        await cache.zrem(PROCESSING_INDEX_KEY, *stale_keys)
+        await cache.zrem(processing_index, *stale_keys)
     connected = any(item.get("connection_state") == "connected" for item in items)
-    devices = await cache.zrevrange(DEVICE_INDEX, 0, 15)
+    devices = await cache.zrevrange(device_index, 0, 15)
     samples = await cache.mget(devices) if devices else []
     live = [json.loads(raw) for raw in samples if raw]
     return {"items": items, "total": len(items), "studio_connected": connected or bool(live), "devices": live}

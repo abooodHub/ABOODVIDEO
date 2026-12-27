@@ -5,7 +5,7 @@
 <p align="center"><img src="docs/assets/hero.svg" alt="ABOODVIDEO — ترجمة احترافية بدون حرق" width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Source 1.1.9" src="https://img.shields.io/badge/source-1.1.9-65dfc7?style=flat-square&labelColor=10212b"></a>
+  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Source 1.2.0" src="https://img.shields.io/badge/source-1.2.0-65dfc7?style=flat-square&labelColor=10212b"></a>
   <a href="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml"><img alt="Project checks" src="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-8aa8ba?style=flat-square&labelColor=10212b"></a>
   <img alt="Windows desktop and self-hosted platform" src="https://img.shields.io/badge/Windows_Studio_%2B_Self--hosted_Platform-10212b?style=flat-square">
@@ -45,7 +45,7 @@
 
 تُراجع صلاحية مشاهدة الوسائط المحمية بالاعتماد على PostgreSQL عند كل طلب. يستخدم Redis للبيانات التي يمكن إعادة بنائها بأمان، ولا تُقبل قرارات تفويض قديمة بعد استعادتها.
 
-No public homepage or catalog. Empty HTTP 404 responses for `/`, `/browse` and `/watch/`; valid `/watch/<id>` and embed links retain their playback authorization, including PRIVATE protection. No deployment address or external partner is preconfigured.
+تعرض المسارات العامة الفارغة مثل `/` و`/browse` و`/watch/` استجابة 404. استخدم رابط مشاهدة صالحًا أو صفحة الإدارة `/admin`.
 
 <p align="center"><img src="docs/assets/workflow.gif" alt="Prepare → package → resumable upload → authorized playback" width="100%"></p>
 
@@ -53,7 +53,7 @@ No public homepage or catalog. Empty HTTP 404 responses for `/`, `/browse` and `
 
 لقطات من الواجهات الفعلية باستخدام بيانات توضيحية محلية، بلا دومينات أو حسابات أو وسائط مستخدمين. الأرقام والعناوين في الصور أمثلة فقط.
 
-Actual interfaces rendered with offline synthetic data. Images are demonstrations, not production measurements.
+تعرض الصور أمثلة من الواجهة ببيانات تجريبية محلية.
 
 ### لوحة الإدارة / Platform dashboard
 
@@ -72,9 +72,9 @@ Actual interfaces rendered with offline synthetic data. Images are demonstration
 
 ## البداية السريعة / Quick start
 
-### Platform — local installation
+### تثبيت المنصة محليًا
 
-Install Docker with Compose **2.24.4+** and Python **3.12**, then clone this repository:
+ثبّت Docker مع Compose بإصدار 2.24.4 أو أحدث وPython 3.12، ثم شغّل الأوامر التالية.
 
 ```sh
 git clone https://github.com/abooodHub/ABOODVIDEO.git
@@ -84,15 +84,15 @@ python3 scripts/install_platform.py --ready-only --start
 
 هذا المثال لتثبيت محلي جديد دون دومين، ويستقبل فيديوهات HLS/MP4 الجاهزة. ينشئ المثبّت أسرارًا خاصة ويطلب إنشاء حساب المالك. افتح `/admin` على العنوان الذي يعرضه المثبّت.
 
-For a new local installation accepting prepared HLS/MP4. The installer creates private secrets and prompts for an owner account. Omit `--ready-only` to enable server conversion workers. For internet hosting, configure your own hostname and automatic HTTPS as described in [Installation](docs/INSTALLATION.md). Existing configuration is never overwritten.
+يجهز هذا الأمر خادمًا جديدًا لاستقبال HLS وMP4 الجاهزة ويطلب إنشاء حساب مالك. احذف الخيار `--ready-only` لتشغيل التحويل على الخادم. راجع [دليل التثبيت](docs/INSTALLATION.md) لتفعيل HTTPS على نطاقك.
 
-### Studio — Windows
+### برنامج Studio على Windows
 
-تظل ملفات الإصدار السابق متاحة عبر [ZIP](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/ABOODVIDEO-Studio-1.1.1-windows-x64-portable.zip) و[Setup](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/ABOODVIDEO-Studio-Setup-v1.1.1.exe) و[البصمات](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/SHA256SUMS.txt). جُهز Studio 1.1.2 محلياً كملف ZIP محمول غير موقع.
+[Studio 1.2.0 · Windows x64 · ZIP / Setup / SHA256SUMS](https://github.com/abooodHub/ABOODVIDEO/releases/tag/v1.2.0)
 
-Download the Windows portable ZIP or setup package from [Releases](https://github.com/abooodHub/ABOODVIDEO/releases). Configure **your own server URL** and Studio API key in Settings. A new installation has no server address saved.
+نزّل الحزمة المحمولة أو المثبّت، ثم أدخل عنوان خادمك ومفتاح Studio من الإعدادات. احتفظ بالمفتاح في جهازك ولا تشاركه.
 
-To run from source:
+للتشغيل من المصدر استخدم الأوامر التالية.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -100,17 +100,17 @@ py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m studio.main
 ```
 
-Install FFmpeg/FFprobe and the Microsoft WebView2 Runtime for source execution. See [development and builds](docs/DEVELOPMENT.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+ثبّت FFmpeg وFFprobe وMicrosoft WebView2 Runtime. راجع [دليل بناء البرنامج](docs/DEVELOPMENT.md).
 
-## المشغل والعمليات في 1.1.9
+## المشغل والعمليات في 1.2.0
 
 يدعم المشغل اختيار الجودة والترجمة واستكمال المشاهدة وتخطي المقدمة والنهاية الاختياري والانتقال للحلقة التالية. تنشئ عمليات التحويل الجديدة معاينات شريط الوقت عند نجاح FFmpeg. تحتاج الفيديوهات القديمة إلى إعادة معالجة للحصول على المعاينات. تُضبط الإعدادات الافتراضية من لوحة الإدارة.
 
 يدعم طابور التحويل أولويات من 0 إلى 10 ويعرض حجم المصدر والمخرجات المنشورة في تفاصيل المهمة. تعرض اللوحة جلسات المشاهدة الحديثة واستهلاك المعالج والذاكرة وبطاقة NVIDIA عند إتاحتها لحاوية الواجهة. تحتاج إحصائيات الدول إلى ترويسة جغرافية موثوقة. بيانات الباندويث المبلّغ عنها من المشغل تقديرية.
 
-يدعم Studio 1.1.2 الترميز المحلي بكرت متوافق ورفع الحزم الجاهزة. لم يُضمّن عامل GPU بعيد يوزع عليه الخادم المهام في هذا الإصدار.
+يدعم Studio 1.2.0 الترميز المحلي بكرت متوافق ورفع الحزم الجاهزة. لم يُضمّن عامل GPU بعيد يوزع عليه الخادم المهام في هذا الإصدار.
 
-## Architecture
+## بنية المنصة
 
 ```mermaid
 flowchart LR
@@ -127,9 +127,9 @@ flowchart LR
     Storage --> Player[Authorized player / embed]
 ```
 
-## Documentation
+## التوثيق
 
-| Guide | Contents |
+| الدليل | المحتوى |
 | --- | --- |
 | [Installation](docs/INSTALLATION.md) | New server, HTTPS, owner account, upgrades and Windows prerequisites |
 | [Deployment modes](docs/DEPLOYMENT_MODES.md) | Server conversion versus prepared-media imports |
@@ -141,12 +141,12 @@ flowchart LR
 | [GitHub publication](docs/GITHUB_PUBLICATION.md) | Clean source export, secret checks and PR workflow |
 | [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) | Reporting issues and contributing changes |
 
-## Release status
+## حالة الإصدار
 
-Platform source is **1.1.9**. Studio keeps its own version metadata; do not infer or change it from the Platform version. Automated tests and Windows portable-launch checks are documented with their scope and limitations in [Current state](docs/CURRENT_STATE.md). The project executable and installer are **unsigned**. A clean Windows installer / upgrade / uninstall cycle, including a machine without WebView2, remains unverified.
+الإصدار 1.2.0 للموقع وStudio. ملفات Windows غير موقّعة. راجع [خطوات النشر والاستعادة](docs/OPERATIONS_V3.md) قبل فتح الموقع للإنترنت.
 
-Runtime databases, media, private settings, local backups and development history are excluded from this repository. The screenshot generator uses offline fixtures only; [regenerate the gallery](scripts/generate_documentation_visuals.py) without accessing a deployment.
+احفظ قواعد البيانات والوسائط والإعدادات والنسخ الاحتياطية خارج المستودع. يستخدم [مولد صور التوثيق](scripts/generate_documentation_visuals.py) بيانات تجريبية محلية.
 
-## License
+## الترخيص
 
 [MIT](LICENSE) © 2026 abood. Bundled third-party components retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

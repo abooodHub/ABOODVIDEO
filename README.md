@@ -5,7 +5,7 @@
 <p align="center"><img src="docs/assets/hero.svg" alt="ABOODVIDEO — Styled subtitles. No burn-in." width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Source 1.1.9" src="https://img.shields.io/badge/source-1.1.9-65dfc7?style=flat-square&labelColor=10212b"></a>
+  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Source 1.2.0" src="https://img.shields.io/badge/source-1.2.0-65dfc7?style=flat-square&labelColor=10212b"></a>
   <a href="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml"><img alt="Project checks" src="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-8aa8ba?style=flat-square&labelColor=10212b"></a>
   <img alt="Arabic and English" src="https://img.shields.io/badge/languages-Arabic_RTL_%2B_English_LTR-10212b?style=flat-square">
@@ -90,7 +90,7 @@ For a new local installation accepting prepared HLS/MP4. The installer creates p
 
 ### Studio — Windows
 
-The previous published [Studio 1.1.1 portable ZIP](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/ABOODVIDEO-Studio-1.1.1-windows-x64-portable.zip), [Setup](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/ABOODVIDEO-Studio-Setup-v1.1.1.exe) and [checksums](https://github.com/abooodHub/ABOODVIDEO/releases/download/v1.1.8-final3-rc4/SHA256SUMS.txt) remain available. Studio 1.1.2 is prepared locally as an unsigned portable ZIP.
+[Studio 1.2.0 · Windows x64 · ZIP / Setup / SHA256SUMS](https://github.com/abooodHub/ABOODVIDEO/releases/tag/v1.2.0)
 
 Download the portable ZIP or setup package from [Releases](https://github.com/abooodHub/ABOODVIDEO/releases). Configure **your own server URL** and Studio API key in Settings. A new installation has no server address saved.
 
@@ -104,13 +104,13 @@ py -3.12 -m venv .venv
 
 Install FFmpeg/FFprobe and Microsoft WebView2 Runtime for source execution. See [development and builds](docs/DEVELOPMENT.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
-## Playback and operations in 1.1.9
+## Playback and operations in 1.2.0
 
 The player supports quality and subtitle selection, saved playback position, intro and optional outro skipping, and next-episode navigation. New server transcodes generate seek-preview sprites when FFmpeg succeeds. Existing videos need reprocessing to acquire previews. Player defaults are managed in the administration settings.
 
 The processing queue supports priorities from 0 to 10 and displays source and published rendition sizes in job details. The dashboard shows recent active playback sessions, CPU and memory readings, and NVIDIA utilization when available to the API container. Country statistics require a trusted geographic header. Bandwidth figures based on player reporting are estimates.
 
-Studio 1.1.2 can encode locally with a supported GPU and upload prepared packages. A remotely dispatched Studio GPU worker is not included in this release.
+Studio 1.2.0 can encode locally with a supported GPU and upload prepared packages. A remotely dispatched Studio GPU worker is not included in this release.
 
 ## Architecture
 
@@ -146,7 +146,7 @@ flowchart LR
 
 ## Release status
 
-Platform source is **1.1.9**. Studio keeps its own version metadata; do not infer or change it from the Platform version. Automated tests and Windows portable-launch checks are documented with their scope and limitations in [Current state](docs/CURRENT_STATE.md). The project executable and installer are **unsigned**. A clean Windows installer / upgrade / uninstall cycle, including a machine without WebView2, remains unverified.
+Platform and Studio 1.2.0 ship unsigned Windows binaries. Review the [deployment and recovery checklist](docs/OPERATIONS_V3.md) before exposing the site to the Internet.
 
 Runtime databases, media, private settings, local backups and development history are excluded from this repository. The screenshot generator uses offline fixtures only; [regenerate the gallery](scripts/generate_documentation_visuals.py) without accessing a deployment.
 

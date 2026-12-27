@@ -1,5 +1,13 @@
 # Release notes
 
+## 1.2.0 — V3 interface
+
+- Refresh the library, media details, player and Studio with the AV visual identity.
+- Surface Studio hardware metrics independently from server metrics.
+- Report HLS payload bytes, scoped viewer activity and playback trends.
+- Fix widescreen quality labels, seeking, paused playback accounting and package size summaries.
+- Keep database revision 0021. See [operations](docs/OPERATIONS_V3.md) for backup and release gates.
+
 ## 1.1.9 — 2026-12-18
 
 - Add seek-preview sprites for new server transcodes, optional outro skipping and next-episode navigation.

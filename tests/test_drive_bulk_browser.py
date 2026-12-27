@@ -215,6 +215,7 @@ def test_drive_partial_trash_keeps_failed_row_selected():
 
         page.route("**/*", route_request)
         page.goto("http://drive-partial.test/preview", wait_until="networkidle")
+        page.locator("#btnViewList").click()
         page.locator("#selectAllCheckbox").check()
         page.locator("#btnMultiTrash").click()
         page.locator("#btnConfirmDelete").click()
