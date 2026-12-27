@@ -200,8 +200,8 @@ body.abv-interface .dash-summary-item:nth-child(4) { --metric:#53dda4; }
 .v3-views h2 { font-size:17px; margin:0; }
 .v3-views select { background:#222228; color:#dddce8; padding:5px 9px; border:1px solid #383843; border-radius:7px; font:inherit; font-size:13px; }
 #periodTotal { font:700 28px system-ui; }
-#viewBars { display:flex; justify-content:space-around; align-items:end; height:100px; gap:5px; margin:12px 0 8px; background:repeating-linear-gradient(to top,#ffffff10 0 1px,transparent 1px 25px); }
-#viewBars meter { writing-mode:vertical-lr; direction:rtl; appearance:none; border:0; background:#252430; border-radius:5px; width:min(7%,32px); height:100%; }
+#viewBars { display:flex; justify-content:space-around; align-items:end; height:100px; gap:clamp(2px,.3vw,5px); margin:12px 0 8px; background:repeating-linear-gradient(to top,#ffffff10 0 1px,transparent 1px 25px); }
+#viewBars meter { writing-mode:vertical-lr; direction:rtl; appearance:none; border:0; background:#252430; border-radius:5px; min-width:0; flex:1 1 0; max-width:32px; width:0; height:100%; }
 #viewBars meter::-webkit-meter-bar { background:#252430; border:0; border-radius:5px; }
 #viewBars meter::-webkit-meter-optimum-value { background:linear-gradient(#b097ff,#7653dc); border-radius:5px; }
 #viewBars meter::-moz-meter-bar { background:#9576fa; }
