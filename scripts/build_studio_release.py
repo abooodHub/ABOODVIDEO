@@ -84,7 +84,7 @@ def validate_payload(folder, version, numeric):
                 '_internal/webview/lib/Microsoft.Web.WebView2.WinForms.dll',
                 '_internal/webview/lib/runtimes/win-x64/native/WebView2Loader.dll',
                 '_internal/studio/web/static/js/studio_v3.js', '_internal/studio/web/static/css/studio_v3.css',
-                '_internal/studio/web/templates/index_v3.html', '_internal/app.ico']
+                '_internal/studio/web/static/aboodvideo.svg', '_internal/studio/web/templates/index_v3.html', '_internal/app.ico']
     required += ['_internal/licenses/ffmpeg/LICENSE.txt',
                  '_internal/licenses/project/LICENSE', '_internal/licenses/project/THIRD_PARTY_NOTICES.md']
     required += ['_internal/shared/i18n/en.json', '_internal/shared/i18n/web/runtime.js',

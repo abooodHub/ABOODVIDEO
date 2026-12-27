@@ -1,5 +1,5 @@
 """ABOODVIDEO Platform Backend Package."""
-__version__ = "1.1.9"
+__version__ = "1.2.0"
 
 # Source runs from backend/ and container runs from /app both resolve the same
 # shared UI package. Containers already place it on their normal module path.
