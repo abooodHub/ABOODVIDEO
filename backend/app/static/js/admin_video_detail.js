@@ -197,7 +197,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const specDuration = document.getElementById('spec-duration');
         if (specDuration) specDuration.textContent = durationText;
 
+        const sourceLabel = video.studio_package ? window.AVi18n.t('حزمة Studio') : window.AVi18n.t('المصدر');
         const specSize = document.getElementById('spec-size');
+        if (video.studio_package && specSize) specSize.parentElement.querySelector('.kpi-label').textContent = sourceLabel;
         if (specSize) specSize.textContent = fmtBytes(video.source_size_bytes);
 
         const specSubs = document.getElementById('spec-subtitles');
@@ -285,12 +287,18 @@ document.addEventListener('DOMContentLoaded', () => {
         // Media
         const media = document.getElementById('media-grid');
         media.replaceChildren();
-        dtPair(media, window.AVi18n.t('ملف المصدر'), video.source_filename);
-        dtPair(media, window.AVi18n.t('أبعاد المصدر'), video.source_resolution_width ? `${video.source_resolution_width}×${video.source_resolution_height}` : window.AVi18n.t('غير معروف'));
-        dtPair(media, window.AVi18n.t('الكوديك'), video.source_codec || window.AVi18n.t('غير معروف'));
-        dtPair(media, window.AVi18n.t('معدل البت'), video.source_bitrate ? `${Math.round(video.source_bitrate / 1000)} kbps` : window.AVi18n.t('غير معروف'));
-        dtPair(media, window.AVi18n.t('المدة'), video.source_duration_seconds ? window.AVi18n.tpl`${Math.round(video.source_duration_seconds)} ثانية` : window.AVi18n.t('غير معروف'));
-        dtPair(media, window.AVi18n.t('حجم المصدر'), fmtBytes(video.source_size_bytes));
+        if (video.studio_package) {
+            dtPair(media, sourceLabel, video.source_filename);
+            dtPair(media, window.AVi18n.t('الحجم على القرص'), fmtBytes(video.source_size_bytes));
+            dtPair(media, window.AVi18n.t('المدة'), fmtDuration(video.source_duration_seconds));
+        } else {
+            dtPair(media, window.AVi18n.t('ملف المصدر'), video.source_filename);
+            dtPair(media, window.AVi18n.t('أبعاد المصدر'), video.source_resolution_width ? `${video.source_resolution_width}×${video.source_resolution_height}` : window.AVi18n.t('غير معروف'));
+            dtPair(media, window.AVi18n.t('الكوديك'), video.source_codec || window.AVi18n.t('غير معروف'));
+            dtPair(media, window.AVi18n.t('معدل البت'), video.source_bitrate ? `${Math.round(video.source_bitrate / 1000)} kbps` : window.AVi18n.t('غير معروف'));
+            dtPair(media, window.AVi18n.t('المدة'), video.source_duration_seconds ? window.AVi18n.tpl`${Math.round(video.source_duration_seconds)} ثانية` : window.AVi18n.t('غير معروف'));
+            dtPair(media, window.AVi18n.t('حجم المصدر'), fmtBytes(video.source_size_bytes));
+        }
 
         const rendTbody = document.getElementById('renditions-tbody');
         rendTbody.replaceChildren();
@@ -306,7 +314,7 @@ document.addEventListener('DOMContentLoaded', () => {
             row.append(el('strong', kind), el('bdi', name || '—'), el('bdi', fmtBytes(bytes)));
             files.append(row);
         }
-        asset(window.AVi18n.t('المصدر'), video.source_filename, video.source_size_bytes);
+        asset(sourceLabel, video.source_filename, video.source_size_bytes);
         if (qualities.length) {
             const maxSize = Math.max(1, ...qualities.map(r => r.size_bytes || 0));
             for (const r of qualities) {
@@ -316,10 +324,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     el('td', r.width && r.height ? r.width + '×' + r.height : '—'),
                     el('td', r.codec || '—'),
                     el('td', r.bitrate ? `${Math.round(r.bitrate / 1000)} kbps` : '—'),
-                    el('td', fmtBytes(r.size_bytes)),
+                    el('td', fmtBytes(r.size_bytes || null)),
                 );
                 const label = r.quality === '2160p' ? '4K' : r.quality;
-                asset('HLS', label + ' · ' + (r.codec || '—'), r.size_bytes);
+                asset('HLS', label + ' · ' + (r.codec || '—'), r.size_bytes || null);
                 const button = el('button', '', ['quality-choice']);
                 button.type = 'button';
                 button.setAttribute('aria-pressed', 'false');
@@ -327,7 +335,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 bar.max = maxSize;
                 bar.value = r.size_bytes || 0;
                 bar.setAttribute('aria-hidden', 'true');
-                button.append(el('strong', label), el('bdi', fmtBytes(r.size_bytes)), bar);
+                button.append(el('strong', label), el('bdi', fmtBytes(r.size_bytes || null)), bar);
                 button.addEventListener('click', () => {
                     const selected = button.getAttribute('aria-pressed') !== 'true';
                     for (const option of picker.children) option.setAttribute('aria-pressed', String(selected && option === button));
@@ -449,10 +457,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const storage = document.getElementById('storage-grid');
         storage.replaceChildren();
         const renditionsSize = (video.available_renditions || []).reduce((sum, r) => sum + (r.size_bytes || 0), 0);
-        dtPair(storage, window.AVi18n.t('المصدر'), fmtBytes(video.source_size_bytes));
-        dtPair(storage, window.AVi18n.t('ملفات HLS'), fmtBytes(video.renditions_size_bytes ?? renditionsSize));
-        dtPair(storage, window.AVi18n.t('المصدر ومخرجات البث'), fmtBytes(video.stored_total_size_bytes ?? (video.source_size_bytes + renditionsSize)));
-        if (renditionsSize && video.rendition_savings_percent != null) {
+        dtPair(storage, sourceLabel, fmtBytes(video.source_size_bytes));
+        dtPair(storage, window.AVi18n.t('ملفات HLS'), qualities.some(r => !r.size_bytes) ? "—" : fmtBytes(video.renditions_size_bytes ?? renditionsSize));
+        if (!video.studio_package && !qualities.some(r => !r.size_bytes)) dtPair(storage, window.AVi18n.t('المصدر ومخرجات البث'), fmtBytes(video.stored_total_size_bytes ?? (video.source_size_bytes + renditionsSize)));
+        if (renditionsSize && qualities.every(r => r.size_bytes) && video.rendition_savings_percent != null) {
             dtPair(storage, window.AVi18n.t('توفير مخرجات HLS مقارنة بالمصدر'), `${video.rendition_savings_percent}%`);
         }
 

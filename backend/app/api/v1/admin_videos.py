@@ -18,6 +18,7 @@ from app.core.redis import get_redis
 from app.core.config import settings
 from app.core.logging import logger
 from app.models.user import User
+from app.models.package import PackageFile, PackageUploadSession
 from app.models.video import Video, VideoStatus, VideoVisibility, VideoRendition, TranscodeJob, TranscodeJobStatus
 from app.models.upload import UploadSession, UploadSessionStatus
 from app.security.auth import require_owner_or_admin, record_audit_log
@@ -453,6 +454,7 @@ async def get_admin_video_poster(
 
 
 class VideoDetailItem(VideoListItem):
+    studio_package: bool = False
     fonts: List[dict] = Field(default_factory=list)
 
 
@@ -475,7 +477,7 @@ async def get_video(
 
     from app.services.drive_service import DriveService
     eff_allowed = await DriveService.get_effective_download_policy(db, video)
-    return VideoDetailItem(
+    detail = VideoDetailItem(
         **serialize_video(video, effective_download_allowed=eff_allowed).model_dump(),
         fonts=[
             {"family": font.family_name, "name": font.filename, "size": font.size_bytes}
@@ -483,6 +485,32 @@ async def get_video(
             if font.generation_id is None or font.generation_id == video.active_generation_id
         ],
     )
+    # Studio records the package total as the source size, including its HLS tracks.
+    if video.active_generation_id and (video.source_filename or "").startswith("studio_package_"):
+        detail.studio_package = True
+        detail.stored_total_size_bytes = video.source_size_bytes
+        detail.rendition_savings_percent = None
+        if any(not item["size_bytes"] for item in detail.available_renditions):
+            # Older imports left rendition sizes unset. Aggregate the active manifest only.
+            directory = func.split_part(PackageFile.relative_path, "/", 1)
+            rows = await db.execute(
+                select(directory, func.sum(PackageFile.expected_size))
+                .join(PackageUploadSession, PackageUploadSession.id == PackageFile.package_session_id)
+                .where(
+                    PackageUploadSession.video_id == video.id,
+                    PackageUploadSession.target_generation_id == video.active_generation_id,
+                    PackageUploadSession.status == "READY",
+                    PackageFile.status == "COMPLETED",
+                )
+                .group_by(directory)
+            )
+            sizes = {name: int(size) for name, size in rows}
+            for item in detail.available_renditions:
+                if not item["size_bytes"] and item["quality"] in sizes:
+                    item["size_bytes"] = sizes[item["quality"]]
+            detail.renditions_size_bytes = sum(item["size_bytes"] or 0 for item in detail.available_renditions)
+    return detail
+
 
 
 @router.patch("/{video_id}", response_model=VideoListItem)
