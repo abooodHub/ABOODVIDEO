@@ -2353,5 +2353,6 @@
   "مسح السجل": "Clear history",
   "للتحويل بكرت جهازك، ابدأ المهمة في Studio ثم تابعها في مركز الرفع والتحويل.": "For local GPU encoding, start a job in Studio and track it in the upload and conversion center.",
   "Studio متصل وجاهز لاستقبال تحديثات المهام": "Studio connected. Waiting for job updates.",
-  "افتح Studio على جهاز التحويل لعرض الاستهلاك المباشر.": "Open Studio on the encoding device to see live usage."
+  "افتح Studio على جهاز التحويل لعرض الاستهلاك المباشر.": "Open Studio on the encoding device to see live usage.",
+  "وضع السينما (T)": "Cinema mode (T)"
 }
