@@ -322,3 +322,48 @@
     pointer-events: none;
     transform: translateY(10px);
 }
+
+/* Lagoon audience and transfer reports */
+.pulse-panel { padding:20px 24px; border:1px solid #22605b; border-radius:16px; background:linear-gradient(115deg,#101f25,#103435); margin-bottom:16px; }
+.pulse-panel .panel-header,.analytics-panel-card .panel-header { display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; align-items:center; }
+#live-state { font-size:12px; color:#85f4d1; }
+.pulse-values { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+.pulse-values div { display:grid; gap:5px; align-content:start; }
+.pulse-values span { font-size:14px; }
+.pulse-values strong { color:#e2fffb; font:700 clamp(18px,2vw,30px) system-ui; text-align:start; width:fit-content; overflow-wrap:anywhere; }
+.pulse-values small,.trend-dates,#live-videos { color:#adbfca; font-size:12px; }
+.analytics-panels-row.trend-row { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:16px; }
+.analytics-panel-card { min-width:0; }
+.analytics-panel-card .form-select { width:auto; max-width:100%; }
+#trend-bars { display:flex; gap:clamp(2px,.35vw,7px); height:130px; margin-block:14px 8px; }
+#trend-bars button { position:relative; padding:0; background:#1b343b; flex:1; min-width:0; border:0; border-radius:5px; cursor:pointer; }
+#trend-bars span { position:absolute; inset:auto 0 0; border-radius:5px; background:linear-gradient(#62eec8,#078f88); }
+#trend-bars .picked { outline:1px solid #70f8d4; }
+#trend-readout,.report-title:hover,#live-videos strong { color:#65ecc9; }
+.trend-dates,#live-videos a { display:flex; align-items:center; gap:10px; justify-content:space-between; }
+.trend-dates { margin-bottom:14px; }
+#live-videos { padding:12px; margin:14px 0 20px; background:#0c191e; border-radius:10px; }
+#live-videos a { padding-block:5px; }
+#live-videos bdi { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.audience-row { display:grid; grid-template-columns:minmax(55px,24%) minmax(20px,1fr) auto; align-items:center; gap:10px; margin-block:14px; font-size:13px; overflow-wrap:anywhere; }
+.analytics-panel-card progress { display:block; width:100%; min-width:0; height:7px; appearance:none; border:0; border-radius:8px; overflow:hidden; background:#233942; accent-color:#41e7c1; }
+.analytics-panel-card progress::-webkit-progress-bar { background:#233942; }
+.analytics-panel-card progress::-webkit-progress-value { background:#41e7c1; border-radius:8px; }
+.analytics-panel-card progress::-moz-progress-bar { background:#41e7c1; }
+.geo-map-layout[hidden] { display:none; }
+#country-bars { max-height:210px; overflow:auto; }
+#analytics-videos-table .report-title { font-weight:600; }
+#analytics-videos-table .badge-views,.referrer-stats .badge-views { background:#153c3c; color:#8df7da; }
+@media(max-width:960px) {
+    .analytics-panels-row.trend-row { grid-template-columns:minmax(0,1fr); }
+    .pulse-values { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .pulse-panel { padding:16px; }
+}
+@media(max-width:650px) {
+    .analytics-actions { flex-wrap:wrap; }
+    .analytics-panels-row { display:grid; grid-template-columns:minmax(0,1fr); }
+    .analytics-panel-card { padding:15px; }
+    .analytics-panel-card .table-responsive { overflow-x:auto; }
+    #analytics-videos-table { min-width:690px; }
+    .trend-dates { font-size:10px; }
+}

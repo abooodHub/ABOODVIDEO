@@ -130,6 +130,7 @@ class TestAdminAnalytics(unittest.IsolatedAsyncioTestCase):
             MagicMock(all=MagicMock(return_value=[("mobile", 65), ("desktop", 35)])), # devices
             MagicMock(all=MagicMock(return_value=[])), # top_videos
             MagicMock(scalar_one_or_none=MagicMock(return_value="1080p")), # highest ready rendition
+            MagicMock(all=MagicMock(return_value=[(0, 85, 50000000)])), # timeline
         ]
         mock_db.execute.side_effect = call_returns
 
@@ -138,6 +139,9 @@ class TestAdminAnalytics(unittest.IsolatedAsyncioTestCase):
 
         overview = await get_analytics_overview(days=30, db=mock_db, current_user=mock_user)
 
+        self.assertEqual(sum(x["bytes"] for x in overview["timeline"]), 50000000)
+        self.assertEqual(sum(x["views"] for x in overview["timeline"]), 85)
+        self.assertEqual(overview["popular_quality"], "1080p")
         self.assertIn("kpis", overview)
         self.assertEqual(overview["kpis"]["views"], 85)
         self.assertEqual(overview["kpis"]["lifetime_views"], 120)

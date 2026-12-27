@@ -53,6 +53,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     }
 
     let hls = null;
+    let fragmentBytes = 0;
     let isNativeHLS = false;
     let controlsTimeout = null;
     let jassubInstance = null;
@@ -368,7 +369,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 hls.on(Hls.Events.FRAG_LOADED, (event, data) => {
                     if (!data || !data.frag || !data.stats) return;
                     const stats = data.stats;
-                    const bytes = stats.total || stats.loaded || 0;
+                    const bytes = data.payload?.byteLength || stats.loaded || stats.total || 0;
+                    fragmentBytes += bytes;
                     const dtMs = (stats.tload && stats.tfirst) ? (stats.tload - stats.tfirst) : ((stats.tload - stats.trequest) || 100);
                     const dtSec = Math.max(dtMs / 1000, 0.05);
                     const throughputBps = (bytes * 8) / dtSec;
@@ -623,7 +625,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             if (bigPlayBtn) { bigPlayBtn.classList.add('hidden'); bigPlayBtn.style.display = 'none'; }
             if (playBtn) playBtn.setAttribute('title', window.AVi18n.t('إيقاف مؤقت (Space/K)'));
             showControls();
-            trackAnalytics('start');
+
         });
 
         video.addEventListener('pause', () => {
@@ -1121,12 +1123,31 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         // Advanced Diagnostics Panel (QoE telemetry)
         initDiagnostics();
 
-        // Periodic Heartbeat Analytics
-        setInterval(() => {
-            if (!video.paused) {
-                trackAnalytics('heartbeat', 15.0);
+        // Track actual playing time, excluding seeks, pauses and rebuffering.
+        let playingSince = null;
+        let started = false;
+        function flushWatch(stop = false) {
+            if (!started) return;
+            const now = performance.now();
+            const seconds = playingSince === null ? 0 : (now - playingSince) / 1000;
+            playingSince = stop || playingSince === null ? null : now;
+            if (seconds > 0 || fragmentBytes > 0) trackAnalytics('heartbeat', seconds);
+        }
+        video.addEventListener('playing', () => {
+            playingSince ??= performance.now();
+            if (!started) {
+                started = true;
+                trackAnalytics('start');
             }
-        }, 15000);
+        });
+        for (const event of ['waiting','seeking','pause','ended']) {
+            video.addEventListener(event, () => flushWatch(true));
+        }
+        video.addEventListener('seeked', () => {
+            if (!video.paused && video.readyState >= 3) playingSince ??= performance.now();
+        });
+        window.addEventListener('pagehide', () => flushWatch(true));
+        setInterval(() => { if (!video.paused) flushWatch(); }, 10000);
     }
 
     function initMenus(video, container, controls, showControls) {
@@ -1843,10 +1864,10 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         // 2. Detect device type
         const ua = navigator.userAgent || '';
         let deviceType = 'desktop';
-        if (/Mobi|Android|iPhone|iPod/i.test(ua)) {
-            deviceType = 'mobile';
-        } else if (/iPad|Tablet/i.test(ua)) {
+        if (/iPad|Tablet|Android(?!.*Mobile)/i.test(ua)) {
             deviceType = 'tablet';
+        } else if (/Mobi|Android|iPhone|iPod/i.test(ua)) {
+            deviceType = 'mobile';
         }
 
         // 3. Detect referrer / embedding domain
@@ -1857,21 +1878,18 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             referrer = '';
         }
 
-        // 4. Estimate bytes received during this interval based on current level bitrate
-        let estBytes = 0;
-        if (dur > 0 && typeof hls !== 'undefined' && hls && hls.levels && hls.currentLevel >= 0 && hls.levels[hls.currentLevel]) {
-            const br = hls.levels[hls.currentLevel].bitrate || 2500000;
-            estBytes = Math.round((br / 8) * dur);
-        }
-
+        // Count HLS payload bytes once. Native playback does not expose fragment sizes.
+        const received = fragmentBytes;
+        fragmentBytes = 0;
         fetch(getPlaybackEndpoint('event'), {
+            keepalive: true,
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 event: eventType,
                 position: video ? video.currentTime : 0.0,
                 duration: dur,
-                bytes_received: estBytes,
+                bytes_received: received,
                 quality: qualityLabel,
                 device_type: deviceType,
                 referrer: referrer

@@ -686,6 +686,7 @@ async def _track_event(
     video: Video,
     body: PlaybackEventRequest,
     viewer_key: str,
+    traffic_cache=None,
 ) -> dict:
     """Privacy-conscious viewer playback analytics tracking."""
     client_ip = get_real_client_ip(request)
@@ -764,7 +765,20 @@ async def _track_event(
             .values(view_count=Video.view_count + 1)
         )
 
+    owner_id = video.user_id if traffic_cache is not None else None
     await db.commit()
+    if traffic_cache is not None and body.bytes_received and body.bytes_received > 0:
+        try:
+            pipe = traffic_cache.pipeline(transaction=False)
+            for scope in ("all", owner_id):
+                if scope is None:
+                    continue
+                key = f"analytics:traffic:{scope}:{int(now.timestamp()) // 5}"
+                pipe.incrby(key, body.bytes_received)
+                pipe.expire(key, 60)
+            await pipe.execute()
+        except RedisError:
+            pass  # The durable event is already committed.
     return {"status": "ok", "duration": session_rec.duration_seconds}
 
 
@@ -987,7 +1001,7 @@ async def session_track_event(
     ctx = await _authorize_session(request, db, redis_conn, sid, "event")
     video: Video = ctx["video"]
     viewer_key = f"pb_{sid[:12]}_{video.id}"
-    return await _track_event(db, request, video, body, viewer_key)
+    return await _track_event(db, request, video, body, viewer_key, redis_conn)
 
 
 @router.get("/s/{sid}/{subpath:path}")
@@ -1230,7 +1244,7 @@ async def track_playback_event(
 
     video: Video = token_data["video"]
     viewer_session_id = token_data.get("viewer_session_id") or "anon"
-    return await _track_event(db, request, video, body, f"{viewer_session_id}_{video.id}")
+    return await _track_event(db, request, video, body, f"{viewer_session_id}_{video.id}", redis_conn)
 
 
 def _plan_can_access_vip_renditions(principal: dict) -> bool:
