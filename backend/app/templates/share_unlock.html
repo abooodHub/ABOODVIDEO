@@ -6,10 +6,11 @@
   <title>مشاركة محمية</title>
   <link rel="stylesheet" href="/static/css/admin_tokens.css?v=m6-admin-platform-20261016-fix2">
   <link rel="stylesheet" href="/static/css/admin_login.css?v=m6-admin-platform-20261016-fix2">
+{% include 'brand_head.html' %}
 </head>
 <body class="login-body">
   <main class="login-page">
-    <h1 class="login-brand">مشاركة محمية</h1>
+    <h1 class="login-brand"><img class="av-mark" src="/static/aboodvideo.svg?v=1" width="40" height="40" alt="">مشاركة محمية</h1>
     <p class="login-subtitle">أدخل كلمة المرور لعرض المحتوى المشارك.</p>
     <div class="login-card">
       <form method="post" action="/preview/share/{{ token }}/unlock" class="login-form">
