@@ -24,6 +24,25 @@ from app.api.v1.playback import PlaybackEventRequest, _track_event
 class TestAdminAnalytics(unittest.IsolatedAsyncioTestCase):
     """Isolated tests for Admin Analytics, Telemetry, and Embed Metrics."""
 
+    async def test_live_window_uses_only_owner_buckets(self):
+        from fastapi import Response
+        from app.api.v1.admin_analytics import live_metrics
+
+        owner = MagicMock(id=uuid.uuid4(), role="OWNER")
+        db = AsyncMock()
+        db.execute.side_effect = [
+            MagicMock(one=MagicMock(return_value=(2, 1))),
+            MagicMock(all=MagicMock(return_value=[(uuid.uuid4(), "Episode", 2)])),
+        ]
+        cache = AsyncMock()
+        cache.mget.return_value = [b"3750000", None, None, None, None, None]
+        result = await live_metrics(Response(), db, owner, cache)
+        keys = cache.mget.await_args.args[0]
+        self.assertEqual(len(set(keys)), 6)
+        self.assertTrue(all(key.startswith(f"analytics:traffic:{owner.id}:") for key in keys))
+        self.assertEqual(result["mbps"], 1.0)
+        self.assertEqual((result["sessions"], result["visitors"]), (2, 1))
+
     def test_format_bytes(self):
         """Verify byte formatting handles B, KB, MB, GB correctly."""
         self.assertEqual(_format_bytes(0), "0 B")

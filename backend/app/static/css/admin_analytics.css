@@ -367,3 +367,8 @@
     #analytics-videos-table { min-width:690px; }
     .trend-dates { font-size:10px; }
 }
+
+#analytics-videos-table a.report-title { color:#e4faf5; text-decoration:none; }
+#analytics-videos-table a.report-title:hover { color:var(--brand-mint); }
+#country-bars:empty { display:none; }
+.pulse-values strong { font-variant-numeric:tabular-nums; }

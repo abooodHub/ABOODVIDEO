@@ -367,11 +367,13 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
             if (Hls.Events && Hls.Events.FRAG_LOADED) {
                 hls.on(Hls.Events.FRAG_LOADED, (event, data) => {
-                    if (!data || !data.frag || !data.stats) return;
-                    const stats = data.stats;
+                    if (!data?.frag) return;
+                    const stats = data.frag.stats || data.stats || {};
                     const bytes = data.payload?.byteLength || stats.loaded || stats.total || 0;
                     fragmentBytes += bytes;
-                    const dtMs = (stats.tload && stats.tfirst) ? (stats.tload - stats.tfirst) : ((stats.tload - stats.trequest) || 100);
+                    const dtMs = (stats.loading?.end ?? stats.tload) -
+                        (stats.loading?.start ?? stats.trequest ?? stats.tfirst);
+                    if (!Number.isFinite(dtMs) || dtMs <= 0 || !bytes) return;
                     const dtSec = Math.max(dtMs / 1000, 0.05);
                     const throughputBps = (bytes * 8) / dtSec;
 

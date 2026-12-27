@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let geoMap = null;
 
     function formatNumber(num) {
-        return new Intl.NumberFormat('ar-EG').format(num || 0);
+        return new Intl.NumberFormat(document.documentElement.lang === 'en' ? 'en-US' : 'ar-EG').format(num || 0);
     }
 
     function showToast(msg) {
@@ -77,7 +77,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!root) return;
         root.replaceChildren();
         const total = entries.reduce((sum, [,n]) => sum + n, 0);
-        if (!total) { root.textContent = '—'; return; }
+        if (!total) { if (id !== 'country-bars') root.textContent = '—'; return; }
         for (const [name,n] of entries) {
             const row = document.createElement('div');
             row.className = 'audience-row';
@@ -197,7 +197,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await geoResponse.json();
             if (current === requestId) renderGeoMap(data.countries);
         } catch (error) {
-            const status = document.getElementById('geo-policy-status');
+            if (current !== requestId) return;
+            renderGeoMap({});
+            const status = document.getElementById('geo-map-empty');
             if (status) status.textContent = window.AVi18n.t('تعذر تحميل إعدادات الموقع الجغرافي.');
         }
     }
@@ -259,7 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${escapeHTML(item.domain)}
                 </span>
                 <div class="referrer-stats">
-                    <span class="badge-views">${formatNumber(item.views)} مشاهدة</span>
+                    <span class="badge-views">${formatNumber(item.views)}</span>
                     <span class="text-muted dir-ltr">${escapeHTML(item.percentage)}%</span>
                 </div>
             `;
