@@ -268,6 +268,7 @@ class BatchRunner:
                 "episode_number": int(episode_no) if str(episode_no or "").isdigit() else None,
                 "status": str(state or ep.get("state") or "PROBING").upper(),
                 "stage": stage or None,
+                "encoder": str(telemetry.get("encoder_used") or "")[:48] or None,
                 "quality": str(telemetry.get("current_quality") or "")[:16] or None,
                 "progress": max(0, min(100, float(telemetry.get("progress") or ep.get("progress") or 0))),
                 "fps": float(telemetry.get("fps") or ep.get("fps") or 0) or None,

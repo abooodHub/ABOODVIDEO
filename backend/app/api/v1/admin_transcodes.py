@@ -18,7 +18,7 @@ from rq import Queue
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.redis import get_cache_redis
-from app.api.v1.studio_processing import PROCESSING_INDEX_KEY
+from app.api.v1.studio_processing import PROCESSING_INDEX_KEY, DEVICE_INDEX
 from app.core.logging import logger
 from app.models.user import User
 from app.models.video import Video, VideoStatus, VideoRendition, TranscodeJob, TranscodeJobStatus
@@ -255,7 +255,10 @@ async def list_local_studio_processing(
     if stale_keys:
         await cache.zrem(PROCESSING_INDEX_KEY, *stale_keys)
     connected = any(item.get("connection_state") == "connected" for item in items)
-    return {"items": items, "total": len(items), "studio_connected": connected}
+    devices = await cache.zrevrange(DEVICE_INDEX, 0, 15)
+    samples = await cache.mget(devices) if devices else []
+    live = [json.loads(raw) for raw in samples if raw]
+    return {"items": items, "total": len(items), "studio_connected": connected or bool(live), "devices": live}
 
 
 @router.get("/admin/transcodes", response_model=TranscodeListResponse)

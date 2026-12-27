@@ -238,6 +238,64 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         }
     }
 
+    function showDevices(kind, devices) {
+        const status = document.getElementById(kind + '-live');
+        const root = document.getElementById(kind + '-metrics');
+        const online = devices.length > 0;
+        status.classList.toggle('online', online);
+        status.textContent = online
+            ? window.AVi18n.t('متصل') + ' · ' + new Date().toLocaleTimeString()
+            : window.AVi18n.t('غير متصل');
+        root.replaceChildren();
+        if (!online) {
+            root.textContent = kind === 'studio'
+                ? window.AVi18n.t('افتح Studio على جهاز التحويل لعرض الاستهلاك المباشر.')
+                : window.AVi18n.t('غير متاح');
+        }
+        for (const device of devices) {
+            const box = document.createElement('div');
+            box.className = 'live-device';
+            const name = document.createElement('p');
+            name.dir = 'auto';
+            name.textContent = (device.gpu_name || 'GPU · ' + window.AVi18n.t('غير متاح'))
+                + (device.temperature != null ? ' · ' + device.temperature + ' °C' : '');
+            box.append(name);
+            for (const [key, label] of [['cpu','CPU'],['memory','RAM'],['gpu','GPU'],['nvenc','NVENC'],['vram','VRAM']]) {
+                const value = device[key];
+                if (!Number.isFinite(value)) continue;
+                const row = document.createElement('div');
+                row.className = 'live-meter' + (['gpu','nvenc','vram'].includes(key) ? ' hardware' : '');
+                const title = document.createElement('strong');
+                title.textContent = label;
+                const meter = document.createElement('progress');
+                meter.setAttribute('aria-label', label);
+                meter.max = 100;
+                meter.value = value;
+                const output = document.createElement('b');
+                output.textContent = value + '%';
+                row.append(title, meter, output);
+                box.append(row);
+            }
+            root.append(box);
+        }
+    }
+
+    async function fetchSystem() {
+        try {
+            const response = await fetch('/api/v1/admin/dashboard/system', {
+                credentials:'include', cache:'no-store', signal:AbortSignal.timeout(6500)
+            });
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            showDevices('server', [{cpu:data.cpu_percent, memory:data.memory_percent,
+                gpu_name:data.gpus?.[0]?.name, gpu:data.gpus?.[0]?.utilization_percent}]);
+        } catch (_) {
+            showDevices('server', []);
+        } finally {
+            window.setTimeout(fetchSystem, 5000);
+        }
+    }
+
     async function fetchLocalStudioProcessing() {
         if (localStudioRequestInFlight) return;
         localStudioRequestInFlight = true;
@@ -245,12 +303,14 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         const statusEl = document.getElementById('local-studio-status');
         try {
             const res = await fetch('/api/v1/admin/transcodes/local-studio', {
+                signal: AbortSignal.timeout(6500),
                 credentials: 'include', cache: 'no-store',
                 headers: { 'X-CSRF-Token': csrfToken }
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             const items = Array.isArray(data.items) ? data.items : [];
+            showDevices('studio', data.devices || []);
             cachedStudioItems = items;
             updateTabBadge('ready', items.filter(x => String(x.status || '').toUpperCase() === 'READY_TO_UPLOAD').length);
             const active = items.filter(x => ['connected', 'stale'].includes(x.connection_state));
@@ -259,11 +319,13 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             if (statusEl) {
                 if (connectedCount) statusEl.textContent = window.AVi18n.tpl`Studio متصل — ${connectedCount} مهمة نشطة${staleCount ? window.AVi18n.tpl`، و${staleCount} حالة قديمة بانتظار استئناف الإرسال` : ''}.`;
                 else if (staleCount) statusEl.textContent = window.AVi18n.tpl`لا يوجد اتصال حديث من Studio — ${staleCount} مهمة توقفت تقاريرها؛ آخر حالة محفوظة أدناه.`;
+                else if (data.devices?.length) statusEl.textContent = window.AVi18n.t('Studio متصل وجاهز لاستقبال تحديثات المهام');
                 else statusEl.textContent = window.AVi18n.t('لا يوجد تقرير حديث من Studio. تظهر الحالات هنا عند التحويل أو الرفع.');
             }
             if (!body) return;
             renderStudioForTab();
         } catch (_) {
+            showDevices('studio', []);
             if (statusEl) statusEl.textContent = window.AVi18n.t('تعذر جلب حالة Studio المحلي.');
             if (body) body.innerHTML = window.AVi18n.t('<tr><td colspan="7" class="table-empty-cell text-danger">تعذر الاتصال بتقارير Studio المحلية.</td></tr>');
         } finally {
@@ -301,7 +363,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 return `<tr><td><strong>${esc(item.title || '—')}</strong><div class="text-muted">${esc(location || window.AVi18n.t('Studio المحلي'))}</div></td>
                     <td>${esc(labels[String(item.status || '').toUpperCase()] || item.status || '—')}${esc(connectionLabel)}<div class="text-muted">${esc(item.stage || '')}</div></td>
                     <td><div class="job-progress-row" aria-label="${pct}%"><div class="progress-bar"><div class="progress-bar__fill" style="width:${pct}%"></div></div><span class="progress-pct">${pct.toFixed(1)}%</span></div></td>
-                    <td>${esc(item.quality || '—')}</td><td>${esc(item.speed || '—')} ${item.fps ? `· ${esc(item.fps)} FPS` : ''}</td>
+                    <td>${esc(item.quality || '—')}<div dir="ltr">${esc(item.encoder || '')}</div></td><td>${esc(item.speed || '—')} ${item.fps ? `· ${esc(item.fps)} FPS` : ''}</td>
                     <td>${esc(item.eta || '—')}</td><td>${esc(when)}</td></tr>`;
             }).join('');
     }
@@ -866,6 +928,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         fetchLocalStudioProcessing();
 
         // Intervals
+        fetchSystem();
         window.setInterval(fetchWorkerStatus, 5000);
         window.setInterval(fetchJobs, 3000);
         window.setInterval(fetchQueueStats, 10000);

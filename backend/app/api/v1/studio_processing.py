@@ -19,6 +19,7 @@ PROCESSING_INDEX_KEY = "studio:processing:index"
 
 class ProcessingHeartbeat(BaseModel):
     studio_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    encoder: Optional[str] = Field(default=None, max_length=48)
     episode_id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
     title: str = Field(min_length=1, max_length=240)
     batch_name: Optional[str] = Field(default=None, max_length=160)
@@ -55,3 +56,35 @@ async def processing_heartbeat(
     return {"ok": True}
 
 
+
+
+DEVICE_INDEX = "studio:devices:index"
+
+
+class DeviceSample(BaseModel):
+    studio_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    cpu: float = Field(ge=0, le=100)
+    memory: float = Field(ge=0, le=100)
+    gpu_name: Optional[str] = Field(default=None, max_length=128)
+    gpu: Optional[float] = Field(default=None, ge=0, le=100)
+    nvenc: Optional[float] = Field(default=None, ge=0, le=100)
+    vram: Optional[float] = Field(default=None, ge=0, le=100)
+    temperature: Optional[int] = Field(default=None, ge=0, le=150)
+
+
+@router.post("/device")
+async def device_sample(
+    payload: DeviceSample,
+    api_key: ApiKey = Depends(require_api_key_scope("packages:write")),
+    cache: aioredis.Redis = Depends(get_cache_redis),
+):
+    await check_api_key_rate_limit(api_key.id, "studio_device", 60, 60, cache)
+    now = int(time.time())
+    key = f"studio:device:{api_key.id}:{payload.studio_id}"
+    pipe = cache.pipeline(transaction=False)
+    pipe.set(key, json.dumps(dict(payload.model_dump(), updated_at=now)), ex=15)
+    pipe.zadd(DEVICE_INDEX, {key: now})
+    pipe.zremrangebyscore(DEVICE_INDEX, "-inf", now - 15)
+    pipe.expire(DEVICE_INDEX, 20)
+    await pipe.execute()
+    return {"ok": True}

@@ -220,10 +220,15 @@ def main():
         server.stop()
         sys.exit(1)
 
+    from studio.core.processing_reporter import report_device
+    device_stop = threading.Event()
+    threading.Thread(target=report_device, args=(device_stop,), daemon=True, name="studio-device").start()
+
     use_native_window = not args.no_browser and not args.browser
 
     def on_app_exit():
         global _mutex_handle
+        device_stop.set()
         logger.info("Shutting down %s gracefully...", APP_NAME)
         try:
             from studio.core.batch_runner import batch_runner

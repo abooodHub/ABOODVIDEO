@@ -2348,5 +2348,10 @@
   "إعدادات الجودات لكل المنصة": "Platform-wide quality settings",
   "المصدر ومخرجات البث": "Source and streaming outputs",
   "خطوط الترجمة": "Subtitle fonts",
-  "حزمة Studio": "Studio package"
+  "حزمة Studio": "Studio package",
+  "مركز الرفع والتحويل": "Upload and conversion center",
+  "مسح السجل": "Clear history",
+  "للتحويل بكرت جهازك، ابدأ المهمة في Studio ثم تابعها في مركز الرفع والتحويل.": "For local GPU encoding, start a job in Studio and track it in the upload and conversion center.",
+  "Studio متصل وجاهز لاستقبال تحديثات المهام": "Studio connected. Waiting for job updates.",
+  "افتح Studio على جهاز التحويل لعرض الاستهلاك المباشر.": "Open Studio on the encoding device to see live usage."
 }
