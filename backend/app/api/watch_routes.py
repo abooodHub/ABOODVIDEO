@@ -174,13 +174,11 @@ async def _init_playback_session(
     physical_ranks = [rank for rank in physical_ranks if rank > 0]
     allowed_ranks = {quality_rank(q) for q in entitlement.allowed_qualities}
     min_allowed_rank = min((rank for rank in allowed_ranks if rank), default=0)
-    codec_aliases = {"h264": "h264", "avc": "h264", "avc1": "h264", "avc3": "h264",
-                     "h265": "h265", "hevc": "h265", "hvc1": "h265", "hev1": "h265",
-                     "x265": "h265", "libx265": "h265"}
+    from app.services.video_codecs import video_codec_family
     allowed_codec_ids = set(entitlement.allowed_codecs)
     playable_codec_ranks = {
         quality_rank(r.quality_label) or int(r.resolution_height or 0)
-        for r in rows if codec_aliases.get((r.video_codec or "").lower()) in allowed_codec_ids
+        for r in rows if video_codec_family(r.video_codec) in allowed_codec_ids
     }
     accessible_ranks = {rank for rank in physical_ranks if rank in allowed_ranks or (min_allowed_rank and rank < min_allowed_rank)}
     accessible_ranks &= playable_codec_ranks

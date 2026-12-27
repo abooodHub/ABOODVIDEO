@@ -124,16 +124,9 @@ _PLAYBACK_QUALITY_SETTING = "playback_quality_policy"
 
 def _codec_allowed(quality: str, codec: Optional[str], allowed_codecs: set[str] | list[str] | tuple[str, ...]) -> bool:
     """Check codec independently from resolution; unknown metadata fails closed."""
-    label = (quality or "").lower()
-    codec_name = (codec or "").lower()
-    if any(marker in label for marker in ("h264", "avc")):
-        codec_name = "h264"
-    elif any(marker in label for marker in ("h265", "hevc", "hvc1", "hev1")):
-        codec_name = "h265"
-    aliases = {"h264": "h264", "avc": "h264", "avc1": "h264", "avc3": "h264",
-               "libx264": "h264", "x264": "h264", "h265": "h265", "hevc": "h265",
-               "hvc1": "h265", "hev1": "h265", "libx265": "h265", "x265": "h265"}
-    return aliases.get(codec_name) in set(allowed_codecs)
+    from app.services.video_codecs import video_codec_family
+    family = video_codec_family(codec)
+    return family is not None and family in set(allowed_codecs)
 
 
 def _direct_source_allowed(session: dict, principal: dict, rendition: Optional[VideoRendition],
