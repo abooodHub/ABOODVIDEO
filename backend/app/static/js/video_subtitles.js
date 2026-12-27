@@ -18,10 +18,21 @@ document.addEventListener('DOMContentLoaded', () => {
       const response = await fetch(endpoint(), {credentials:'include',cache:'no-store'});
       if (!response.ok) throw new Error();
       const subtitles = await response.json();
+      const tracks = document.getElementById('asset-tracks');
+      tracks?.replaceChildren();
+      const tab = document.getElementById('tab-btn-subtitles');
+      if (tab) tab.dataset.count = subtitles.length;
       list.replaceChildren();
       if (!subtitles.length) list.append(node('p',window.AVi18n.t('لا توجد ترجمات لهذا الفيديو بعد.'),'empty-hint-sm'));
       subtitles.forEach(subtitle => {
         const row = node('article','','video-subtitle-row');
+        if (tracks) {
+          const link = node('a','','asset-entry');
+          link.href = '#subtitles';
+          link.append(node('strong',String(subtitle.format).toUpperCase()),node('bdi',subtitle.label),node('bdi',subtitle.language_code));
+          tracks.append(link);
+        }
+        row.dataset.playable = subtitle.is_playable;
         const info = node('div','','video-subtitle-info');
         info.append(node('strong',subtitle.label),node('span',`${subtitle.language_name} (${subtitle.language_code}) · ${String(subtitle.format).toUpperCase()}`));
         const flags = [subtitle.is_playable ? window.AVi18n.t('قابلة للتشغيل') : window.AVi18n.t('أرشيف فقط'), subtitle.is_default ? window.AVi18n.t('افتراضية') : '', subtitle.is_forced ? window.AVi18n.t('إجبارية') : ''].filter(Boolean);
@@ -32,7 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
         actions.append(edit,remove); row.append(info,actions); list.append(row);
       });
       const count = document.getElementById('spec-subtitles');
-      if (count) count.textContent = String(subtitles.length);
+      if (count) { count.dataset.loaded = 'true'; count.textContent = String(subtitles.length); }
     } catch (_) {list.replaceChildren(node('p',window.AVi18n.t('تعذر تحميل الترجمات. استخدم تحديث لإعادة المحاولة.'),'text-danger'));}
     finally {list.setAttribute('aria-busy','false');}
   }

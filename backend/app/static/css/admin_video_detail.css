@@ -352,3 +352,73 @@ html[dir=ltr] #detail-title { text-align: left; }
 .table-card tbody tr:hover td {
     background-color: rgba(23, 35, 58, 0.65);
 }
+
+/* Video workspace V3 */
+#video-detail .video-hero-banner {
+    background:linear-gradient(115deg,#14141c 30%,#272139);
+    grid-template-columns:minmax(0,32%) minmax(0,1fr);
+    border-color:#39314f;
+}
+#video-detail #detail-title { font-size:clamp(20px,1.65vw,32px); line-height:1.45; overflow-wrap:anywhere; }
+#video-detail .detail-tabs { background:#14141d; gap:4px; }
+#video-detail .detail-tab { padding:10px 9px; font-size:13px; }
+#video-detail .detail-tab[data-count]::after {
+    content:attr(data-count); display:inline-block; margin-inline-start:7px;
+    color:#d0beff; background:#393054; border-radius:7px; padding:1px 7px;
+}
+#video-detail .detail-tab.is-active { background:#463180; border-color:#795ac2; color:white; }
+#video-detail .quality-settings { margin-inline-start:auto; font-size:13px; color:#c3acff; }
+.quality-settings:hover { text-decoration:underline; }
+#quality-picker { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr)); gap:12px; }
+.quality-choice {
+    display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center; color:#f6f5ff;
+    background:#201e30; padding:15px; border:1px solid #393450; border-radius:13px; cursor:pointer;
+    text-align:start; font:inherit;
+}
+.quality-choice bdi { font-size:12px; color:#cbc6dd; direction:ltr; }
+.quality-choice strong { font-size:17px; }
+.quality-choice meter { width:100%; min-width:0; height:10px; grid-column:1/-1; }
+.quality-choice meter::-webkit-meter-bar { background:#3a364d; border:none; }
+.quality-choice meter::-webkit-meter-optimum-value { background:#a78bfa; border-radius:4px; }
+.quality-choice:hover,.quality-choice[aria-pressed=true] { border-color:#ac91ff; background:#322652; }
+#tab-media .table-card { margin-block:16px 26px; }
+#tab-media .table-card th { background:#232231; font-size:13px; }
+#tab-media .table-card :is(th,td) { text-align:center; }
+#renditions-tbody td:first-child { color:#c0a9ff; font-weight:700; }
+#tab-storage #storage-grid { margin-bottom:24px; }
+.asset-entry {
+    display:grid; grid-template-columns:minmax(85px,16%) minmax(0,1fr) auto;
+    gap:14px; align-items:center; padding:13px 16px; background:#1b1b26;
+    border:1px solid #31313e; border-radius:11px; margin-block:7px; overflow-wrap:anywhere;
+}
+.asset-entry strong { color:#bca9ff; }
+.asset-entry bdi:last-child { color:#c9c8d9; direction:ltr; }
+#asset-tracks a:hover { border-color:#9473ef; }
+#video-detail .video-subtitle-row {
+    border-inline-start:4px solid #eeb769; padding:20px; background:#1c1b28; border-radius:12px;
+}
+#video-detail .video-subtitle-row[data-playable=true] { border-inline-start-color:#49cfaa; }
+#video-detail .video-subtitle-info small { color:#d0c1ff; }
+#video-detail .video-subtitle-info { min-width:0; overflow-wrap:anywhere; }
+@media(min-width:1101px) {
+    #video-detail .detail-tabs { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
+}
+@media(max-width:900px) {
+    #video-detail .video-hero-banner { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:760px) {
+    #video-detail .detail-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    #video-detail .detail-tab { white-space:normal; padding-inline:4px; }
+    #video-detail .detail-tab:last-child { grid-column:1/-1; }
+    #quality-picker { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .quality-choice { grid-template-columns:1fr; padding:10px; gap:4px; }
+    #tab-media .table-card thead { display:none; }
+    #tab-media .table-card :is(table,tbody,tr) { display:block; min-width:0; }
+    #tab-media .table-card tr { border-bottom:2px solid #47415e; }
+    #tab-media .table-card td { display:flex; justify-content:space-between; padding:9px 12px; }
+    #renditions-tbody td[data-label]::after { content:attr(data-label); color:#bcb9cd; }
+    html[dir=ltr] #renditions-tbody td { flex-direction:row-reverse; }
+    .asset-entry { grid-template-columns:1fr auto; gap:7px; }
+    .asset-entry bdi:first-of-type { grid-column:1/-1; grid-row:2; }
+    #video-detail .video-subtitle-row { flex-wrap:wrap; padding:14px; }
+}

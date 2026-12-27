@@ -452,7 +452,11 @@ async def get_admin_video_poster(
     )
 
 
-@router.get("/{video_id}", response_model=VideoListItem)
+class VideoDetailItem(VideoListItem):
+    fonts: List[dict] = Field(default_factory=list)
+
+
+@router.get("/{video_id}", response_model=VideoDetailItem)
 async def get_video(
     video_id: uuid.UUID,
     response: Response,
@@ -461,7 +465,9 @@ async def get_video(
 ):
     """Retrieve full video details (Admin only)."""
     response.headers["Cache-Control"] = "no-store"
-    stmt = select(Video).options(selectinload(Video.renditions), selectinload(Video.subtitles)).where(Video.id == video_id)
+    stmt = select(Video).options(
+        selectinload(Video.renditions), selectinload(Video.subtitles), selectinload(Video.font_assets)
+    ).where(Video.id == video_id)
     video = (await db.execute(stmt)).scalar_one_or_none()
     require_video_owner(video, current_user)
     if not video:
@@ -469,7 +475,14 @@ async def get_video(
 
     from app.services.drive_service import DriveService
     eff_allowed = await DriveService.get_effective_download_policy(db, video)
-    return serialize_video(video, effective_download_allowed=eff_allowed)
+    return VideoDetailItem(
+        **serialize_video(video, effective_download_allowed=eff_allowed).model_dump(),
+        fonts=[
+            {"family": font.family_name, "name": font.filename, "size": font.size_bytes}
+            for font in video.font_assets
+            if font.generation_id is None or font.generation_id == video.active_generation_id
+        ],
+    )
 
 
 @router.patch("/{video_id}", response_model=VideoListItem)

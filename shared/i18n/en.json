@@ -2343,5 +2343,9 @@
   "تقديم 10 ثوانٍ": "Forward 10 seconds",
   "ملخص المكتبة والمشاهدة وأداء الخادم": "Library, playback and server performance",
   "جلسات المشاهدة": "Playback sessions",
-  "النشاط الأخير": "Recent activity"
+  "النشاط الأخير": "Recent activity",
+  "الملفات المرتبطة": "Related files",
+  "إعدادات الجودات لكل المنصة": "Platform-wide quality settings",
+  "المصدر ومخرجات البث": "Source and streaming outputs",
+  "خطوط الترجمة": "Subtitle fonts"
 }

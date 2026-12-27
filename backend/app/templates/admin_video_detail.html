@@ -1,7 +1,7 @@
 {% extends 'admin_base.html' %}
 {% block title %}تفاصيل الفيديو{% endblock %}
 {% block topbar_title %}تفاصيل الفيديو{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_video_detail.css?v=midnight-1218b"><link rel="stylesheet" href="/static/css/admin_inspector.css?v=m6-admin-platform-20261016-fix2"><link rel="stylesheet" href="/static/css/video_tools.css?v=video-tools-20261018">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_video_detail.css?v=detail-v3a"><link rel="stylesheet" href="/static/css/admin_inspector.css?v=m6-admin-platform-20261016-fix2"><link rel="stylesheet" href="/static/css/video_tools.css?v=video-tools-20261018">{% endblock %}
 
 {% block content %}
     <!-- Breadcrumb -->
@@ -106,12 +106,12 @@
         <div class="detail-tabs-container">
             <div class="detail-tabs" role="tablist" aria-label="أقسام تفاصيل الفيديو">
                 <button type="button" class="detail-tab is-active" role="tab" aria-selected="true" aria-controls="tab-overview" id="tab-btn-overview">نظرة عامة</button>
-                <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-media" id="tab-btn-media">التشغيل والجودات</button>
+                <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-media" id="tab-btn-media">جودات المشاهدة</button>
                 <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-subtitles" id="tab-btn-subtitles">الترجمات</button>
+                <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-storage" id="tab-btn-storage">الملفات المرتبطة</button>
                 <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-processing" id="tab-btn-processing">سجل المعالجة</button>
                 <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-sharing" id="tab-btn-sharing">المشاركة والتضمين</button>
-                <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-storage" id="tab-btn-storage">توزيع التخزين</button>
-                <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-analytics" id="tab-btn-analytics">التحليلات والمشاهدات</button>
+                <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-analytics" id="tab-btn-analytics">التحليلات</button>
             </div>
         </div>
 
@@ -161,15 +161,11 @@
         <!-- ── TAB 2: MEDIA & RENDITIONS ── -->
         <section class="tab-panel hidden" role="tabpanel" id="tab-media" aria-labelledby="tab-btn-media">
             <h3 class="specs-section-title">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-                <span>مواصفات ملف المصدر الأصلي</span>
-            </h3>
-            <div class="specs-grid" id="media-grid"></div>
-
-            <h3 class="specs-section-title" style="margin-top: var(--space-5);">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                <span>الجودات المولّدة للمشغل التكيفي (HLS Renditions)</span>
+                <span>جودات المشاهدة</span>
+                <a class="quality-settings" href="/admin/settings#playback">إعدادات الجودات لكل المنصة</a>
             </h3>
+            <div id="quality-picker"></div>
             <div class="table-card">
                 <table>
                     <thead>
@@ -184,6 +180,12 @@
                     <tbody id="renditions-tbody"></tbody>
                 </table>
             </div>
+            <h3 class="specs-section-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                <span>مواصفات ملف المصدر الأصلي</span>
+            </h3>
+            <div class="specs-grid" id="media-grid"></div>
+
             {% include 'video_inspector_panel.html' %}
         </section>
 
@@ -290,6 +292,9 @@
                 <span>توزيع استهلاك المساحة التخزينية</span>
             </h3>
             <div class="specs-grid" id="storage-grid"></div>
+            <h3 class="specs-section-title">الملفات المرتبطة</h3>
+            <div id="asset-list"></div>
+            <div id="asset-tracks"></div>
         </section>
 
         <!-- ── TAB 7: ANALYTICS ── -->
@@ -303,4 +308,4 @@
     </div>
 {% endblock %}
 
-{% block extra_js %}<script src="/static/js/video_subtitles.js?v=midnight-1218c"></script><script src="/static/js/admin_inspector.js?v=github-readiness-20261019-i18n-110"></script><script src="/static/js/admin_video_detail.js?v=midnight-1218b"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/video_subtitles.js?v=detail-v3a"></script><script src="/static/js/admin_inspector.js?v=github-readiness-20261019-i18n-110"></script><script src="/static/js/admin_video_detail.js?v=detail-v3a"></script>{% endblock %}

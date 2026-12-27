@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const visibilityLabels = { PRIVATE: window.AVi18n.t('خاص'), UNLISTED: window.AVi18n.t('غير مدرج'), PUBLIC: window.AVi18n.t('عام'), PASSWORD_PROTECTED: window.AVi18n.t('محمي بكلمة سر') };
 
     const fmtBytes = (bytes) => {
+        if (bytes == null) return '—';
         if (!bytes) return '0 B';
         const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
         const i = Math.floor(Math.log(bytes) / Math.log(1024));
@@ -63,7 +64,7 @@ document.addEventListener('DOMContentLoaded', () => {
         feedback.classList.add('is-error');
     }
 
-    const tabNames = ['overview','media','subtitles','processing','sharing','storage','analytics'];
+    const tabNames = ['overview','media','subtitles','storage','processing','sharing','analytics'];
     function activateTab(name, updateUrl = true) {
         if (!tabNames.includes(name)) name = 'overview';
         document.querySelectorAll('.detail-tab').forEach(tab => {
@@ -200,7 +201,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (specSize) specSize.textContent = fmtBytes(video.source_size_bytes);
 
         const specSubs = document.getElementById('spec-subtitles');
-        if (specSubs) specSubs.textContent = String(video.subtitle_count ?? 0);
+        if (specSubs && !specSubs.dataset.loaded) specSubs.textContent = String(video.subtitle_count ?? 0);
 
         // Download Policy Controls
         const policySelect = document.getElementById('detail-policy-select');
@@ -293,16 +294,50 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const rendTbody = document.getElementById('renditions-tbody');
         rendTbody.replaceChildren();
-        if (video.available_renditions && video.available_renditions.length) {
-            for (const r of [...video.available_renditions].reverse()) {
+        const qualities = [...(video.available_renditions || [])].sort((a,b) => b.height - a.height);
+        const picker = document.getElementById('quality-picker');
+        const files = document.getElementById('asset-list');
+        const mediaTab = document.getElementById('tab-btn-media');
+        mediaTab.dataset.count = qualities.length;
+        picker.replaceChildren();
+        files.replaceChildren();
+        function asset(kind, name, bytes) {
+            const row = el('div', '', ['asset-entry']);
+            row.append(el('strong', kind), el('bdi', name || '—'), el('bdi', fmtBytes(bytes)));
+            files.append(row);
+        }
+        asset(window.AVi18n.t('المصدر'), video.source_filename, video.source_size_bytes);
+        if (qualities.length) {
+            const maxSize = Math.max(1, ...qualities.map(r => r.size_bytes || 0));
+            for (const r of qualities) {
                 const tr = document.createElement('tr');
                 tr.append(
                     el('td', r.quality === '2160p' ? '4K' : r.quality),
-                    el('td', `${r.width}×${r.height}`),
+                    el('td', r.width && r.height ? r.width + '×' + r.height : '—'),
                     el('td', r.codec || '—'),
                     el('td', r.bitrate ? `${Math.round(r.bitrate / 1000)} kbps` : '—'),
                     el('td', fmtBytes(r.size_bytes)),
                 );
+                const label = r.quality === '2160p' ? '4K' : r.quality;
+                asset('HLS', label + ' · ' + (r.codec || '—'), r.size_bytes);
+                const button = el('button', '', ['quality-choice']);
+                button.type = 'button';
+                button.setAttribute('aria-pressed', 'false');
+                const bar = el('meter', '');
+                bar.max = maxSize;
+                bar.value = r.size_bytes || 0;
+                bar.setAttribute('aria-hidden', 'true');
+                button.append(el('strong', label), el('bdi', fmtBytes(r.size_bytes)), bar);
+                button.addEventListener('click', () => {
+                    const selected = button.getAttribute('aria-pressed') !== 'true';
+                    for (const option of picker.children) option.setAttribute('aria-pressed', String(selected && option === button));
+                    for (const row of rendTbody.rows) row.hidden = selected && row !== tr;
+                });
+                picker.append(button);
+                Array.from(tr.cells).forEach((cell, index) => {
+                    cell.dataset.label = rendTbody.closest('table').tHead.rows[0].cells[index].textContent;
+                    cell.dir = 'ltr';
+                });
                 rendTbody.appendChild(tr);
             }
         } else {
@@ -311,6 +346,10 @@ document.addEventListener('DOMContentLoaded', () => {
             td.colSpan = 5;
             tr.appendChild(td);
             rendTbody.appendChild(tr);
+        }
+
+        for (const font of video.fonts || []) {
+            asset(window.AVi18n.t('خطوط الترجمة'), font.family + ' · ' + font.name, font.size);
         }
 
         // Sharing
@@ -412,8 +451,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const renditionsSize = (video.available_renditions || []).reduce((sum, r) => sum + (r.size_bytes || 0), 0);
         dtPair(storage, window.AVi18n.t('المصدر'), fmtBytes(video.source_size_bytes));
         dtPair(storage, window.AVi18n.t('ملفات HLS'), fmtBytes(video.renditions_size_bytes ?? renditionsSize));
-        dtPair(storage, window.AVi18n.t('إجمالي الملفات المخزنة'), fmtBytes(video.stored_total_size_bytes ?? (video.source_size_bytes + renditionsSize)));
-        if (video.rendition_savings_percent != null) {
+        dtPair(storage, window.AVi18n.t('المصدر ومخرجات البث'), fmtBytes(video.stored_total_size_bytes ?? (video.source_size_bytes + renditionsSize)));
+        if (renditionsSize && video.rendition_savings_percent != null) {
             dtPair(storage, window.AVi18n.t('توفير مخرجات HLS مقارنة بالمصدر'), `${video.rendition_savings_percent}%`);
         }
 
