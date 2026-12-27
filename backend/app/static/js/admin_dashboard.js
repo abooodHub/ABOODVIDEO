@@ -66,7 +66,29 @@ document.addEventListener('DOMContentLoaded', () => {
     requestAnimationFrame(() => el.classList.add('metric-updated'));
   }
 
+  function renderViews(rows) {
+    const select = $('viewPeriod');
+    if (!select) return;
+    function draw() {
+      const days = (rows || []).slice(-Number(select.value));
+      const max = Math.max(1, ...days.map(day => day.plays));
+      $('periodTotal').textContent = days.length ? fmtNum(days.reduce((sum,d) => sum + d.plays, 0)) : '—';
+      $('periodStart').textContent = days[0]?.date || '';
+      $('periodEnd').textContent = days.at(-1)?.date || '';
+      $('viewBars').replaceChildren(...days.map(day => {
+        const bar = document.createElement('meter');
+        bar.min = 0; bar.max = max; bar.value = day.plays;
+        bar.title = day.date + ' · ' + fmtNum(day.plays);
+        bar.setAttribute('aria-label', bar.title);
+        return bar;
+      }));
+    }
+    select.onchange = draw;
+    draw();
+  }
+
   function renderSummary(data) {
+    renderViews(data.daily);
     const videos = data.videos || {}, jobs = data.jobs || {}, storage = data.storage || {};
     setText('kpiLiveViewers', fmtNum(data.live_viewers));
     animateMetric('kpiVideosVal', videos.total, fmtNum);

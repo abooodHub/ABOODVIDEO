@@ -16,7 +16,7 @@
 {% block extra_css %}<link rel="stylesheet" href="/static/css/admin_dashboard.css?v=dashboard-diagnostics-20261018">{% endblock %}
 {% block content %}
 <section class="dash-heading" aria-labelledby="dashTitle">
-  <div><h1 id="dashTitle">مرحبًا بك في مساحة المحتوى</h1><p class="dash-description">حالة مكتبتك وخدمات المنصة مباشرة.</p></div>
+  <div><h1 id="dashTitle">نظرة عامة</h1><p class="dash-description">ملخص المكتبة والمشاهدة وأداء الخادم</p></div>
   <div class="dash-actions">
     <a href="/admin/videos" class="btn btn-secondary"><svg class="av-icon" aria-hidden="true"><use href="/static/icons.svg?v=m6-admin-platform-20261016-fix2#folder"></use></svg>فتح المكتبة</a>
   </div>
@@ -51,10 +51,34 @@
     </div>
   </article>
   <article class="dash-summary-item">
-    <span class="dash-summary-mark mark-network" aria-hidden="true"></span>
+    <span class="dash-summary-mark mark-network" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>
     <div><span class="dash-summary-label">جلسات المشاهدة النشطة</span><strong dir="ltr" class="dash-summary-value" id="kpiLiveViewers">—</strong><span class="dash-summary-note">آخر 45 ثانية</span></div>
   </article>
 </section>
+<div class="v3-charts">
+  <section class="dash-panel v3-views">
+    <header><h2>جلسات المشاهدة</h2><select id="viewPeriod" aria-label="الفترة الزمنية"><option value="7">آخر 7 أيام</option><option value="30">آخر 30 يوماً</option></select></header>
+    <strong id="periodTotal">—</strong>
+    <div id="viewBars" dir="ltr"></div>
+    <div class="traffic-scale" dir="ltr"><span id="periodStart"></span><span id="periodEnd"></span></div>
+  </section>
+    <article class="dash-panel dash-network-card">
+      <div class="dash-network-content">
+        <span class="dash-summary-label">سرعة الإرسال والاستقبال</span>
+        <div class="dash-network-values">
+          <span><small>رفع إلى الخادم</small><strong id="kpiNetworkUploadVal">—</strong></span>
+          <span><small>تنزيل من الخادم</small><strong id="kpiNetworkDownloadVal">—</strong></span>
+        </div>
+        <div class="traffic-scale" dir="ltr"><span id="trafficPeak"></span><span id="trafficSpan"></span></div>
+        <svg class="traffic-chart" viewBox="0 0 300 85" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 5H300M0 30H300M0 55H300M0 80H300" stroke="currentColor" stroke-dasharray="3 4"/>
+          <polyline id="trafficIn" fill="none" stroke="var(--violet)"/>
+          <polyline id="trafficOut" fill="none" stroke="var(--cyan)"/>
+        </svg>
+        <span class="dash-summary-note" id="kpiNetworkNote">تتحدث مباشرة</span>
+      </div>
+    </article>
+</div>
 <div class="dashboard-workspace" aria-label="مكتبتك وتشغيل المنصة">
   <section class="dash-panel dash-content-panel" aria-labelledby="dashContentTitle">
     <header class="dash-panel-head dash-content-head">
@@ -75,26 +99,11 @@
   </section>
 
   <div class="dash-monitor">
-    <article class="dash-panel dash-network-card">
-      <div class="dash-network-content">
-        <span class="dash-summary-label">سرعة الإرسال والاستقبال</span>
-        <div class="dash-network-values">
-          <span><small>رفع إلى الخادم</small><strong id="kpiNetworkUploadVal">—</strong></span>
-          <span><small>تنزيل من الخادم</small><strong id="kpiNetworkDownloadVal">—</strong></span>
-        </div>
-        <div class="traffic-scale" dir="ltr"><span id="trafficPeak"></span><span id="trafficSpan"></span></div>
-        <svg class="traffic-chart" viewBox="0 0 300 85" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 5H300M0 30H300M0 55H300M0 80H300" stroke="currentColor" stroke-dasharray="3 4"/>
-          <polyline id="trafficIn" fill="none" stroke="var(--violet)"/>
-          <polyline id="trafficOut" fill="none" stroke="var(--cyan)"/>
-        </svg>
-        <span class="dash-summary-note" id="kpiNetworkNote">تتحدث مباشرة</span>
-      </div>
-    </article>
     <section class="dash-panel" aria-labelledby="dashResourcesTitle">
       <header class="dash-panel-head"><div><h2 id="dashResourcesTitle">أداء الخادم</h2><p>الموارد المتاحة للمنصة</p></div></header>
       <dl class="dash-diagnostics-facts"><div><dt>المعالج CPU</dt><dd id="dashCpu">—</dd></div><div><dt>الذاكرة</dt><dd id="dashMemory">—</dd></div><div><dt>كرت الشاشة GPU</dt><dd id="dashGpu">—</dd></div></dl>
     </section>
+    <section class="dash-panel"><header class="dash-panel-head"><h2>النشاط الأخير</h2></header><ul id="dashActivity" class="dash-feed"></ul></section>
     <section class="dash-panel dash-service-panel" aria-labelledby="dashServicesTitle">
       <header class="dash-panel-head"><div><h2 id="dashServicesTitle">حالة الخدمات</h2><p id="dashServicesUpdated">قراءة مباشرة من الخادم</p></div></header>
       <div id="dashServices" class="dash-service-list" aria-live="polite"><span class="dash-service-skeleton"></span><span class="dash-service-skeleton"></span><span class="dash-service-skeleton"></span><span class="dash-service-skeleton"></span></div>
@@ -109,4 +118,4 @@
   </div>
 </div>
 {% endblock %}
-{% block extra_js %}<script src="/static/js/admin_dashboard.js?v=20261218-2"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_dashboard.js?v=3.0-preview1"></script>{% endblock %}
