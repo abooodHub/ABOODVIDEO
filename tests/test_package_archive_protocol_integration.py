@@ -45,6 +45,8 @@ class _RecordingDisconnectTransport(httpx.BaseTransport):
         self.dropped = False
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
+        if self.dropped:
+            raise httpx.ConnectError("Simulated connection remains offline", request=request)
         body = request.read() if request.method in {"POST", "PUT"} else b""
         if request.url.path.endswith("/studio/packages/init"):
             self.state["init_payload"] = json.loads(body)
@@ -172,13 +174,18 @@ def test_studio_client_archive_protocol_against_isolated_backend(tmp_path, monke
     from app.workers.package_worker import verify_and_promote_package
     enqueued = []
 
-    def verify_inline(_queue, func, *args, **kwargs):
+    workers = []
+
+    def verify_in_background(_queue, func, *args, **kwargs):
         assert str(func).endswith("verify_and_promote_package")
         enqueued.append((func, args, kwargs))
-        verify_and_promote_package(*args)
+        worker = threading.Thread(target=verify_and_promote_package, args=args, daemon=True)
+        workers.append(worker)
+        worker.start()
         return None
 
-    monkeypatch.setattr(rq.Queue, "enqueue", verify_inline)
+    monkeypatch.setattr(rq.Queue, "enqueue", verify_in_background)
+    monkeypatch.setattr("studio.core.uploader._wait_upload_retry", lambda *args: None)
     monkeypatch.setenv("ABOODVIDEO_UPLOAD_CHUNK_BYTES", "1024")
     captured_archive = bytearray()
     transport_state = {}
@@ -200,7 +207,7 @@ def test_studio_client_archive_protocol_against_isolated_backend(tmp_path, monke
             transport = _RecordingDisconnectTransport(interrupt_percent, captured_archive, transport_state)
             with httpx.Client(transport=transport) as client:
                 if not ids:
-                    with pytest.raises(httpx.ReadTimeout, match="simulated response loss"):
+                    with pytest.raises(RuntimeError, match="انقطع رفع الأرشيف"):
                         upload_and_verify_package(
                             base_url, raw_key, package, manifest,
                             http_client=client, poll_timeout_seconds=1,
@@ -230,7 +237,7 @@ def test_studio_client_archive_protocol_against_isolated_backend(tmp_path, monke
                     )
                     assert archive_init.status_code == 200
                     assert archive_init.json()["offset"] == len(captured_archive)
-                with pytest.raises(httpx.ReadTimeout, match="simulated response loss"):
+                with pytest.raises(RuntimeError, match="انقطع رفع الأرشيف"):
                     upload_and_verify_package(
                         base_url, raw_key, package, manifest,
                         video_id=ids["video_id"], session_id=ids["session_id"],
@@ -354,6 +361,20 @@ def test_studio_client_archive_protocol_against_isolated_backend(tmp_path, monke
 
         original_tar = bytes(captured_archive)
         with httpx.Client(timeout=20) as client:
+            def assert_rejected_in_worker(session_id, response):
+                assert response.status_code == 200, response.text
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    result = client.get(f"{base_url}/studio/packages/{session_id}",
+                                        headers={"Authorization": f"Bearer {raw_key}"})
+                    assert result.status_code == 200
+                    state = result.json()["status"]
+                    if state == "FAILED":
+                        return
+                    assert state != "READY"
+                    time.sleep(0.1)
+                pytest.fail("Invalid archive was not rejected by the worker")
+
             incomplete_id = create_negative_session(client, "incomplete")
             incomplete = send_archive(client, incomplete_id, original_tar, partial=True)
             assert incomplete.status_code == 409
@@ -361,21 +382,21 @@ def test_studio_client_archive_protocol_against_isolated_backend(tmp_path, monke
             bad_archive_id = create_negative_session(client, "corrupt")
             corrupt = b"not a tar archive"
             corrupt_result = send_archive(client, bad_archive_id, corrupt)
-            assert corrupt_result.status_code == 400
+            assert_rejected_in_worker(bad_archive_id, corrupt_result)
 
             bad_archive_checksum_id = create_negative_session(client, "archive-checksum")
             bad_archive_checksum = send_archive(
                 client, bad_archive_checksum_id, original_tar,
                 declared_sha=hashlib.sha256(b"different bytes").hexdigest(),
             )
-            assert bad_archive_checksum.status_code == 400
+            assert_rejected_in_worker(bad_archive_checksum_id, bad_archive_checksum)
 
             bad_file_checksum_id = create_negative_session(client, "file-checksum")
             bad_file_checksum = send_archive(
                 client, bad_file_checksum_id,
                 _make_tar(package, manifest, corrupt_segment=True),
             )
-            assert bad_file_checksum.status_code == 400
+            assert_rejected_in_worker(bad_file_checksum_id, bad_file_checksum)
 
             for label, unsafe_tar in (
                 ("traversal", single_member_tar("../escape.ts")),
@@ -385,7 +406,7 @@ def test_studio_client_archive_protocol_against_isolated_backend(tmp_path, monke
             ):
                 unsafe_id = create_negative_session(client, label)
                 unsafe_result = send_archive(client, unsafe_id, unsafe_tar)
-                assert unsafe_result.status_code == 400
+                assert_rejected_in_worker(unsafe_id, unsafe_result)
 
             for session_id in (
                 incomplete_id, bad_archive_id, bad_archive_checksum_id, bad_file_checksum_id,
@@ -396,8 +417,10 @@ def test_studio_client_archive_protocol_against_isolated_backend(tmp_path, monke
                 )
                 assert status_result.status_code == 200
                 assert status_result.json()["status"] != "READY"
-        assert len(enqueued) == 1
+        assert len(enqueued) == 8
     finally:
         server.should_exit = True
         if server_thread.is_alive():
             server_thread.join(timeout=5)
+        for worker in workers:
+            worker.join(timeout=20)

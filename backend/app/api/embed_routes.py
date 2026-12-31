@@ -198,7 +198,7 @@ async def wordpress_embed_session(request: Request, db: AsyncSession = Depends(g
         subtitles=subtitles, library_meta=get_library_meta(video), series_name=video.series_name,
         season_number=video.season_number, episode_number=video.episode_number,
         description=video.description, is_4k=is_4k, has_ass=has_ass, embed_mode=True,
-        primary_color=cfg.get("default_color"), watermark_text=cfg.get("default_watermark", "ABOODVIDEO"),
+        primary_color=cfg.get("default_color"), watermark_text=getattr(request.state, "viewer_watermark", None) or cfg.get("default_watermark", "ABOODVIDEO"),
         skip_intro_seconds=cfg.get("default_skip_intro", 85), skip_outro_seconds=cfg.get("default_skip_outro", 0), embed_parent_origin=origin,
     )
 
@@ -336,7 +336,7 @@ async def embed_video_page(
                 is_password_required=True,
                 embed_mode=True,
                 primary_color=primary_color,
-                watermark_text=watermark_text,
+                watermark_text=getattr(request.state, "viewer_watermark", None) or watermark_text,
                 skip_intro_seconds=skip_intro_seconds,
                 skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
                 auto_play=auto_play,
@@ -382,7 +382,7 @@ async def embed_video_page(
         has_ass=has_ass,
         embed_mode=True,
         primary_color=primary_color,
-        watermark_text=watermark_text,
+        watermark_text=getattr(request.state, "viewer_watermark", None) or watermark_text,
         skip_intro_seconds=skip_intro_seconds,
         skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
         auto_play=auto_play,

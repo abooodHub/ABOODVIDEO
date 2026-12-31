@@ -1,0 +1,39 @@
+body[data-page="settings"] .settings-layout .management-settings-index {display:none!important}
+.settings-back {display:inline-flex; align-items:center; gap:8px; color:#8bdcca; text-decoration:none; font-size:14px; margin:0 0 16px; padding:8px 0}
+.settings-layout:has(#tab-overview.is-active) .settings-back {display:none!important}
+body[data-page="settings"] .settings-layout .v3-mobile-section-picker {display:none!important}
+.player-settings {display:grid; gap:16px}
+.player-settings-heading {padding:22px 24px; border:1px solid #30475a; border-radius:16px; background:linear-gradient(115deg,#142231,#173539)}
+.player-kicker {font-size:12px; color:#75ddc9}
+.player-settings-heading h2 {font-size:24px; margin:5px 0; color:#eff6ff}
+.player-settings p {color:#a9bdd1; line-height:1.7; font-size:13px; margin:5px 0 12px}
+.player-appearance-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px}
+.player-panel {padding:18px; background:#142231; border:1px solid #304357; border-radius:15px; min-width:0}
+.player-panel h3 {margin:0; font-size:16px; color:#eef6ff}
+.player-swatches {display:flex; flex-wrap:wrap; gap:10px; margin:14px 0 20px}
+.player-swatch {width:32px; height:32px; border:2px solid #53677b; border-radius:50%; cursor:pointer}
+.player-swatch[aria-pressed=true] {outline:2px solid #d8f5ef; outline-offset:3px}
+.swatch-0 {background:#00d2be}.swatch-1 {background:#3b82f6}.swatch-2 {background:#a78bfa}
+.swatch-3 {background:#f59e0b}.swatch-4 {background:#ef4444}.swatch-5 {background:#fff}
+.player-color-field {display:flex; align-items:center; gap:10px; margin-top:8px; max-width:300px}
+.player-color-field input[type=color] {width:42px; height:42px; padding:3px; border:1px solid #42586e; background:#101d2b; border-radius:9px; cursor:pointer}
+.player-color-field .input {width:100%; min-width:0; text-align:left}
+.player-color-field [aria-invalid=true] {border-color:#ef7777}
+.player-preview {--preview-color:#00d2be; position:relative; direction:ltr; display:grid; place-items:center; overflow:hidden; aspect-ratio:16/7; min-height:125px; border:1px solid #31465a; border-radius:12px; background:radial-gradient(ellipse at 65% 25%,#294252,#101820 72%)}
+#preview-watermark {position:absolute; right:12px; top:10px; color:#d6e1eb; opacity:.75; font-size:12px; overflow-wrap:anywhere; max-width:85%}
+.preview-play {display:grid; place-items:center; width:38px; height:38px; border-radius:50%; border:1px solid var(--preview-color); color:var(--preview-color)}
+.preview-controls {position:absolute; bottom:0; width:100%; padding:9px 12px; display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:#dbe6f1; font-size:10px}
+.preview-track {width:100%; height:4px; background:#435466; border-radius:4px; overflow:hidden}
+.preview-track i {display:block; width:32%; height:100%; background:var(--preview-color)}
+.player-fields {display:grid; grid-template-columns:2fr 1fr 1fr; gap:14px}
+.player-fields label {display:grid; align-content:start; gap:7px; font-size:13px; color:#d3e1ef}
+.player-fields .input {width:100%; min-width:0}
+.player-fields small {color:#a9bdd1}
+.watermark-edit {display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:16px; max-width:760px}
+.watermark-edit .input {display:block; width:100%; margin-top:7px}
+.watermark-hints {display:flex; justify-content:space-between; gap:12px; margin-top:6px; color:#a9bdd1}
+@media(max-width:800px) {
+  .player-appearance-grid,.player-fields {grid-template-columns:1fr}
+  .watermark-edit {grid-template-columns:1fr}
+  .player-settings-heading {padding:16px}
+}

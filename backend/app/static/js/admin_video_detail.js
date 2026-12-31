@@ -1,3 +1,4 @@
+// Generated from Platform/ui-src/admin_video_detail by tools/build_ui.cjs
 window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((out, part, i) => out + part + (i < values.length ? values[i] : ''), '')};
 /* ABOODVIDEO Admin Video Details (Phase 5). */
 document.addEventListener('DOMContentLoaded', () => {
@@ -33,7 +34,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const el = (tag, text, cls = []) => { const e = document.createElement(tag); if (text !== '') e.textContent = String(text); e.classList.add(...cls); return e; };
     // Local HTTP deployments may not expose the asynchronous Clipboard API.
-    async function copyText(value) {
+
+async function copyText(value) {
         if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(value);
         const previous = document.activeElement;
         const field = document.createElement('textarea');
@@ -64,7 +66,7 @@ document.addEventListener('DOMContentLoaded', () => {
         feedback.classList.add('is-error');
     }
 
-    const tabNames = ['overview','media','subtitles','storage','processing','sharing','analytics'];
+    const tabNames = ['overview','media','inspection','subtitles','storage','processing','sharing','analytics'];
     function activateTab(name, updateUrl = true) {
         if (!tabNames.includes(name)) name = 'overview';
         document.querySelectorAll('.detail-tab').forEach(tab => {
@@ -78,15 +80,12 @@ document.addEventListener('DOMContentLoaded', () => {
             panel.classList.toggle('hidden', !active);
             panel.hidden = !active;
         });
+        document.dispatchEvent(new CustomEvent('abv-detail-tab', {detail: name}));
         if (updateUrl) {const url = new URL(location.href); url.hash = name; history.replaceState(null,'',url);}
     }
     function selectFromUrl() {
         const requested = location.hash.slice(1) || params.get('tab') || 'overview';
-        activateTab(requested === 'inspection' ? 'media' : requested, false);
-        if (requested === 'inspection') {
-            const inspector = document.getElementById('video-inspector');
-            if (inspector) inspector.open = true;
-        }
+        activateTab(requested, false);
     }
     document.querySelectorAll('.detail-tab').forEach(tab => {
         tab.addEventListener('click', () => activateTab(tab.id.replace('tab-btn-', '')));
@@ -103,7 +102,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('popstate', selectFromUrl);
     selectFromUrl();
 
-    async function loadAll() {
+async function loadAll() {
         if (!videoId) { showError(window.AVi18n.t('لم يتم تحديد فيديو. ارجع للمكتبة واختر فيديو.')); return; }
         let video;
         try {
@@ -121,6 +120,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function render(video) {
+        const qualityTools = document.getElementById('quality-series-tools');
+        if (qualityTools) { qualityTools.dataset.seriesName = video.series_name || ''; qualityTools.dataset.videoId = video.id; }
+        document.dispatchEvent(new CustomEvent('abv-series-quality', {detail: {name: video.series_name || '', id: video.id}}));
         document.getElementById('video-loading').classList.add('hidden');
         document.getElementById('video-detail').classList.remove('hidden');
         document.title = `${video.title} | ABOODVIDEO`;
@@ -212,7 +214,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const savePolicyBtn = document.getElementById('btn-save-policy');
         const policyFeedback = document.getElementById('policy-feedback');
 
-        function updatePolicyBadge(allowed) {
+function updatePolicyBadge(allowed) {
             if (!effectiveBadge) return;
             if (allowed) {
                 effectiveBadge.textContent = window.AVi18n.t('مسموح');
@@ -274,14 +276,26 @@ document.addEventListener('DOMContentLoaded', () => {
         // Overview Grid
         const overview = document.getElementById('overview-grid');
         overview.replaceChildren();
-        dtPair(overview, window.AVi18n.t('ملف المصدر'), video.source_filename || '—');
-        if (video.description) dtPair(overview, window.AVi18n.t('الوصف'), video.description);
+        let description = video.description;
+        let original = '';
+        if (typeof description === 'string' && description.trimStart().startsWith('{')) {
+            try {
+                const meta = JSON.parse(description);
+                if (typeof meta?.relative_source_path === 'string' &&
+                    (video.studio_package || /^studio_package_.*[.]m3u8$/i.test(video.source_filename || '')) &&
+                    ('series_name' in meta || 'episode_number' in meta)) {
+                    original = meta.relative_source_path.split(/[\\/]/).pop().trim();
+                    description = typeof meta.description === 'string' ? meta.description.trim() : '';
+                }
+            } catch { /* Preserve free-form text. */ }
+        }
+        if (original && original !== video.source_filename) dtPair(overview, window.AVi18n.t('الملف الأصلي'), original);
+        if (!original) dtPair(overview, video.studio_package ? window.AVi18n.t('حزمة Studio') : window.AVi18n.t('ملف المصدر'), video.source_filename || '—');
+        if (description) dtPair(overview, window.AVi18n.t('الوصف'), description);
         if (video.series_name) dtPair(overview, window.AVi18n.t('المسلسل'), video.series_name);
         if (video.season_number != null) dtPair(overview, window.AVi18n.t('الموسم'), video.season_number);
         if (video.episode_number != null) dtPair(overview, window.AVi18n.t('الحلقة'), video.episode_number);
         if (video.category) dtPair(overview, window.AVi18n.t('المجلد'), video.category);
-        dtPair(overview, window.AVi18n.t('الحالة'), statusLabels[video.status] || video.status);
-        dtPair(overview, window.AVi18n.t('سياسة الظهور'), `${visibilityLabels[video.visibility] || video.visibility} (${video.visibility})`);
         dtPair(overview, window.AVi18n.t('أضيف في'), fmtDate(video.created_at));
 
         // Media
@@ -309,7 +323,8 @@ document.addEventListener('DOMContentLoaded', () => {
         mediaTab.dataset.count = qualities.length;
         picker.replaceChildren();
         files.replaceChildren();
-        function asset(kind, name, bytes) {
+
+function asset(kind, name, bytes) {
             const row = el('div', '', ['asset-entry']);
             row.append(el('strong', kind), el('bdi', name || '—'), el('bdi', fmtBytes(bytes)));
             files.append(row);
@@ -369,12 +384,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const shareUrl = video.share_id ? `${window.location.origin}/watch/${video.share_id}` : '';
         const baseUrl = video.share_id ? `${window.location.origin}/embed/${video.share_id}` : '';
 
-        function updateEmbedCode() {
+function updateEmbedCode() {
             if (!video.share_id) return;
             const params = new URLSearchParams();
 
             const col = (document.getElementById('embed-cfg-color')?.value || '').trim().replace('#', '');
-            if (col && col !== '00d2be') params.set('color', col);
+            if (/^[0-9a-f]{6}$/i.test(col) && col.toLowerCase() !== '00d2be') params.set('color', col);
 
             const wm = (document.getElementById('embed-cfg-watermark')?.value || '').trim();
             if (wm && wm !== 'ABOODVIDEO') params.set('watermark', wm);
@@ -387,7 +402,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const qs = params.toString();
             const finalEmbedUrl = qs ? `${baseUrl}?${qs}` : baseUrl;
-            const snippet = `<iframe src="${finalEmbedUrl}" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>`;
+            const snippet = `<iframe src="${finalEmbedUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>`;
 
             const iframeInput = document.getElementById('embed-iframe-code');
             if (iframeInput) iframeInput.value = snippet;
@@ -469,9 +484,11 @@ document.addEventListener('DOMContentLoaded', () => {
         analytics.replaceChildren();
         dtPair(analytics, window.AVi18n.t('المشاهدات'), video.view_count);
         dtPair(analytics, window.AVi18n.t('البيانات المنقولة'), fmtBytes(video.bandwidth_bytes));
+
+
     }
 
-    async function loadJobs(id) {
+async function loadJobs(id) {
         const box = document.getElementById('detail-jobs-list');
         try {
             const res = await fetch(`/api/v1/admin/transcodes?video_id=${encodeURIComponent(id)}&limit=10`, { credentials: 'include', cache: 'no-store' });
@@ -520,4 +537,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     loadAll();
+
+
 });

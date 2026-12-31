@@ -1,0 +1,10 @@
+.bulk-restore-panel{margin:16px 0;padding:16px;border:1px solid var(--color-border,#334155);border-radius:12px;background:var(--color-surface,#172436)}
+.bulk-restore-panel summary{cursor:pointer;font-weight:700}
+.bulk-restore-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.bulk-restore-controls label{display:grid;gap:6px}
+.bulk-restore-controls input[type=file],.bulk-restore-controls select,.bulk-restore-row input[list]{max-width:100%;padding:8px;color:inherit;background:var(--color-surface-elevated,#1e293b);border:1px solid #475569;border-radius:8px}
+.bulk-restore-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #334155}
+.bulk-restore-row>span{overflow-wrap:anywhere;min-width:120px}
+.bulk-restore-row label{display:flex;gap:6px;align-items:center}
+.bulk-restore-row small{color:#94a3b8}
+.bulk-restore-panel progress{width:100%;accent-color:#2dd4bf}

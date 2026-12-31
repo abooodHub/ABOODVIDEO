@@ -102,6 +102,59 @@ def _read_network_counters() -> Dict[str, Any]:
         return {"available": False, "received_bytes": None, "sent_bytes": None}
 
 
+def _normalize_quality(label: str, height: Optional[int] = None) -> str:
+    clean = (label or "").strip()
+    if (height and height >= 2160) or "2160" in clean:
+        return "4K"
+    return clean
+
+
+def _latest_video_items(video_rows, rendition_map) -> List[Dict[str, Any]]:
+    latest_videos: List[Dict[str, Any]] = []
+    for video in video_rows:
+        ready_renditions = rendition_map.get(video.id, [])
+        qualities_list = [_normalize_quality(r.quality_label, r.resolution_height) for r in ready_renditions]
+        unique_qualities = list(dict.fromkeys(qualities_list))
+
+        best_quality = unique_qualities[0] if unique_qualities else None
+        q_count = len(unique_qualities)
+        if best_quality and q_count > 1:
+            quality_summary = f"{best_quality} · {q_count} جودات"
+        elif best_quality:
+            quality_summary = best_quality
+        else:
+            quality_summary = None
+
+        latest_videos.append({
+            "id": str(video.id),
+            "title": video.title,
+            "status": video.status.value,
+            "quality": best_quality,
+            "quality_count": q_count,
+            "quality_summary": quality_summary,
+            "qualities": unique_qualities,
+            "duration_seconds": video.source_duration_seconds,
+            "size_bytes": video.source_size_bytes,
+            "created_at": _iso(video.created_at),
+            "view_count": video.view_count,
+            "share_id": video.share_id,
+        })
+
+    return latest_videos
+
+
+def _read_worker_summary() -> Dict[str, Any]:
+    """Read synchronous RQ metrics outside the async request loop."""
+    try:
+        with redis_sync.from_url(settings.REDIS_QUEUE_URL, socket_connect_timeout=2,
+                                 socket_timeout=2) as conn:
+            worker = get_worker_status(conn)
+            worker["queue_depth"] = len(Queue("transcode", connection=conn))
+            return worker
+    except (redis_sync.exceptions.RedisError, OSError, ValueError):
+        return {"status": "OFFLINE", "last_seen_seconds_ago": None, "queue_depth": None}
+
+
 @router.get("/admin/dashboard/live")
 async def get_admin_dashboard_live_metrics(
     current_user=Depends(require_owner_or_admin),
@@ -190,42 +243,7 @@ async def get_admin_dashboard_summary(
         for r in renditions:
             rendition_map[r.video_id].append(r)
 
-    def _normalize_quality(label: str, height: Optional[int] = None) -> str:
-        clean = (label or "").strip()
-        if (height and height >= 2160) or "2160" in clean:
-            return "4K"
-        return clean
-
-    latest_videos: List[Dict[str, Any]] = []
-    for video in video_rows:
-        ready_renditions = rendition_map.get(video.id, [])
-        qualities_list = [_normalize_quality(r.quality_label, r.resolution_height) for r in ready_renditions]
-        seen_q = set()
-        unique_qualities = [q for q in qualities_list if not (q in seen_q or seen_q.add(q))]
-
-        best_quality = unique_qualities[0] if unique_qualities else None
-        q_count = len(unique_qualities)
-        if best_quality and q_count > 1:
-            quality_summary = f"{best_quality} · {q_count} جودات"
-        elif best_quality:
-            quality_summary = best_quality
-        else:
-            quality_summary = None
-
-        latest_videos.append({
-            "id": str(video.id),
-            "title": video.title,
-            "status": video.status.value,
-            "quality": best_quality,
-            "quality_count": q_count,
-            "quality_summary": quality_summary,
-            "qualities": unique_qualities,
-            "duration_seconds": video.source_duration_seconds,
-            "size_bytes": video.source_size_bytes,
-            "created_at": _iso(video.created_at),
-            "view_count": video.view_count,
-            "share_id": video.share_id,
-        })
+    latest_videos = _latest_video_items(video_rows, rendition_map)
 
     # ── Processing queue (active jobs first, newest first, cap 5, filter test videos)
     job_rows = (
@@ -279,35 +297,22 @@ async def get_admin_dashboard_summary(
     ).scalar_one()
 
     # ── Shares (active = not revoked and not expired)
-    share_rows = (
-        await db.execute(select(Share).where(share_scope).limit(500))
-    ).scalars().all()
-    now_naive = now.replace(tzinfo=None)
-    active_shares = 0
-    for sh in share_rows:
-        if sh.revoked_at is not None:
-            continue
-        if sh.expires_at is not None:
-            exp = sh.expires_at
-            if exp.tzinfo is not None:
-                exp = exp.astimezone(timezone.utc).replace(tzinfo=None)
-            if exp < now_naive:
-                continue
-        active_shares += 1
+    share_totals = (await db.execute(select(
+        func.count(Share.id),
+        func.count(Share.id).filter(
+            Share.revoked_at.is_(None),
+            (Share.expires_at.is_(None) | (Share.expires_at >= now)),
+        ),
+    ).where(share_scope))).one()
+    total_shares, active_shares = map(int, share_totals)
 
-    # ── Health (reuse existing services, human-readable only)
-    overall = await HealthService.get_overall_health()
-    storage_health = HealthService.get_storage_health()
+    # Reuse the storage probe from the health snapshot.
+    overall = await HealthService.get_overall_health(include_storage=True)
+    storage_health = overall["storage"]
     storage_details = storage_health.get("details") or storage_health
     services = overall.get("services", {}) or {}
 
-    worker: Dict[str, Any] = {"status": "OFFLINE", "last_seen_seconds_ago": None}
-    try:
-        conn = redis_sync.from_url(settings.REDIS_QUEUE_URL)
-        worker = get_worker_status(conn)
-        worker["queue_depth"] = len(Queue("transcode", connection=conn))
-    except Exception:
-        worker = {"status": "OFFLINE", "last_seen_seconds_ago": None, "queue_depth": None}
+    worker = await asyncio.to_thread(_read_worker_summary)
 
     # ── Daily activity (real time-series: uploads + playback sessions)
     video_day = cast(Video.created_at, Date)
@@ -515,7 +520,7 @@ async def get_admin_dashboard_summary(
         },
         "shares": {
             "active": active_shares,
-            "total": len(share_rows),
+            "total": total_shares,
         },
         "services": {
             "api": "healthy",

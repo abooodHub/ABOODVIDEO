@@ -1,19 +1,20 @@
 """Admin Analytics & Telemetry API — Visitors, Views, Top Qualities & Bandwidth Metering."""
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Any, List, Optional
+from typing import Annotated, Dict, Any, List, Optional, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select, func, distinct, desc, case
+from sqlalchemy import select, func, distinct, desc, case, cast, String
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.config import settings
 from app.security.auth import require_owner_or_admin
 from app.models.video import Video, PlaybackSession, VideoStatus, VideoRendition
+from app.models.series import Series
 from app.security.ownership import owner_scope, require_video_owner
 from app.models.setting import SystemSetting
-from app.core.redis import get_redis
+from app.core.redis import get_redis, get_cache_client
 from app.security.csrf import check_csrf_protection
 from app.services.geo_access import GEO_POLICY_CACHE_KEY, GEO_POLICY_KEY, get_geo_policy, trusted_country_code
 import redis.asyncio as aioredis
@@ -94,6 +95,151 @@ async def live_metrics(response: Response, db: AsyncSession = Depends(get_db),
     return {"sessions": sessions, "visitors": visitors, "mbps": mbps,
             "videos": [{"id": str(vid), "title": title, "sessions": count} for vid, title, count in rows],
             "updated_at": now.isoformat()}
+
+
+@router.get("/playback-insights")
+async def playback_insights(response: Response, days: int = Query(default=30, ge=1, le=30),
+                            current_user=Depends(require_owner_or_admin), cache=Depends(get_cache_client)):
+    from app.services.playback_insights import insight_totals
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return await insight_totals(cache, owner_scope(current_user), days)
+    except RedisError as exc:
+        raise HTTPException(503, "Playback insights unavailable") from exc
+
+
+@router.get("/videos/{video_id}/playback-insights")
+async def video_playback_insights(video_id: uuid.UUID, response: Response,
+                                  days: int = Query(default=7, ge=1, le=30),
+                                  current_user=Depends(require_owner_or_admin),
+                                  db: AsyncSession = Depends(get_db), cache=Depends(get_cache_client)):
+    from app.services.playback_insights import insight_totals
+    require_video_owner(await db.get(Video, video_id), current_user)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return await insight_totals(cache, "video:" + str(video_id), days)
+    except RedisError as exc:
+        raise HTTPException(503, "Playback insights unavailable") from exc
+
+
+@router.get("/series")
+async def series_analytics(
+    response: Response,
+    days: int = Query(default=30, ge=1, le=365),
+    page: int = Query(default=1, ge=1, le=100000),
+    limit: int = Query(default=15, ge=1, le=50),
+    ranking: Literal["views", "traffic", "visitors"] = "views",
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_owner_or_admin),
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    quality: Annotated[str | None, Query(pattern=r"^(360p|480p|720p|1080p|1440p|2160p)$")] = None,
+):
+    """Period totals by series, including legacy names without a series ID."""
+    response.headers["Cache-Control"] = "private, no-store"
+    now = datetime.now(timezone.utc)
+    key = case(
+        (Video.series_id.is_not(None), func.concat("id:", cast(Video.series_id, String))),
+        else_=func.concat("name:", func.coalesce(Video.series_name, "")),
+    )
+    name = case(
+        (Video.series_id.is_not(None), func.coalesce(Series.title, Video.series_name, "مسلسل")),
+        else_=func.coalesce(func.nullif(Video.series_name, ""), "بدون مسلسل"),
+    )
+    base = (select(key.label("series_key"), name.label("series_name"),
+                   PlaybackSession.id.label("session_id"), PlaybackSession.is_completed,
+                   PlaybackSession.ip_hash, PlaybackSession.bytes_served, PlaybackSession.quality)
+            .select_from(PlaybackSession).join(Video, PlaybackSession.video_id == Video.id)
+            .outerjoin(Series, Video.series_id == Series.id)
+            .where(Video.trashed_at.is_(None),
+                   PlaybackSession.started_at >= now - timedelta(days=days),
+                   PlaybackSession.started_at <= now))
+    scope = owner_scope(current_user)
+    if scope is not None:
+        base = base.where(Video.user_id == scope)
+    if q and q.strip():
+        base = base.where(name.icontains(q.strip(), autoescape=True))
+    if quality:
+        base = base.where(PlaybackSession.quality.in_(["2160p", "4K"]) if quality == "2160p"
+                          else PlaybackSession.quality == quality)
+    b = base.subquery()
+    totals = (select(b.c.series_key, b.c.series_name,
+                     func.sum(case((b.c.is_completed.is_(True), 1), else_=0)).label("views"),
+                     func.count(distinct(b.c.ip_hash)).label("visitors"),
+                     func.coalesce(func.sum(b.c.bytes_served), 0).label("traffic"))
+              .group_by(b.c.series_key, b.c.series_name).subquery())
+    order = {"views": totals.c.views, "traffic": totals.c.traffic, "visitors": totals.c.visitors}[ranking]
+    rows = (await db.execute(select(totals, func.count().over().label("series_count")).order_by(order.desc(), totals.c.series_key)
+                             .offset((page - 1) * limit).limit(limit))).all()
+    total = rows[0].series_count if rows else 0
+    if not rows and page > 1:
+        total = await db.scalar(select(func.count()).select_from(totals)) or 0
+    keys = [r.series_key for r in rows]
+    qualities = {}
+    if keys:
+        qrows = (await db.execute(
+            select(b.c.series_key, b.c.quality, func.count(b.c.session_id).label("n"))
+            .where(b.c.series_key.in_(keys), b.c.quality.is_not(None), b.c.quality != "")
+            .group_by(b.c.series_key, b.c.quality)
+            .order_by(func.count(b.c.session_id).desc(), b.c.quality)
+        )).all()
+        for key_value, quality, count in qrows:
+            qualities.setdefault(key_value, []).append({"quality": quality, "count": count})
+    return {"page": page, "limit": limit, "total": total, "items": [
+        {"key": r.series_key, "name": r.series_name, "views": int(r.views or 0),
+         "visitors": int(r.visitors or 0), "traffic_bytes": int(r.traffic or 0),
+         "traffic_formatted": _format_bytes(r.traffic),
+         "qualities": qualities.get(r.series_key, [])} for r in rows
+    ]}
+
+
+@router.get("/series/episodes")
+async def series_episodes(response: Response, key: str = Query(min_length=5, max_length=160),
+                          days: int = Query(30, ge=1, le=365), page: int = Query(1, ge=1, le=100000),
+                          db: AsyncSession = Depends(get_db), current_user=Depends(require_owner_or_admin),
+                          quality: Annotated[str | None, Query(pattern=r"^(360p|480p|720p|1080p|1440p|2160p)$")] = None):
+    """Episode totals with traffic attributed to each session's last recorded quality."""
+    response.headers["Cache-Control"] = "private, no-store"
+    if key.startswith("id:"):
+        try:
+            series_filter = Video.series_id == uuid.UUID(key[3:])
+        except ValueError:
+            raise HTTPException(422, "Invalid series key")
+    elif key.startswith("name:"):
+        name = key[5:]
+        series_filter = (Video.series_id.is_(None)) & (
+            (Video.series_name == name) if name else (Video.series_name.is_(None) | (Video.series_name == "")))
+    else:
+        raise HTTPException(422, "Invalid series key")
+    now = datetime.now(timezone.utc)
+    filters = [series_filter, Video.trashed_at.is_(None), PlaybackSession.started_at >= now - timedelta(days=days),
+               PlaybackSession.started_at <= now]
+    scope = owner_scope(current_user)
+    if scope is not None:
+        filters.append(Video.user_id == scope)
+    if quality:
+        filters.append(PlaybackSession.quality.in_(["2160p", "4K"]) if quality == "2160p"
+                       else PlaybackSession.quality == quality)
+    base = select(Video.id.label("video_id"), Video.title, Video.episode_number, Video.season_number,
+                  PlaybackSession.is_completed, PlaybackSession.ip_hash, PlaybackSession.bytes_served,
+                  PlaybackSession.quality).select_from(PlaybackSession).join(Video, PlaybackSession.video_id == Video.id).where(*filters).subquery()
+    totals = select(base.c.video_id, base.c.title, base.c.episode_number, base.c.season_number,
+        func.sum(case((base.c.is_completed.is_(True), 1), else_=0)).label("views"),
+        func.count(distinct(base.c.ip_hash)).label("visitors"), func.coalesce(func.sum(base.c.bytes_served), 0).label("traffic"))\
+        .group_by(base.c.video_id, base.c.title, base.c.episode_number, base.c.season_number).subquery()
+    rows = (await db.execute(select(totals, func.count().over().label("total"))
+        .order_by(totals.c.season_number, totals.c.episode_number, totals.c.video_id).offset((page-1)*25).limit(25))).all()
+    by_quality = {}
+    if rows:
+        qrows = (await db.execute(select(base.c.video_id, base.c.quality,
+            func.count().label("sessions"), func.coalesce(func.sum(base.c.bytes_served), 0).label("traffic"))
+            .where(base.c.video_id.in_([r.video_id for r in rows])).group_by(base.c.video_id, base.c.quality))).all()
+        for r in qrows:
+            by_quality.setdefault(r.video_id, []).append({"quality": r.quality or "unknown", "sessions": r.sessions,
+                                                         "traffic_bytes": int(r.traffic)})
+    return {"page": page, "total": rows[0].total if rows else 0, "limit": 25, "items": [
+        {"id": str(r.video_id), "title": r.title, "season": r.season_number, "episode": r.episode_number,
+         "views": int(r.views), "visitors": int(r.visitors), "traffic_bytes": int(r.traffic),
+         "traffic_formatted": _format_bytes(r.traffic), "qualities": by_quality.get(r.video_id, [])} for r in rows]}
 
 
 @router.get("/overview")

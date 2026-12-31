@@ -316,7 +316,7 @@ async def test_f05_archive_finalize_does_not_block_health(db_session,test_user,t
         assert release.wait(10), 'Archive I/O blocked the event loop'
         return original(*a,**kw)
     monkeypatch.setattr(tarfile,"open",slow)
-    task=asyncio.create_task(PackageService.finalize_package_archive(db_session,s.id,key))
+    task=asyncio.create_task(PackageService.extract_package_archive(db_session,s.id,key))
     try:
         assert await asyncio.to_thread(entered.wait,10)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_application()),base_url="http://test") as client:
@@ -329,6 +329,28 @@ async def test_f05_archive_finalize_does_not_block_health(db_session,test_user,t
         result=await task  # Always drain DB work before fixture teardown.
     assert result["status"]=="UPLOADED"
     await db_session.execute(delete(Video).where(Video.id==v.id));await db_session.commit()
+
+
+async def test_archive_finalize_only_enqueues_once(db_session, test_user, monkeypatch):
+    from app.services.package_service import PackageService
+    v, session, _ = await seed_package(db_session, test_user.id, None, {"a.ts": b"abc"})
+    key = SimpleNamespace(id=None)
+    archive = b"archive processed only by the worker"
+    await PackageService.archive_init(db_session, session.id, key, len(archive), hashlib.sha256(archive).hexdigest())
+    await PackageService.append_package_archive(db_session, session.id, key, 0, archive)
+    enqueue = MagicMock()
+    monkeypatch.setattr("app.services.package_service.Queue", MagicMock(return_value=SimpleNamespace(enqueue=enqueue)))
+    monkeypatch.setattr("app.services.package_service.Job.fetch", MagicMock(side_effect=[
+        NoSuchJobError(), SimpleNamespace(get_status=lambda: "queued"),
+    ]))
+    monkeypatch.setattr(tarfile, "open", MagicMock(side_effect=AssertionError("HTTP must not extract archives")))
+    first = await PackageService.finalize_package_archive(db_session, session.id, key)
+    second = await PackageService.finalize_package_archive(db_session, session.id, key)
+    assert first["status"] == second["status"] == "QUEUED_FOR_VERIFICATION"
+    assert second["idempotent"] and enqueue.call_count == 1
+    assert (Path(session.staging_path) / ".package.tar.part").exists()
+    await db_session.execute(delete(Video).where(Video.id == v.id))
+    await db_session.commit()
 
 
 def test_f06_authorization_and_csp_use_same_domains():

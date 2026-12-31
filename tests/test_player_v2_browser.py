@@ -54,6 +54,9 @@ def test_player_v2_quality_caption_timeline_and_settings(tmp_path: Path):
             path = urlsplit(route.request.url).path
             if path.endswith("player.js"):
                 route.fulfill(status=200, content_type="application/javascript", body=player_js)
+            elif path.endswith("player_core.js"):
+                route.fulfill(status=200, content_type="application/javascript",
+                              body=(app_root / "static/js/player_core.js").read_text(encoding="utf-8"))
             elif path.endswith("hls.min.js"):
                 route.fulfill(status=200, content_type="application/javascript", body=hls_mock)
             elif path.endswith(".css"):
@@ -72,6 +75,7 @@ def test_player_v2_quality_caption_timeline_and_settings(tmp_path: Path):
 
         page.route("**/*", route_request)
         page.goto("http://player-v2.test/watch", wait_until="networkidle")
+        assert not errors, errors
         page.wait_for_selector("#qual-opt-3", state="attached")
         page.evaluate("() => { document.querySelector('#video-element').src='/sample.mp4'; }")
         page.locator("#big-play-btn").click()
@@ -79,7 +83,8 @@ def test_player_v2_quality_caption_timeline_and_settings(tmp_path: Path):
         before = page.evaluate("() => document.querySelector('#video-element').currentTime")
         page.locator("#btn-settings").click()
         page.locator('[data-open-screen="quality"]').first.click()
-        assert page.locator("#quality-menu .menu-item").all_text_contents() == ["تلقائي (Auto)✓", "4K · 2160p", "1440p", "1080p", "720p", "480p", "360p"]
+        assert page.locator("#quality-menu .quality-resolution").all_text_contents() == ["2160p", "1440p", "1080p", "720p", "480p", "360p"]
+        assert page.locator("#quality-menu .quality-tier").all_text_contents() == ["4K", "HD", "HD"]
         page.locator("#qual-opt-1").click()
         assert page.evaluate("() => window.hls.manualLevel") == 1
         assert page.locator("#qual-opt-1").get_attribute("aria-checked") == "true"
@@ -88,17 +93,16 @@ def test_player_v2_quality_caption_timeline_and_settings(tmp_path: Path):
         assert page.evaluate("() => window.hls.manualLevel") == -1
         assert page.locator("#qual-opt-auto").get_attribute("aria-checked") == "true"
         page.evaluate("() => { window.hls.levels=[{height:720, bitrate:2500000},{height:1080, bitrate:4000000}]; window.hls.handlers.manifest(null, {levels:window.hls.levels}); }")
-        assert page.locator("#quality-menu .menu-item").all_text_contents() == ["تلقائي (Auto) · الآن 1080p✓", "1080p", "720p"]
+        assert page.locator("#quality-menu .quality-resolution").all_text_contents() == ["1080p", "720p"]
+        assert page.locator("#qual-opt-auto").inner_text().startswith("تلقائي")
         page.locator('[data-open-screen="root"]').first.click()
         page.locator('[data-open-screen="speed"]').first.click()
         page.locator('[data-speed="1.75"]').click()
         assert page.evaluate("() => document.querySelector('#video-element').playbackRate") == 1.75
         page.locator("#btn-subs").click()
         assert page.locator("#sub-opt-0").get_attribute("aria-checked") == "true"
-        page.locator('[data-open-screen="caption-style"]').last.click()
-        page.locator("#caption-size").select_option("large")
-        assert page.evaluate("() => JSON.parse(localStorage.getItem('aboodvideo-caption-prefs')).size") == "large"
-        assert page.evaluate("() => document.querySelector('#player-container').classList.contains('caption-size-large')")
+        assert page.locator('[data-open-screen="caption-style"]').count() == 0
+        assert page.locator("#ass-font-choice").count() == 0
         page.locator("#btn-settings").click()
         page.locator("#timeline").click(position={"x": 60, "y": 5})
         page.wait_for_function("() => document.querySelector('#video-element').buffered.length > 0")

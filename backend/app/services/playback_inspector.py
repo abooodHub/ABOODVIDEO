@@ -487,8 +487,17 @@ class PlaybackInspectorService:
         subtitles_records = res_subs.scalars().all()
 
         for s in subtitles_records:
-            sub_disk_path = Path(s.source_path) if s.source_path else None
-            exists_disk = bool(sub_disk_path and sub_disk_path.exists())
+            sub_disk_path = None
+            if s.source_path:
+                if s.generation_id:
+                    base = Path(settings.STORAGE_VIDEOS_PATH) / str(video.id) / "generations" / str(s.generation_id)
+                    candidate = (base / s.source_path).resolve()
+                else:
+                    base = Path(settings.STORAGE_VIDEOS_PATH) / str(video.id) / "subtitles"
+                    candidate = (base / Path(s.source_path).name).resolve()
+                if candidate.is_relative_to(base.resolve()):
+                    sub_disk_path = candidate
+            exists_disk = bool(sub_disk_path and sub_disk_path.is_file())
             file_size = sub_disk_path.stat().st_size if exists_disk else 0
 
             subs_list.append({

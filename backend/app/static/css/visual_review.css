@@ -1,0 +1,5 @@
+.visual-pair-videos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.visual-pair-videos a{display:flex;flex-direction:column;gap:6px;min-width:0;overflow-wrap:anywhere}
+.visual-pair-videos img{width:100%;max-width:240px;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#162536}
+
+.visual-review-pages{display:flex;gap:12px;align-items:center;justify-content:center;margin:12px 0}

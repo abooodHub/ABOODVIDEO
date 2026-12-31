@@ -23,6 +23,26 @@ import json
 import re
 import secrets
 import time
+
+
+async def ok_embed_policy(db, subject, fallback):
+    from fastapi import HTTPException
+    from app.services.entitlements import PlaybackEntitlement
+    try:
+        _, expiry, cap = subject.rsplit(":", 2)
+        if int(expiry) <= time.time() or cap not in {"360p","480p","720p","1080p","1440p","2160p"}:
+            raise ValueError()
+    except (ValueError, AttributeError):
+        raise HTTPException(403, "انتهت صلاحية المشاهدة")
+    levels = tuple(q for q in ("360p", "480p", "720p", "1080p", "1440p", "2160p")
+                   if quality_rank(q) <= quality_rank(cap))
+    return PlaybackEntitlement(
+        plan="VIP" if cap == "2160p" else "FREE",
+        max_quality=cap, download_allowed=False, restricted_content=False,
+        allowed_qualities=levels, max_concurrent_streams=1,
+    )
+
+
 import uuid
 from typing import Any, Dict, Optional, Tuple
 
@@ -480,6 +500,8 @@ async def verify_playback_session(
         current_entitlement = _resolve_subscription_rows(
             principal_user, subscription_row, subscription_plan, free_plan, legacy_entitlement,
         ) if free_plan is not None else _free_entitlement()
+    if s.get("external_identity_provider") == "ok-donghua:embed":
+        current_entitlement = await ok_embed_policy(db, s["external_identity_subject"], current_entitlement)
     s["max_quality_rank"] = str(quality_rank(current_entitlement.max_quality) or 0)
     s["allowed_qualities"] = json.dumps(list(current_entitlement.allowed_qualities))
     s["allowed_codecs"] = json.dumps(list(current_entitlement.allowed_codecs))
@@ -579,11 +601,13 @@ async def verify_playback_session(
     from app.api.v1.admin_transfer_settings import parse_transfer_policy
     transfer_policy = parse_transfer_policy(joined_rows[0][4] if joined_rows else None)
     subtitle_rows = {str(row[5].id): row[5] for row in joined_rows if row[5] is not None}
+    from app.services.series_quality import disabled_for_video
+    series_disabled = await disabled_for_video(db, video)
     snapshot = {
         "verified_at": now,
         "entitlement_allowed_qualities": json.loads(s.get("allowed_qualities", "[]")),
         "entitlement_policy_version": int(s.get("policy_version") or 1),
-        "global_allowed": sorted(_parse_viewer_quality_policy(quality_policy)),
+        "global_allowed": sorted(_parse_viewer_quality_policy(quality_policy) - series_disabled),
         "geo_policy": parse_geo_policy(geo_policy),
         "transfer_policy": transfer_policy,
         "subtitles": [{

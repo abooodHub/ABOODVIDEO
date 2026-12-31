@@ -154,3 +154,8 @@ body{font-size:13px}
 @media(max-width:1050px){.connection-expanded{grid-template-columns:1fr}.upload-table-head,.upload-row{grid-template-columns:minmax(0,1fr) 150px 85px 100px}.upload-row time{grid-column:1;grid-row:2}.upload-file-details{grid-column:2/-1;grid-row:2}.upload-table-head>span:nth-child(4){display:none}.upload-row .row-actions{grid-column:4;grid-row:1}#page-upload .upload-list-toolbar{align-items:start;flex-direction:column}.connection-identity bdi{max-width:330px}}
 @media(max-width:760px){.connection-summary{gap:7px;flex-wrap:wrap}.connection-identity{flex:1}.connection-identity bdi{max-width:230px;font-size:10px}.connection-form{grid-template-columns:1fr}.connection-diagnostics{gap:7px}.upload-table-head{display:none}.upload-row{grid-template-columns:minmax(0,1fr) auto}.upload-row-status{grid-column:1;grid-row:2}.upload-row-size{grid-column:2;grid-row:2}.upload-row .row-actions{grid-column:2;grid-row:1}.upload-row time{grid-column:1;grid-row:3}.upload-file-details{grid-column:1/-1;grid-row:4}.queue-workspace-tabs>button{padding:8px 10px}.upload-row-progress{max-width:300px}}
 .upload-group{text-align:right;unicode-bidi:plaintext}
+
+.queue-recovery{border:1px solid #315467;border-radius:12px;background:#142633;padding:14px 18px;margin:12px 0}
+.queue-recovery h3,.queue-recovery p{margin:0 0 8px}
+.queue-recovery p,.recovery-note{color:#a8c4d3;font-size:12px}
+.recovery-note{display:block;margin-top:5px}

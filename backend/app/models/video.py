@@ -61,6 +61,7 @@ class TranscodeJobStatus(str, enum.Enum):
 
 class Video(Base, TimestampMixin):
     __tablename__ = "videos"
+    __table_args__ = (Index("ix_videos_source_fingerprint", "source_fingerprint_kind", "source_sha256"),)
 
     id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True),
@@ -129,6 +130,8 @@ class Video(Base, TimestampMixin):
         String(500),
         nullable=True,
     )
+    source_sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    source_fingerprint_kind: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     upload_progress_percent: Mapped[float] = mapped_column(
         Float,
         default=0.0,

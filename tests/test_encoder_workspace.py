@@ -71,8 +71,8 @@ async def test_encoder_auth_csrf_save_and_immutable_snapshots(admin_fixture, cle
         native = select_quality_ladder(1280, 720, 3_000_000, second['enabled_qualities'], second['quality_presets'], True, second['source_fallback_presets'])
         assert native[0]['quality_label'] == 'source'
         assert native[0]['height'] == 720 and native[0]['video_bitrate_kbps'] == 2500
-        page = await client.get('/admin/settings')
-        assert page.status_code == 200 and 'id="tab-encoder"' in page.text
+        page = await client.get('/admin/processing/encoder')
+        assert page.status_code == 200 and 'id="encoder-settings"' in page.text
         upload = await client.get('/admin/upload')
         assert 'upload-quality-options' not in upload.text and 'enable-season-upload' not in upload.text
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://localhost') as client:

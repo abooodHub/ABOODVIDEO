@@ -326,7 +326,7 @@ async def test_subtitle_conversion_and_arabic_rtl():
 
 
 @pytest.mark.asyncio
-async def test_existing_video_subtitle_management_and_playback(phase4_db_fixture):
+async def test_existing_video_subtitle_management_and_playback(phase4_db_fixture, monkeypatch):
     """All four formats retain originals; ASS uses libass and never enters VTT HLS."""
     data = phase4_db_fixture
     video = data["video"]
@@ -387,6 +387,11 @@ async def test_existing_video_subtitle_management_and_playback(phase4_db_fixture
         watch = await client.get(f"/watch/{video.share_id}")
         assert watch.status_code == 200
         assert "Renamed ASS" in watch.text
+        protected = await client.get(f"/api/v1/playback/{token}/subtitles/{ass_id}/file")
+        assert protected.status_code == 403
+        async def legacy_policy(_db):
+            return {"enabled": False}
+        monkeypatch.setattr("app.api.v1.playback.get_policy", legacy_policy)
         raw = await client.get(f"/api/v1/playback/{token}/subtitles/{ass_id}/file")
         assert raw.status_code == 200
         assert raw.headers["X-Accel-Redirect"].endswith(f"/{ass_id}_source.ass")

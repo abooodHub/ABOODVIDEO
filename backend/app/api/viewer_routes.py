@@ -658,6 +658,17 @@ async def shared_anonymous_view_page(
         return render_viewer_template("share_unlock.html", token=token)
     try:
         shared_data = await DriveService.get_shared_scope_contents(db, share)
+        # A video share opens its player directly. The watch route repeats the
+        # scope, visibility, password and playback authorization checks.
+        if shared_data.get("target_type") == "video":
+            items = shared_data.get("items", [])
+            if len(items) != 1:
+                return Response(status_code=404, headers={"Cache-Control": "no-store"})
+            return RedirectResponse(
+                url=f"{get_nav_prefix(request)}/share/{share.token}/watch/{items[0]['id']}",
+                status_code=303,
+                headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+            )
         user = await get_optional_current_user(request=request, db=db)
         return render_viewer_template(
             "drive_share.html",
@@ -854,3 +865,25 @@ async def viewer_error_code_page(request: Request, error_code: str):
         error_message=message,
         error_code=code,
     )
+
+@router.get("/selection/{token}")
+async def selected_share_page(token: str, db=Depends(get_db)):
+    from app.services.selected_share import decode_selection, token_digest
+    from app.models.share import Share
+    from app.models.video import VideoStatus, VideoVisibility
+    from app.models import Video
+    try:
+        owner, ids = decode_selection(token)
+    except (ValueError, TypeError, KeyError):
+        raise HTTPException(404)
+    revoked = await db.scalar(select(Share.id).where(Share.token == token_digest(token), Share.revoked_at.is_not(None)))
+    if revoked:
+        raise HTTPException(404)
+    rows = (await db.scalars(select(Video).where(Video.id.in_(ids), Video.user_id == owner,
+        Video.trashed_at.is_(None), Video.status == VideoStatus.READY, Video.share_revoked.is_(False),
+        Video.visibility.in_([VideoVisibility.UNLISTED, VideoVisibility.PUBLIC])))).all()
+    by_id = {v.id:v for v in rows if v.share_id and re.fullmatch(r'[A-Za-z0-9_-]+', v.share_id)}
+    items = [{'title':by_id[i].title, 'share_id':by_id[i].share_id} for i in ids if i in by_id]
+    if not items:
+        raise HTTPException(404)
+    return render_viewer_template("selected_share.html", items=items)

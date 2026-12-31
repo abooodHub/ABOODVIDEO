@@ -1,5 +1,5 @@
-<details class="video-inspection" id="video-inspector">
-  <summary>فحص التشغيل لهذا الفيديو</summary>
+<section class="video-inspection inspection-workspace" id="video-inspector">
+  <header class="inspection-heading"><div><h3>فحص التشغيل</h3><p>تحقق من جاهزية الفيديو والترجمة والحماية.</p></div></header>
   <div class="video-tool-heading"><p>فحص الجودات والترجمات وسياسات الوصول للفيديو المفتوح، دون إعادة تحويله.</p><button type="button" id="vi-run" class="btn btn-secondary" disabled>بدء الفحص</button></div>
   <label class="video-tool-check"><input type="checkbox" id="vi-network" checked> تضمين فحص الاتصال وسياسات الحماية</label>
 <div id="vi-inspector-error-alert" class="alert alert-error hidden" role="alert"></div>
@@ -11,26 +11,14 @@
 <!-- Results Container -->
 <div id="vi-inspector-results-container" class="hidden">
 
-    <!-- Summary Stats Banner -->
-    <div class="inspector-summary-banner">
-        <div class="summary-stat-box">
-            <span class="summary-stat-label">الحالة العامة</span>
-            <span id="vi-stat-overall-status" class="summary-stat-value">—</span>
-        </div>
-        <div class="summary-stat-box">
-            <span class="summary-stat-label">نسبة الجاهزية</span>
-            <span id="vi-stat-score-pct" class="summary-stat-value">—</span>
-        </div>
-        <div class="summary-stat-box">
-            <span class="summary-stat-label">زمن الفحص</span>
-            <span id="vi-stat-duration-ms" class="summary-stat-value dir-ltr">—</span>
-        </div>
-        <div class="summary-stat-box">
-            <span class="summary-stat-label">وقت التحقق</span>
-            <span id="vi-stat-inspected-at" class="summary-stat-value dir-ltr">—</span>
-        </div>
+    <div class="inspection-result" id="vi-result-summary">
+        <div><span class="inspection-caption">نتيجة الفحص</span><strong id="vi-stat-overall-status">—</strong></div>
+        <div><span class="inspection-caption">الفحوص الناجحة</span><strong id="vi-stat-score-pct">—</strong></div>
     </div>
+    <span id="vi-stat-duration-ms" hidden></span><span id="vi-stat-inspected-at" hidden></span>
 
+    <div id="vi-attention" class="inspection-attention" aria-live="polite"></div>
+    <details class="inspection-details"><summary>التفاصيل الفنية ونتائج الفحص</summary><div class="inspection-details-body">
     <!-- Video Entity Meta Card -->
     <div class="inspector-card">
         <h2 class="inspector-card-title">
@@ -105,6 +93,8 @@
         </table>
     </div>
 
+    </div></details>
+    <details class="inspection-details" id="vi-simulator"><summary>معاينة المشغل على الشاشات</summary><div class="inspection-details-body">
     <!-- Interactive Embed Simulator -->
     <div class="inspector-card">
         <h2 class="inspector-card-title">
@@ -123,6 +113,8 @@
         </div>
     </div>
 
+    </div></details>
+
 </div>
 
-</details>
+</section>

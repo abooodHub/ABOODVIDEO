@@ -76,3 +76,34 @@ async def update_embed_settings(
         pass
     saved = await save_embed_settings(db, payload_dict)
     return saved
+
+from app.services.subtitle_protection import get_policy, POLICY_KEY
+from app.models.setting import SystemSetting
+
+
+class SubtitlePolicyPayload(BaseModel):
+    enabled: bool = True
+    allow_font_choice: bool = True
+    dialogue_styles: List[str] = Field(default_factory=lambda: ["Default"], max_length=30)
+
+
+@router.get("/subtitle-policy")
+async def read_subtitle_policy(response: Response, db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    return await get_policy(db)
+
+
+@router.put("/subtitle-policy")
+async def save_subtitle_policy(payload: SubtitlePolicyPayload, db: AsyncSession = Depends(get_db)):
+    import json
+    import re
+    if any(not re.fullmatch(r"[\w .-]{1,64}", name) for name in payload.dialogue_styles):
+        raise HTTPException(status_code=422, detail="Invalid ASS style name")
+    row = await db.get(SystemSetting, POLICY_KEY)
+    value = json.dumps(payload.model_dump(), ensure_ascii=False)
+    if row:
+        row.value = value
+    else:
+        db.add(SystemSetting(key=POLICY_KEY, value=value))
+    await db.commit()
+    return payload.model_dump()

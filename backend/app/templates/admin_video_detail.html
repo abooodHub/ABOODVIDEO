@@ -1,14 +1,14 @@
 {% extends 'admin_base.html' %}
 {% block title %}تفاصيل الفيديو{% endblock %}
 {% block topbar_title %}تفاصيل الفيديو{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_video_detail.css?v=detail-v3b"><link rel="stylesheet" href="/static/css/admin_inspector.css?v=m6-admin-platform-20261016-fix2"><link rel="stylesheet" href="/static/css/video_tools.css?v=video-tools-20261018">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_video_detail.css?v=detail-clear-2"><link rel="stylesheet" href="/static/css/admin_inspector.css?v=m6-admin-platform-20261016-fix2"><link rel="stylesheet" href="/static/css/video_tools.css?v=detail-clear-2"><link rel="stylesheet" href="/static/css/quality_restore.css?v=1"><link rel="stylesheet" href="/static/css/video-workspace.css?v=3">{% endblock %}
 
 {% block content %}
     <!-- Breadcrumb -->
     <nav class="detail-breadcrumb" aria-label="مسار التنقل">
         <a href="/admin">الرئيسية</a>
         <span class="detail-breadcrumb-sep">/</span>
-        <a href="/admin/videos">مكتبة الفيديوهات</a>
+        <a href="/admin/videos">مكتبة المحتوى</a>
         <span class="detail-breadcrumb-sep">/</span>
         <span dir="auto" id="breadcrumb-title" class="text-primary">تفاصيل الفيديو</span>
     </nav>
@@ -103,10 +103,11 @@
             </div>
         </section>
 
-        <div class="detail-tabs-container">
+        <div class="detail-editor video-workspace"><div class="detail-tabs-container">
             <div class="detail-tabs" role="tablist" aria-label="أقسام تفاصيل الفيديو">
                 <button type="button" class="detail-tab is-active" role="tab" aria-selected="true" aria-controls="tab-overview" id="tab-btn-overview">نظرة عامة</button>
                 <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-media" id="tab-btn-media">جودات المشاهدة</button>
+                <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-inspection" id="tab-btn-inspection">فحص التشغيل</button>
                 <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-subtitles" id="tab-btn-subtitles">الترجمات</button>
                 <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-storage" id="tab-btn-storage">الملفات المرتبطة</button>
                 <button type="button" class="detail-tab" role="tab" aria-selected="false" aria-controls="tab-processing" id="tab-btn-processing">سجل المعالجة</button>
@@ -120,10 +121,110 @@
             <div class="overview-facts">
                 <h3 class="specs-section-title">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><rect width="18" height="18" x="3" y="3" rx="2"/><line x1="9" x2="9" y1="3" y2="21"/></svg>
-                    <span>المواصفات والبيانات الكاملة</span>
+                    <span>بيانات الحلقة والمصدر</span>
                 </h3>
                 <div class="specs-grid" id="overview-grid"></div>
             </div>
+
+        </section>
+
+        <!-- ── TAB 2: MEDIA & RENDITIONS ── -->
+        <section class="tab-panel hidden" role="tabpanel" id="tab-media" aria-labelledby="tab-btn-media">
+            <h3 class="specs-section-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span>جودات المشاهدة</span>
+                <a class="quality-settings" href="/admin/settings#playback">إعدادات الجودات لكل المنصة</a>
+            </h3>
+            <div id="quality-picker"></div>
+            <p id="quality-series-note" class="form-hint">جارٍ تحميل أدوات جودة العمل…</p>
+            <div id="quality-series-tools" hidden>
+              {% include "series_quality_panel.html" %}
+            </div>
+            <details class="detail-fold" id="quality-history-panel">
+              <summary>سجل استعادة الجودات والتراجع</summary>
+              <p class="form-hint">التراجع يحذف الجودة المستعادة بعد معاينة الحجم والتأكيد.</p>
+              <div id="quality-history-items" role="status" aria-live="polite"></div>
+            </details>
+            <details class="detail-fold" id="quality-restore-panel">
+              <summary>استعادة جودة محذوفة من جهازك</summary>
+              <p class="form-hint">اضغط الجودة المطلوبة في ملف ZIP يحتوي على index.m3u8 ومقاطع TS الخاصة بهذه الحلقة فقط.</p>
+              <form id="quality-restore-form" class="quality-restore-form">
+                <label>الجودة المحذوفة
+                  <select id="quality-restore-select" required disabled><option value="">جارٍ تحميل الجودات…</option></select>
+                </label>
+                <label>ملف الجودة ZIP
+                  <input id="quality-restore-file" type="file" accept=".zip,application/zip" required>
+                </label>
+                <label><input id="quality-restore-confirm" type="checkbox" required> أؤكد أن الملفات تخص هذه الحلقة والجودة المحددة</label>
+                <button class="btn btn-primary" id="quality-restore-submit" type="submit" disabled>رفع واستعادة الجودة</button>
+                <progress id="quality-restore-progress" max="100" value="0" hidden></progress>
+                <p id="quality-restore-status" class="form-hint" role="status" aria-live="polite"></p>
+              </form>
+            </details>
+            <details class="detail-fold"><summary>تفاصيل الجودات التقنية</summary>
+            <div class="table-card">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="padding: 12px 16px;">الجودة</th>
+                            <th style="padding: 12px 16px;">الأبعاد</th>
+                            <th style="padding: 12px 16px;">الكوديك</th>
+                            <th style="padding: 12px 16px;">معدل البت</th>
+                            <th style="padding: 12px 16px;">الحجم على القرص</th>
+                        </tr>
+                    </thead>
+                    <tbody id="renditions-tbody"></tbody>
+                </table>
+            </div>
+            </details>
+            <details class="detail-fold"><summary>مواصفات الملف الأصلي</summary>
+            <h3 class="specs-section-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                <span>مواصفات ملف المصدر الأصلي</span>
+            </h3>
+            <div class="specs-grid" id="media-grid"></div>
+            </details>
+
+        </section>
+
+        <section class="tab-panel hidden" role="tabpanel" id="tab-inspection" aria-labelledby="tab-btn-inspection">
+            {% include 'video_inspector_panel.html' %}
+        </section>
+
+        <!-- ── TAB 3: SUBTITLES ── -->
+        <section class="tab-panel hidden" role="tabpanel" id="tab-subtitles" aria-labelledby="tab-btn-subtitles">
+            <h3 class="specs-section-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                <span>مسارات الترجمة المتاحة لهذا الفيديو</span>
+            </h3>
+            {% include 'video_subtitles_panel.html' %}
+        </section>
+
+        <!-- ── TAB 4: PROCESSING ── -->
+        <section class="tab-panel hidden" role="tabpanel" id="tab-processing" aria-labelledby="tab-btn-processing">
+            <h3 class="specs-section-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                <span>سجل وظائف المعالجة والتحويل (Transcode Jobs)</span>
+            </h3>
+            <div id="detail-jobs-list" class="jobs-history">
+                <div class="subs-loading" style="padding: 20px; text-align: center; color: var(--text-muted);">جاري التحميل...</div>
+            </div>
+        </section>
+
+        <!-- ── TAB 5: SHARING & EMBED ── -->
+        <section class="tab-panel hidden" role="tabpanel" id="tab-sharing" aria-labelledby="tab-btn-sharing">
+            <h3 class="specs-section-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                <span>معلومات المشاركة والظهور</span>
+            </h3>
+            <div class="specs-grid" id="sharing-grid"></div>
+
+            <div class="sharing-link-actions">
+                <input type="text" id="share-link" readonly class="search-input input-full dir-ltr" style="flex: 1; min-width: 280px; font-family: var(--font-mono); font-size: 13px;" aria-label="رابط المشاركة">
+                <button type="button" id="btn-copy-share" class="btn btn-primary">نسخ الرابط</button>
+                <button type="button" id="btn-rotate-share" class="btn btn-secondary">تجديد الرابط وإبطال القديم</button>
+            </div>
+
             <section class="policy-panel" aria-label="إعدادات سياسة التنزيل">
                 <div class="policy-panel-header">
                     <h3 class="policy-panel-title">
@@ -156,133 +257,45 @@
                     </div>
                 </div>
             </section>
-        </section>
 
-        <!-- ── TAB 2: MEDIA & RENDITIONS ── -->
-        <section class="tab-panel hidden" role="tabpanel" id="tab-media" aria-labelledby="tab-btn-media">
-            <h3 class="specs-section-title">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                <span>جودات المشاهدة</span>
-                <a class="quality-settings" href="/admin/settings#playback">إعدادات الجودات لكل المنصة</a>
-            </h3>
-            <div id="quality-picker"></div>
-            <div class="table-card">
-                <table>
-                    <thead>
-                        <tr>
-                            <th style="padding: 12px 16px;">الجودة</th>
-                            <th style="padding: 12px 16px;">الأبعاد</th>
-                            <th style="padding: 12px 16px;">الكوديك</th>
-                            <th style="padding: 12px 16px;">معدل البت</th>
-                            <th style="padding: 12px 16px;">الحجم على القرص</th>
-                        </tr>
-                    </thead>
-                    <tbody id="renditions-tbody"></tbody>
-                </table>
-            </div>
-            <h3 class="specs-section-title">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-                <span>مواصفات ملف المصدر الأصلي</span>
-            </h3>
-            <div class="specs-grid" id="media-grid"></div>
-
-            {% include 'video_inspector_panel.html' %}
-        </section>
-
-        <!-- ── TAB 3: SUBTITLES ── -->
-        <section class="tab-panel hidden" role="tabpanel" id="tab-subtitles" aria-labelledby="tab-btn-subtitles">
-            <h3 class="specs-section-title">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                <span>مسارات الترجمة المتاحة لهذا الفيديو</span>
-            </h3>
-            {% include 'video_subtitles_panel.html' %}
-        </section>
-
-        <!-- ── TAB 4: PROCESSING ── -->
-        <section class="tab-panel hidden" role="tabpanel" id="tab-processing" aria-labelledby="tab-btn-processing">
-            <h3 class="specs-section-title">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-                <span>سجل وظائف المعالجة والتحويل (Transcode Jobs)</span>
-            </h3>
-            <div id="detail-jobs-list" class="jobs-history">
-                <div class="subs-loading" style="padding: 20px; text-align: center; color: var(--text-muted);">جاري التحميل...</div>
-            </div>
-        </section>
-
-        <!-- ── TAB 5: SHARING & EMBED ── -->
-        <section class="tab-panel hidden" role="tabpanel" id="tab-sharing" aria-labelledby="tab-btn-sharing">
-            <h3 class="specs-section-title">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #38bdf8;"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-                <span>معلومات المشاركة والظهور</span>
-            </h3>
-            <div class="specs-grid" id="sharing-grid"></div>
-
-            <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap;">
-                <input type="text" id="share-link" readonly class="search-input input-full dir-ltr" style="flex: 1; min-width: 280px; font-family: var(--font-mono); font-size: 13px;" aria-label="رابط المشاركة">
-                <button type="button" id="btn-copy-share" class="btn btn-primary">نسخ الرابط</button>
-                <button type="button" id="btn-rotate-share" class="btn btn-secondary">تجديد الرابط وإبطال القديم</button>
-            </div>
-
-            <!-- EMBED IFRAME GENERATOR CARD -->
-            <div class="embed-card" id="embed-generator-section">
-                <div class="embed-card-header">
-                    <div>
-                        <h4 class="embed-card-title">مولّد كود التضمين للمواقع الخارجية (Embed iframe Generator)</h4>
-                        <p class="embed-card-subtitle">خصص مظهر المشغل وخصائصه ثم انسخ كود الـ iframe الجاهز وضعه في ووردبريس أو أي موقع شريك:</p>
-                    </div>
-                    <span class="badge badge-info" style="padding: 6px 12px; font-size: 12px; font-weight: 700;">Hotlink Protected 🛡️</span>
-                </div>
-
-                <!-- Customization Controls Grid -->
-                <div class="embed-controls-box">
-                    <div class="embed-ctrl-item">
-                        <label>لون شريط المشغل (Theme Accent):</label>
-                        <div class="color-swatches">
-                            <input type="text" id="embed-cfg-color" value="00d2be" class="search-input" style="width: 85px; padding: 5px 8px; font-size: 13px; direction: ltr; font-family: monospace;">
-                            <button type="button" class="btn-color-dot" data-col="00d2be" style="background: #00d2be;" title="تركواز"></button>
-                            <button type="button" class="btn-color-dot" data-col="2563eb" style="background: #2563eb;" title="أزرق"></button>
-                            <button type="button" class="btn-color-dot" data-col="f59e0b" style="background: #f59e0b;" title="ذهبي"></button>
-                            <button type="button" class="btn-color-dot" data-col="ef4444" style="background: #ef4444;" title="أحمر"></button>
+            <section class="embed-workbench" id="embed-generator-section" aria-labelledby="embed-heading">
+                <header class="embed-workbench-head">
+                    <div><h4 id="embed-heading">تضمين المشغل</h4><p>اضبط الخيارات وانسخ الكود إلى موقعك.</p></div>
+                    <span class="embed-security-label">تضمين خارجي</span>
+                </header>
+                <div class="embed-workbench-grid">
+                    <div class="embed-options">
+                        <h5>إعدادات المشغل</h5>
+                        <div class="embed-field"><label for="embed-cfg-color">لون المشغل</label>
+                            <div class="color-swatches">
+                                <input type="text" id="embed-cfg-color" value="00d2be" maxlength="7" class="search-input" dir="ltr" aria-label="رمز اللون">
+                                <button type="button" class="btn-color-dot" data-col="00d2be" style="background:#00d2be" aria-label="تركواز"></button>
+                                <button type="button" class="btn-color-dot" data-col="2563eb" style="background:#2563eb" aria-label="أزرق"></button>
+                                <button type="button" class="btn-color-dot" data-col="f59e0b" style="background:#f59e0b" aria-label="ذهبي"></button>
+                                <button type="button" class="btn-color-dot" data-col="ef4444" style="background:#ef4444" aria-label="أحمر"></button>
+                            </div>
                         </div>
-                    </div>
-
-                    <div class="embed-ctrl-item">
-                        <label>العلامة المائية (Watermark Text):</label>
-                        <input type="text" id="embed-cfg-watermark" value="ABOODVIDEO" class="search-input input-full" style="padding: 6px 10px; font-size: 13px;">
-                    </div>
-
-                    <div class="embed-ctrl-item">
-                        <label>تخطي المقدمة تلقائياً (ثوانٍ):</label>
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <input type="number" id="embed-cfg-skip" value="85" min="0" max="300" class="search-input" style="width: 100px; padding: 6px 10px; font-size: 13px;">
-                            <span style="font-size: 12px; color: var(--text-muted);">(0 = تعطيل)</span>
+                        <div class="embed-field"><label for="embed-cfg-watermark">نص العلامة المائية</label>
+                            <input type="text" id="embed-cfg-watermark" value="ABOODVIDEO" class="search-input" maxlength="80">
                         </div>
+                        <div class="embed-toggles">
+                            <label><input type="checkbox" id="embed-cfg-autoplay"> تشغيل تلقائي</label>
+                            <label><input type="checkbox" id="embed-cfg-banner"> بانر عند الإيقاف المؤقت</label>
+                        </div>
+                        <details class="embed-advanced"><summary>إعدادات إضافية</summary>
+                            <div class="embed-field"><label for="embed-cfg-skip">مدة تخطي المقدمة بالثواني</label>
+                                <input type="number" id="embed-cfg-skip" value="85" min="0" max="300" class="search-input">
+                            </div>
+                        </details>
                     </div>
-
-                    <div class="embed-ctrl-item" style="display: flex; flex-direction: column; gap: 10px; justify-content: center;">
-                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text-primary); margin: 0;">
-                            <input type="checkbox" id="embed-cfg-autoplay">
-                            <span>تشغيل تلقائي (Autoplay)</span>
-                        </label>
-                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text-primary); margin: 0;">
-                            <input type="checkbox" id="embed-cfg-banner">
-                            <span>تفعيل بانر عند الإيقاف المؤقت</span>
-                        </label>
+                    <div class="embed-output">
+                        <h5><label for="embed-iframe-code">كود التضمين</label></h5>
+                        <p>يتحدث الكود تلقائيًا عند تغيير الإعدادات.</p>
+                        <textarea id="embed-iframe-code" readonly class="embed-code-area" rows="5" dir="ltr" aria-label="كود التضمين"></textarea>
+                        <div class="embed-output-actions"><button type="button" id="btn-copy-iframe-code" class="btn btn-primary">نسخ كود التضمين</button><span id="embed-copy-feedback" role="status" aria-live="polite"></span></div>
                     </div>
                 </div>
-
-                <div>
-                    <label style="display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">كود الـ iframe المولد:</label>
-                    <textarea id="embed-iframe-code" readonly class="embed-code-area" rows="3" aria-label="كود التضمين"></textarea>
-                </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                    <button type="button" id="btn-copy-iframe-code" class="btn btn-primary" style="padding: 9px 24px; font-weight: 700;">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-                        <span>نسخ كود الـ iframe</span>
-                    </button>
-                    <span id="embed-copy-feedback" style="font-size: 13px; color: #34d399; font-weight: 700;"></span>
-                </div>
-            </div>
+            </section>
         </section>
 
         <!-- ── TAB 6: STORAGE ── -->
@@ -305,7 +318,7 @@
             </h3>
             <div class="specs-grid" id="analytics-grid"></div>
         </section>
-    </div>
+    </div></div>
 {% endblock %}
 
-{% block extra_js %}<script src="/static/js/video_subtitles.js?v=detail-v3b"></script><script src="/static/js/admin_inspector.js?v=github-readiness-20261019-i18n-110"></script><script src="/static/js/admin_video_detail.js?v=detail-v3b"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/video_subtitles.js?v=detail-v3b"></script><script src="/static/js/admin_inspector.js?v=detail-clear-2"></script><script src="/static/js/admin_video_detail.js?v=studio-info-2"></script><script src="/static/js/series_quality.js?v=5"></script><script src="/static/js/quality_restore.js?v=1" defer></script><script src="/static/js/quality_review.js?v=5" defer></script>{% endblock %}

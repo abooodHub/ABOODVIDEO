@@ -1,13 +1,13 @@
 {% extends 'admin_base.html' %}
 {% block title %}تفاصيل المسلسل | ABOODVIDEO{% endblock %}
 {% block topbar_title %}تفاصيل المسلسل{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_series.css?v=m6-admin-platform-20261016-fix2">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_series.css?v=m6-admin-platform-20261016-fix2"><link rel="stylesheet" href="/static/css/series-detail-layout.css?v=4">{% endblock %}
 
 {% block content %}
         <div id="sd-feedback" class="alert hidden" role="status" aria-live="polite"></div>
         <div id="sd-loading" class="empty-state">جاري تحميل المسلسل...</div>
 
-        <div id="sd-detail" class="hidden">
+        <div id="sd-detail" class="hidden series-workspace">
             <div class="page-header">
                 <div class="detail-heading">
                     <div class="series-poster" id="sd-poster">م</div>
@@ -18,13 +18,67 @@
                     </div>
                 </div>
                 <div class="page-actions">
-                    <a href="/admin/series" class="btn btn-ghost">كل المسلسلات</a>
+                    
+                    <button type="button" class="btn btn-secondary" id="sd-share-series">مشاركة المسلسل</button>
                     <a href="#" id="sd-upload-link" class="btn btn-primary">+ رفع حلقة</a>
                 </div>
             </div>
 
-            <div id="sd-seasons"></div>
+            <details id="sd-quality-section" class="series-quality-disclosure">
+              <summary><span><strong>إدارة جودات العمل</strong><small>تعطيل الجودات وحذف ملفاتها أو مراجعة المساحة</small></span><span class="series-disclosure-icon" aria-hidden="true">⌄</span></summary>
+              {% include "series_quality_panel.html" %}
+            </details>
+            <section class="series-episodes-workspace" aria-labelledby="sd-episodes-heading">
+              <div class="series-episodes-heading-row">
+                <div><h2 id="sd-episodes-heading" class="series-episodes-heading">الحلقات والمواسم</h2>
+                <p id="sd-filter-count" role="status" aria-live="polite"></p></div>
+              </div>
+              <div class="series-detail-tools">
+                <label>بحث الحلقات <input class="input" id="sd-episode-search" type="search" placeholder="العنوان أو رقم الحلقة"></label>
+                <label>الحالة <select class="input" id="sd-status-filter"><option value="">كل الحالات</option><option value="READY">جاهز</option><option value="PROCESSING">قيد المعالجة</option><option value="FAILED">فشل</option></select></label>
+                <button class="btn btn-secondary" type="button" id="sd-open-quality">إدارة الجودات</button>
+              </div>
+              <div class="episode-selection">
+                <label><input type="checkbox" id="work-select-all"> <span id="selection-label">تحديد الكل</span></label>
+                <span id="selected-count" aria-live="polite"></span>
+                <button type="button" class="btn btn-ghost" id="work-clear" disabled>مسح التحديد</button>
+                <button type="button" class="btn btn-secondary" id="work-refresh">تحديث الحلقات</button>
+              </div>
+              <div id="episode-edit" hidden>
+                <label>الموسم الجديد <input class="input" type="number" id="work-season" min="1" max="9999" placeholder="اختياري"></label>
+                <label>بداية الترقيم <input class="input" type="number" id="work-start" min="1" max="99999" placeholder="اختياري"></label>
+                <button type="button" class="btn btn-primary" id="work-bulk" disabled>تطبيق على المحدد</button>
+              </div>
+              <p id="work-bulk-status" role="status"></p>
+              <div id="sd-seasons"></div>
+            </section>
         </div>
+        <dialog id="series-share-dialog" class="series-share-dialog" aria-labelledby="series-share-title">
+          <header><h2 id="series-share-title">مشاركة المسلسل</h2><button type="button" id="series-share-close" class="btn btn-ghost" aria-label="إغلاق">×</button></header>
+          <section>
+            <h3>رابط صفحة الحلقات</h3>
+            <p>رابط واحد لصفحة المسلسل وحلقاته. إنشاء الرابط يتيح مشاهدة المحتوى المسموح لمن يملك الرابط.</p>
+            <div class="series-share-actions"><input id="series-share-url" class="input" readonly dir="ltr" aria-label="رابط صفحة الحلقات">
+              <button type="button" class="btn btn-secondary" id="series-share-copy" disabled>نسخ الرابط</button>
+              <button type="button" class="btn btn-primary" id="series-share-create" hidden>إنشاء رابط مشاهدة</button></div>
+          </section>
+          <section>
+            <h3>مشاركة موسم كامل</h3>
+            <div class="series-share-actions"><select class="input" id="season-share-select" aria-label="الموسم"></select>
+            <button type="button" class="btn btn-secondary" id="season-share-create" disabled>نسخ رابط الموسم</button></div>
+            <h3>تضمين الحلقات في موقعك</h3>
+            <p>حدد الحلقات الجاهزة لنسخ روابط تضمينها أو تنزيل بياناتها بصيغة JSON.</p>
+            <div class="series-share-actions"><button type="button" class="btn btn-ghost" id="series-share-all">تحديد الكل</button>
+              <button type="button" class="btn btn-ghost" id="series-share-none">إلغاء التحديد</button></div>
+            <div id="series-share-episodes" class="series-share-episodes"></div>
+            <button type="button" class="btn btn-primary" id="series-selection-share" disabled>نسخ رابط الحلقات المحددة</button>
+              <div class="series-share-actions"><button type="button" class="btn btn-secondary" id="series-embed-copy" disabled>نسخ روابط التضمين</button>
+              <button type="button" class="btn btn-secondary" id="series-embed-json" disabled>تنزيل JSON</button></div>
+            <a href="/admin/shares" target="_top" class="btn btn-secondary">إدارة روابط المشاركة</a>
+            <small>التشغيل داخل الموقع يخضع لإعدادات النطاق والتوقيع والاشتراك في منصتك.</small>
+          </section>
+          <p id="series-share-status" role="status" aria-live="polite"></p>
+        </dialog>
 {% endblock %}
 
-{% block extra_js %}<script src="/static/js/admin_series_detail.js?v=m6-admin-platform-20261016-fix2-i18n-110"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_series_detail.js?v=workspace5"></script><script src="/static/js/series_quality.js?v=5"></script><script src="/static/js/series-detail-layout.js?v=1"></script><script src="/static/js/series-share.js?v=3"></script>{% endblock %}

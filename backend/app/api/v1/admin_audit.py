@@ -56,7 +56,7 @@ async def list_audit_events(
         query = query.where(*filters)
         count_query = count_query.where(*filters)
     events = (await db.execute(
-        query.order_by(AuditLog.created_at.desc(), AuditLog.id).offset(offset).limit(limit)
+        query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).offset(offset).limit(limit)
     )).scalars().all()
     total = await db.scalar(count_query)
     return {

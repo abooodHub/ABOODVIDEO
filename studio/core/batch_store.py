@@ -235,6 +235,13 @@ class BatchStore:
                 """
             )
 
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS upload_recovery_intents (
+                    episode_id TEXT PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE,
+                    requested_at TEXT NOT NULL
+                )
+            """)
+
             # Auto-migrate existing database tables if columns are missing
             existing_cols = {row["name"] for row in conn.execute("PRAGMA table_info(episodes);").fetchall()}
             for col_name, col_def in [
@@ -387,6 +394,28 @@ class BatchStore:
             item["missing_fonts_list"] = _as_list(item.get("missing_fonts"))
             result.append(item)
         return result
+
+    def mark_upload_intent(self, episode_id: str) -> None:
+        """Persist upload authorization without storing credentials."""
+        with self._get_connection() as conn:
+            conn.execute("INSERT OR IGNORE INTO upload_recovery_intents VALUES (?, ?)",
+                         (episode_id, _utc_now_iso()))
+
+    def mark_upload_intents(self, episode_ids: List[str]) -> None:
+        """Persist a bulk upload authorization in one transaction."""
+        timestamp = _utc_now_iso()
+        with self._get_connection() as conn:
+            conn.executemany("INSERT OR IGNORE INTO upload_recovery_intents VALUES (?, ?)",
+                             ((episode_id, timestamp) for episode_id in episode_ids))
+
+    def clear_upload_intent(self, episode_id: str) -> None:
+        with self._get_connection() as conn:
+            conn.execute("DELETE FROM upload_recovery_intents WHERE episode_id = ?", (episode_id,))
+
+    def upload_intents(self) -> List[str]:
+        with self._get_connection() as conn:
+            return [row[0] for row in conn.execute(
+                "SELECT i.episode_id FROM upload_recovery_intents i JOIN episodes e ON e.id=i.episode_id JOIN batches b ON b.id=e.batch_id ORDER BY b.created_at, COALESCE(e.episode_number,e.order_index), e.order_index")]
 
     def update_batch(self, batch_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
         """Update batch attributes."""

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import unicodedata
 import re
 import subprocess
 import hashlib
@@ -75,7 +76,7 @@ def _prepare_season_font_reuse(video_files: List[Path], all_subtitles: List[Path
     for video in video_files:
         identity = hashlib.sha256(str(video.resolve()).encode("utf-8")).hexdigest()[:16]
         per_video = working / ".attachments" / identity
-        records = extract_mkv_font_attachments(video, output_dir=per_video) if video.suffix.lower() == ".mkv" else []
+        records = extract_mkv_font_attachments(video, output_dir=per_video) if media_suffix(video.name) == ".mkv" else []
         for record in records:
             try:
                 attached_path = Path(record["saved_path"])
@@ -118,6 +119,17 @@ SUPPORTED_SUBTITLE_EXTENSIONS: Set[str] = {
     ".srt",
     ".vtt",
 }
+
+
+def media_suffix(name: str) -> str:
+    """Recognize extensions followed by invisible directional marks from file managers.
+
+    Keep the original filename for filesystem operations.
+    """
+    clean = name.rstrip()
+    while clean and unicodedata.category(clean[-1]) == 'Cf':
+        clean = clean[:-1].rstrip()
+    return Path(clean).suffix.lower()
 
 
 def natural_sort_key(s: str) -> List[tuple[int, Union[Decimal, str]]]:
@@ -212,7 +224,7 @@ def find_season_subtitles(folder_path: Path) -> List[Path]:
     for current, dirs, names in os.walk(folder_path, followlinks=False):
         dirs[:] = [name for name in dirs if not (Path(current) / name).is_symlink()]
         subs.extend(Path(current) / name for name in names
-                    if Path(name).suffix.lower() in SUPPORTED_SUBTITLE_EXTENSIONS
+                    if media_suffix(name) in SUPPORTED_SUBTITLE_EXTENSIONS
                     and not (Path(current) / name).is_symlink())
     return subs
 
@@ -335,7 +347,7 @@ def audit_subtitle_and_fonts(
     # Build candidates list for user inspection / switching
     candidates_data: List[Dict[str, Any]] = []
     for sub in candidate_subs:
-        fmt = sub.suffix.lower().lstrip(".")
+        fmt = media_suffix(sub.name).lstrip(".")
         normalized = normalize_subtitle(fmt=fmt, path=sub)
         candidates_data.append({
             "source": "external",
@@ -395,7 +407,7 @@ def audit_subtitle_and_fonts(
     elif len(candidate_subs) == 1:
         # Deterministic single external match
         matched_sub = candidate_subs[0]
-        fmt = matched_sub.suffix.lower().lstrip(".")
+        fmt = media_suffix(matched_sub.name).lstrip(".")
         subtitle_source = "external"
         subtitle_path = str(matched_sub.resolve())
         subtitle_format = fmt
@@ -510,7 +522,7 @@ def discover_season_videos(folder_path: Union[str, Path]) -> List[Path]:
     for current, dirs, names in os.walk(root, followlinks=False, onerror=fail):
         dirs[:] = [name for name in dirs if not (Path(current) / name).is_symlink()]
         videos.extend(Path(current) / name for name in names
-                      if Path(name).suffix.lower() in SUPPORTED_VIDEO_EXTENSIONS
+                      if media_suffix(name) in SUPPORTED_VIDEO_EXTENSIONS
                       and not (Path(current) / name).is_symlink())
     return sorted(videos, key=lambda item: natural_sort_key(item.relative_to(root).as_posix()))
 

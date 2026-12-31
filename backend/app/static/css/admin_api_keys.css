@@ -384,3 +384,20 @@
     .modal-footer { flex-direction: column-reverse; }
     .modal-footer .btn { width: 100%; justify-content: center; }
 }
+
+.api-connection-panel {
+    padding: 1.25rem;
+    margin-block-end: 1rem;
+}
+.api-connection-row {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin-block: .75rem;
+    flex-wrap: wrap;
+}
+.api-connection-row input {
+    flex: 1 1 18rem;
+    min-width: 0;
+    font-family: monospace;
+}

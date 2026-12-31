@@ -1,6 +1,6 @@
 """Health Check Service orchestrating DB, Redis, and Storage probes."""
+import asyncio
 from typing import Dict, Any
-from app.core.config import settings
 from app.core.database import check_db_health
 from app.core.redis import check_redis_health
 from app.utils.disk import probe_storage_health
@@ -30,10 +30,13 @@ class HealthService:
             }
 
     @classmethod
-    async def get_overall_health(cls) -> Dict[str, Any]:
-        db = await cls.get_db_health()
-        redis_res = await cls.get_redis_health()
-        storage = cls.get_storage_health()
+    async def get_overall_health(cls, *, include_storage: bool = False) -> Dict[str, Any]:
+        # The storage probe performs filesystem I/O, including writes. Keep it
+        # off the event loop and run independent service checks concurrently.
+        db, redis_res, storage = await asyncio.gather(
+            cls.get_db_health(), cls.get_redis_health(),
+            asyncio.to_thread(cls.get_storage_health),
+        )
 
         services_status = {
             "database": db.get("status", "unhealthy"),
@@ -49,8 +52,11 @@ class HealthService:
         else:
             overall = "healthy"
 
-        return {
+        result = {
             "status": overall,
             "version": __version__,
             "services": services_status,
         }
+        if include_storage:
+            result["storage"] = storage
+        return result

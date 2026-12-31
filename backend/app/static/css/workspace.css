@@ -1,0 +1,66 @@
+/* Shared visual system for the Arabic administration workspace */
+body:is(.abv-interface,.login-body){
+ --console-bg:#090f1b;--console-surface:#111c2d;--console-surface-raised:#19283c;
+ --console-border:#26374d;--console-text:#f2f6ff;--console-muted:#a7b7cd;
+ --violet:#59e2c4;--ui-soft:#183043;--ui-border-strong:#426178;
+ --atelier-surface:#111c2d;--atelier-line:#26374d;--atelier-muted:#a7b7cd;
+ color-scheme:dark;background:#090f1b;color:#f2f6ff;
+ font-family:"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.6
+}
+body.abv-interface .main-content{background:radial-gradient(ellipse at 85% 0,#142538 0,transparent 540px),#090f1b;min-width:0}
+body.abv-interface #adminSidebar{background:#0d1625;border-inline-end:1px solid var(--console-border)}
+#adminSidebar .console-brand-row{border-bottom:1px solid #233248}
+#adminSidebar .console-nav{padding:16px 12px;overflow-y:auto;scrollbar-width:thin}
+#adminSidebar .console-nav-section{padding:10px 0;border-color:#233248}
+#adminSidebar .console-nav-section summary{color:#8fa8c4;font-weight:600;min-height:36px}
+#adminSidebar .console-nav .nav-item{color:#c7d4e7;min-height:42px;border-radius:10px;font-weight:500;margin-block:3px;gap:12px}
+#adminSidebar .console-nav .nav-item:hover{background:#182a40;color:white}
+#adminSidebar .console-nav .nav-item.is-active{background:#123637;color:#83ffe3;box-shadow:inset -3px 0 #56e6c5;border-color:#20534f}
+body.abv-interface .console-topbar{background:#0d1625f5;border-bottom:1px solid #25374e;gap:16px}
+body.abv-interface .console-search{background:#111e31;border-color:#30425b;border-radius:12px}
+body.abv-interface .console-page-context strong{font-size:16px}
+body.abv-interface .page-content:not(.upload-embed-content){max-width:1680px;margin-inline:auto;padding:clamp(16px,2.5vw,42px);width:100%;box-sizing:border-box}
+body.abv-interface :is(.dash-heading,.analytics-header,.platform-heading,.page-header){margin-block:0 22px;align-items:center;gap:16px;flex-wrap:wrap}
+body.abv-interface .page-content h1{font-size:clamp(22px,1.8vw,30px);line-height:1.45;font-weight:700;color:#f7faff}
+body.abv-interface :is(.btn,.console-upload-button,.settings-tab-btn,.tab-btn){border-radius:10px;min-height:38px;font-weight:600}
+body.abv-interface :is(.btn.btn-primary,.console-upload-button),body.login-body #login-submit{background:#58e2c2;color:#052b28;border-color:#58e2c2;box-shadow:none}
+body.abv-interface .btn.btn-secondary{background:#17253a;border-color:#32455e;color:#e7effd}
+body.abv-interface :is(.dash-panel,.dash-summary-item,.platform-panel,.settings-card,.pulse-panel,.kpi-card,.analytics-card,.card,.panel,.drive-toolbar,.processing-panel){
+ background:#111c2d;border:1px solid #26374d;border-radius:16px;box-shadow:0 5px 18px #02091024;min-width:0}
+body.abv-interface .dash-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;background:none;border:0}
+body.abv-interface .dash-summary-item{padding:20px;min-height:132px;background:linear-gradient(125deg,#14253a,#111c2d);border-top:2px solid var(--metric,#58e2c2)}
+body.abv-interface .dash-summary-value{font-size:clamp(24px,2vw,34px);font-variant-numeric:tabular-nums}
+body.abv-interface :is(.dashboard-workspace,.v3-charts){gap:20px;margin-block:20px}
+body.abv-interface .dash-actions{display:flex;gap:8px;flex-wrap:wrap}
+body.abv-interface .page-content :is(table,th,td){border-color:#27384e}
+body.abv-interface th{background:#17253a;color:#b9cbe1}
+body.abv-interface tbody tr:hover{background:#1a2e43}
+body.abv-interface :is(.settings-tabs-bar,.dash-tabs){background:#0c1524;border:1px solid #26374d;border-radius:12px;padding:5px;overflow-x:auto}
+body.abv-interface :is(.tab-btn,.settings-tab-btn,.dash-tab)[aria-selected=true]{background:#163b40;color:#7ef5d7;border-color:#265653}
+body.abv-interface :is(.input,.form-select,#object-storage input:not([type=checkbox]),#monitor-form input:not([type=checkbox]),#object-storage select,#object-storage textarea){
+ background:#0a1423;border:1px solid #344760;border-radius:9px;padding:9px 12px;color:#edf4ff;max-width:100%;box-sizing:border-box}
+body.abv-interface :focus-visible{outline:2px solid #59e2c4;outline-offset:3px}
+#monitor-panel{padding:22px;margin-block:18px}
+#monitor-panel .pulse-values{grid-template-columns:repeat(3,minmax(0,1fr))}
+#monitor-panel details,#object-storage h3{border-top:1px solid #293a52;padding-top:15px;margin-top:15px}
+#monitor-panel summary,#object-storage summary{cursor:pointer;color:#80ead3;font-weight:600}
+#monitor-rank,#monitor-form,#object-storage form:not([hidden]):not(.hidden){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;align-items:end;margin:16px 0}
+#monitor-rank a,#monitor-form input:not([type=checkbox]),#object-storage :is(input:not([type=checkbox]),select,textarea){display:block;width:100%;margin-top:7px}
+#monitor-form p,#object-storage form p{margin:0;min-width:0}
+#monitor-form p:first-child,#object-storage details{grid-column:1/-1}
+body.login-body{background:radial-gradient(ellipse at 50% 10%,#12373f,transparent 60%),#090f1b}
+.login-body .login-card{border:1px solid #314861;background:#111c2d;border-radius:22px;padding:32px;box-shadow:0 30px 90px #0005}
+.watch-page-wrapper.watch-player-only{width:100%;max-width:none;margin:0 auto;padding:0;min-height:100dvh;display:grid;place-items:center;background:#000}
+.watch-page-wrapper.watch-player-only #player-container{margin:auto;width:min(100vw,177.7778dvh);max-width:100%;border:0;border-radius:0}
+@media(max-width:1150px){body.abv-interface .dash-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+ body.abv-interface .console-topbar{gap:8px}
+ body.abv-interface .dash-summary{gap:10px}
+ body.abv-interface .dash-summary-item{padding:13px;min-height:112px}
+ body.abv-interface .dash-summary-value{font-size:22px}
+ body.abv-interface .dash-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}
+ body.abv-interface .dash-actions .btn{padding-inline:5px}
+ #monitor-panel{padding:14px}#monitor-panel .pulse-values{grid-template-columns:1fr}
+ body.abv-interface :is(.platform-panel,.settings-card,.pulse-panel){overflow-wrap:anywhere}
+ body.abv-interface .page-content:not(.upload-embed-content){padding:14px}
+}

@@ -57,6 +57,7 @@ def render_admin_template(template_name: str, **ctx) -> HTMLResponse:
         "video-detail": "تفاصيل الفيديو", "subtitles": "الترجمات", "api-keys": "مفاتيح API",
         "settings": "الإعدادات والأدوات", "inspector": "فاحص المشاهدة", "analytics": "التحليلات",
         "users": "المستخدمون", "audit": "سجل التدقيق", "storage": "التخزين", "system": "صحة الخدمات",
+        "encoder": "إعدادات الإنكودر", "quality": "إدارة الجودات",
     }
     ctx.setdefault("page_title", page_titles.get(ctx.get("page_id"), "إدارة المنصة"))
     ctx.setdefault("embed_mode", False)
@@ -98,7 +99,7 @@ async def admin_dashboard_page(request: Request, db: AsyncSession = Depends(get_
     """Serve Admin Dashboard with server-side auth guard."""
     user = await get_optional_admin_user(request, db)
     if not user:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     role_label = "المدير العام" if user.role == UserRole.OWNER else "مدير النظام"
     return render_admin_template(
         "admin_dashboard.html",
@@ -114,7 +115,7 @@ async def admin_v2_page(request: Request, db: AsyncSession = Depends(get_db)):
     """Preserve old bookmarks without serving a second admin interface."""
     user = await get_optional_admin_user(request, db)
     if not user:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     return RedirectResponse(url="/admin", status_code=status.HTTP_302_FOUND)
 
 
@@ -123,7 +124,7 @@ async def admin_upload_page(request: Request, db: AsyncSession = Depends(get_db)
     """Serve Authenticated Owner/Admin Resumable Upload interface."""
     is_authenticated = await get_optional_admin_user(request, db)
     if not is_authenticated:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     template = "admin_ready_upload.html" if settings.ENABLE_DIRECT_IMPORT and not settings.ENABLE_TRANSCODING else "admin_upload.html"
     return render_admin_template(template, active_nav="upload", page_id="upload",
                                  embed_mode=request.query_params.get("embed") == "1")
@@ -137,7 +138,7 @@ async def admin_videos_page(request: Request, db: AsyncSession = Depends(get_db)
     """Serve Admin Content Library interactive filesystem interface."""
     user = await get_optional_admin_user(request, db)
     if not user:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     role_label = "المدير العام" if user.role == UserRole.OWNER else "مدير النظام"
     return render_admin_template(
         "drive.html",
@@ -153,8 +154,17 @@ async def admin_processing_page(request: Request, db: AsyncSession = Depends(get
     """Serve Admin Transcoding & Queue Management interface."""
     is_authenticated = await get_optional_admin_user(request, db)
     if not is_authenticated:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     return render_admin_template("admin_processing.html", active_nav="processing", page_id="processing")
+
+
+@router.get("/admin/processing/encoder")
+async def admin_encoder_page(request: Request, db: AsyncSession = Depends(get_db)):
+    if not await get_optional_admin_user(request, db):
+        return render_admin_template("admin_login.html")
+    if not settings.ENABLE_TRANSCODING:
+        return RedirectResponse(url="/admin/processing", status_code=303)
+    return render_admin_template("admin_encoder_page.html", active_nav="processing", page_id="encoder")
 
 
 @router.get("/admin/shares")
@@ -162,14 +172,17 @@ async def admin_shares_page(request: Request, db: AsyncSession = Depends(get_db)
     """Serve Admin Shares management interface."""
     is_authenticated = await get_optional_admin_user(request, db)
     if not is_authenticated:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     return render_admin_template("admin_shares.html", active_nav="content", page_id="shares")
 
 
 @router.get("/admin/series")
-async def admin_series_page():
-    """Redirect legacy Series route directly to unified Content Library."""
-    return RedirectResponse(url="/admin/videos", status_code=status.HTTP_302_FOUND)
+async def admin_series_page(request: Request, db: AsyncSession = Depends(get_db)):
+    """Serve the authenticated series index."""
+    if not await get_optional_admin_user(request, db):
+        return render_admin_template("admin_login.html")
+    return render_admin_template("admin_series.html", active_nav="content", page_id="series",
+                                 page_title="المسلسلات")
 
 
 @router.get("/admin/series/detail")
@@ -177,8 +190,9 @@ async def admin_series_detail_page(request: Request, db: AsyncSession = Depends(
     """Serve Admin Series detail interface (series name via ?s= query param)."""
     is_authenticated = await get_optional_admin_user(request, db)
     if not is_authenticated:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
-    return render_admin_template("admin_series_detail.html", active_nav="content", page_id="series-detail")
+        return render_admin_template("admin_login.html")
+    return render_admin_template("admin_series_detail.html", active_nav="content", page_id="series-detail",
+                                 embed_mode=request.query_params.get("embed") == "1")
 
 
 @router.get("/admin/videos/detail")
@@ -186,7 +200,7 @@ async def admin_video_detail_page(request: Request, db: AsyncSession = Depends(g
     """Serve Admin Video Details interface (video id via ?v= query param)."""
     is_authenticated = await get_optional_admin_user(request, db)
     if not is_authenticated:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     return render_admin_template("admin_video_detail.html", active_nav="content", page_id="video-detail")
 
 
@@ -195,7 +209,7 @@ async def admin_subtitles_page(request: Request, db: AsyncSession = Depends(get_
     """Serve Admin global Subtitles management interface."""
     is_authenticated = await get_optional_admin_user(request, db)
     if not is_authenticated:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     return render_admin_template("admin_subtitles.html", active_nav="content", page_id="subtitles")
 
 
@@ -204,7 +218,7 @@ async def admin_api_keys_page(request: Request, db: AsyncSession = Depends(get_d
     """Serve Admin API Keys management interface."""
     is_authenticated = await get_optional_admin_user(request, db)
     if not is_authenticated:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     return render_admin_template("admin_api_keys.html", active_nav="settings", page_id="api-keys")
 
 
@@ -213,22 +227,31 @@ async def admin_settings_page(request: Request, db: AsyncSession = Depends(get_d
     """Serve Admin System Settings interface."""
     is_authenticated = await get_optional_admin_user(request, db)
     if not is_authenticated:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     return render_admin_template("admin_settings.html", active_nav="settings", page_id="settings", cfg={})
 
 
+@router.get("/admin/quality")
+async def admin_quality_center(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_optional_admin_user(request, db)
+    if not user:
+        return render_admin_template("admin_login.html")
+    return render_admin_template("admin_quality_center.html", page_id="quality",
+                                 admin_name=user.username, admin_role="المدير العام" if user.role == UserRole.OWNER else "مدير النظام")
+
+
+@router.get('/admin/repair')
+async def admin_repair(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_optional_admin_user(request, db)
+    if not user:
+        return render_admin_template('admin_login.html')
+    return render_admin_template('admin_repair.html', page_id='repair', admin_name=user.username,
+        admin_role='المدير العام' if user.role == UserRole.OWNER else 'مدير النظام')
+
+
 @router.get("/admin/inspector")
-async def admin_inspector_page(request: Request, db: AsyncSession = Depends(get_db)):
-    """Serve Admin Playback & Quality Inspector interface."""
-    is_authenticated = await get_optional_admin_user(request, db)
-    if not is_authenticated:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
-    return render_admin_template(
-        "admin_inspector.html",
-        active_nav="settings",
-        page_id="inspector",
-        admin_name=is_authenticated.username or "المدير",
-    )
+async def admin_inspector_page():
+    return RedirectResponse(url="/admin/videos", status_code=303)
 
 
 @router.get("/admin/analytics")
@@ -236,7 +259,7 @@ async def admin_analytics_page(request: Request, db: AsyncSession = Depends(get_
     """Serve Admin Analytics, Views, Qualities & Traffic interface."""
     is_authenticated = await get_optional_admin_user(request, db)
     if not is_authenticated:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     return render_admin_template(
         "admin_analytics.html",
         active_nav="analytics",
@@ -256,7 +279,7 @@ async def _render_platform_admin_page(
 ):
     user = await get_optional_admin_user(request, db)
     if not user:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     if not user_has_permission(user, permission):
         return HTMLResponse("غير مصرح لك بعرض هذه الصفحة.", status_code=status.HTTP_403_FORBIDDEN)
     role_label = "المدير العام" if user.role == UserRole.OWNER else "مدير النظام"
@@ -304,10 +327,19 @@ async def admin_system_page(request: Request, db: AsyncSession = Depends(get_db)
     """Keep the legacy URL pointing at diagnostics in the dashboard."""
     user = await get_optional_admin_user(request, db)
     if not user:
-        return RedirectResponse(url="/admin/login", status_code=status.HTTP_302_FOUND)
+        return render_admin_template("admin_login.html")
     if not user_has_permission(user, Permission.SYSTEM_READ):
         return HTMLResponse("غير مصرح لك بعرض هذه الصفحة.", status_code=status.HTTP_403_FORBIDDEN)
     return RedirectResponse(
         url="/admin#system-diagnostics", status_code=status.HTTP_302_FOUND,
         headers={"Cache-Control": "no-store"},
     )
+
+
+@router.get("/admin/security")
+async def admin_security_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_optional_admin_user(request, db)
+    if not user:
+        return render_admin_template("admin_login.html")
+    return render_admin_template("admin_security.html", page_id="security", page_title="أمان الحساب",
+                                 admin_name=user.username, admin_role=user.role.value)

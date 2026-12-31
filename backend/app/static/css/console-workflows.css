@@ -1,0 +1,71 @@
+body.abv-interface .console-search-launch {
+  display:flex; align-items:center; gap:10px; cursor:pointer; text-align:start;
+  border:1px solid var(--sc-line); background:var(--sc-side); color:var(--sc-muted);
+}
+body.abv-interface .console-search-launch:hover { border-color:var(--sc-accent); color:var(--sc-text); }
+body.abv-interface .console-search-launch span { flex:1; }
+body.abv-interface .console-search-dialog {
+  color:var(--sc-text); background:var(--sc-surface); border:1px solid var(--sc-line);
+  border-radius:18px; padding:20px; width:min(560px,calc(100vw - 24px)); max-height:80vh;
+  box-shadow:0 20px 70px #0008;
+}
+.console-search-dialog::backdrop { background:#050a12aa; }
+.console-search-dialog header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.console-search-dialog header h2 { margin:0; font-size:20px; }
+.console-search-dialog header button { background:transparent; color:inherit; border:0; font-size:26px; cursor:pointer; }
+.console-search-input { display:block; margin-block:14px; }
+.console-search-input input { width:100%; padding:12px; border:1px solid var(--sc-line); border-radius:9px; background:var(--sc-bg); color:var(--sc-text); }
+#consoleSearchStatus { color:var(--sc-muted); font-size:13px; }
+#consoleSearchResults { display:grid; gap:12px; }
+#consoleSearchResults section { display:grid; gap:3px; }
+#consoleSearchResults h3 { color:var(--sc-muted); font-size:12px; margin:4px 0; }
+#consoleSearchResults a { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px; border-radius:8px; color:var(--sc-text); text-decoration:none; overflow-wrap:anywhere; }
+#consoleSearchResults a:hover, #consoleSearchResults a:focus-visible { background:var(--sc-raised); color:var(--sc-accent); }
+#consoleSearchResults small { color:var(--sc-muted); }
+body.abv-interface .console-accent-field { border:1px solid var(--sc-line); border-radius:12px; padding:14px; margin-block:16px; }
+.console-accent-field legend { padding-inline:6px; font-weight:700; }
+.console-accent-options { display:flex; flex-wrap:wrap; gap:8px; margin-block:12px; }
+.console-accent-options button { display:flex; align-items:center; gap:7px; border:1px solid var(--sc-line); border-radius:9px; padding:8px 12px; color:var(--sc-text); background:var(--sc-side); cursor:pointer; }
+.console-accent-options button[aria-pressed=true] { border-color:var(--sc-accent); }
+.console-accent-options i { width:16px; height:16px; border-radius:50%; background:var(--swatch); }
+#console-accent-custom { vertical-align:middle; margin-inline:8px; }
+#console-accent-status { color:var(--sc-muted); font-size:12px; }
+body.abv-interface .console-upload-button, body.abv-interface .btn-primary { background:var(--sc-accent)!important; border-color:var(--sc-accent)!important; }
+body.abv-interface #adminSidebar .nav-item.is-active, body.abv-interface .page-content [role=tab][aria-selected=true] {
+  background:color-mix(in srgb,var(--sc-accent) 15%,var(--sc-side))!important; color:var(--sc-accent)!important;
+}
+.series-detail-tools, .analytics-series-filters { display:flex; align-items:end; flex-wrap:wrap; gap:12px; margin-block:16px; }
+.series-detail-tools label, .analytics-series-filters label { display:grid; gap:5px; color:var(--sc-muted); font-size:13px; }
+.series-detail-tools label:first-child, .analytics-series-filters label:first-child { flex:1 1 200px; }
+.series-episodes-heading { margin-block:22px 4px; }
+.series-pager { display:flex; align-items:center; justify-content:center; gap:12px; padding:12px; }
+.series-card[hidden] { display:none!important; }
+.quality-confirm-dialog { background:var(--sc-surface); color:var(--sc-text); border:1px solid var(--sc-line); border-radius:16px; padding:20px; width:min(440px,calc(100vw - 24px)); }
+.quality-confirm-dialog::backdrop { background:#050a12aa; }
+.quality-confirm-dialog label { display:grid; gap:6px; }
+.quality-confirm-dialog .series-quality-actions { margin-top:16px; }
+.season-block tr[hidden] { display:none!important; }
+body.abv-interface[data-page=series-detail] .series-quality-panel { margin-block:14px; }
+body.abv-interface[data-page=series-detail] .series-quality-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
+body.abv-interface[data-page=quality] .quality-scope, body.abv-interface[data-page=quality] .quality-next { padding:18px!important; border-radius:14px; margin-block:14px; }
+@media(max-width:600px) {
+  body.abv-interface .console-search-launch { width:36px; min-width:36px; padding:8px; justify-content:center; }
+  .console-search-launch span, .console-search-launch kbd { display:none; }
+  .series-detail-tools, .analytics-series-filters { display:grid; grid-template-columns:minmax(0,1fr); }
+  body.abv-interface[data-page=series-detail] .season-block .table-card { overflow:visible!important; }
+  body.abv-interface[data-page=series-detail] .season-block :is(table,tbody,tr) { display:block; width:100%; min-width:0!important; }
+  body.abv-interface[data-page=series-detail] .season-block thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  body.abv-interface[data-page=series-detail] .season-block tr { padding:12px; border-bottom:1px solid var(--sc-line); }
+  body.abv-interface[data-page=series-detail] .season-block td { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px!important; border:0!important; overflow-wrap:anywhere; }
+  body.abv-interface[data-page=series-detail] .season-block td:nth-child(1)::before { content:'الحلقة'; }
+  body.abv-interface[data-page=series-detail] .season-block td:nth-child(2)::before { content:'العنوان'; }
+  body.abv-interface[data-page=series-detail] .season-block td:nth-child(3)::before { content:'الحالة'; }
+  body.abv-interface[data-page=series-detail] .season-block td:nth-child(4)::before { content:'الجودة'; }
+  body.abv-interface[data-page=series-detail] .season-block td:nth-child(5)::before { content:'الترجمة'; }
+  body.abv-interface[data-page=series-detail] .season-block td:nth-child(6)::before { content:'الحجم'; }
+  body.abv-interface[data-page=series-detail] .season-block td::before { color:var(--sc-muted); font-size:12px; flex-shrink:0; }
+  body.abv-interface[data-page=series-detail] .season-block tr[hidden] { display:none!important; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .console-search-dialog, .series-card { animation:none!important; transition:none!important; }
+}

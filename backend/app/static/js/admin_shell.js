@@ -80,34 +80,6 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
       if (mobile.matches && focusWasInSidebar) toggleBtn.focus();
     });
 
-    // Match the actual page, including settings tabs and the library trash filter.
-    const syncCurrentLink = () => {
-      const here = new URL(window.location.href);
-      const links = [...sidebar.querySelectorAll('.nav-item[href]')];
-      const path = here.pathname;
-      let match = null;
-      if ((path === '/admin/settings' || path === '/admin/upload') && here.hash) {
-        match = links.find((link) => new URL(link.href).pathname === path && new URL(link.href).hash === here.hash);
-      } else if (['/admin/videos', '/admin/content', '/admin/library', '/admin/drive'].includes(path)) {
-        const trash = here.searchParams.get('filter') === 'trash';
-        match = links.find((link) => {
-          const target = new URL(link.href);
-          return target.pathname === '/admin/videos' && (target.searchParams.get('filter') === 'trash') === trash;
-        });
-      }
-      if (!match) return;
-      links.forEach((link) => { link.classList.remove('is-active'); link.removeAttribute('aria-current'); });
-      match.classList.add('is-active');
-      match.setAttribute('aria-current', 'page');
-      const section = match.closest('details');
-      if (section) section.open = true;
-    };
-    document.addEventListener('click', (event) => {
-      if (event.target.closest('.settings-tab-btn[data-tab]')) window.requestAnimationFrame(syncCurrentLink);
-    });
-    window.addEventListener('hashchange', syncCurrentLink);
-    window.addEventListener('popstate', syncCurrentLink);
-    syncCurrentLink();
     sync();
   };
 

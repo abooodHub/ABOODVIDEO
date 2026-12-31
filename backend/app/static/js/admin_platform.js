@@ -58,8 +58,11 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
       body.replaceChildren();
       for (const user of data.items) {
         const tr = document.createElement('tr');
-        cell(tr, user.username);
-        cell(tr, user.email);
+        const identity = cell(tr, user.username);
+        const email = document.createElement('small');
+        email.dir = 'auto';
+        email.textContent = user.email || '';
+        identity.append(email);
         const roleCell = cell(tr, user.role);
         cell(tr, user.active ? window.AVi18n.t('نشط') : window.AVi18n.t('معطّل'));
         cell(tr, user.created_at ? new Date(user.created_at).toLocaleDateString((document.documentElement.lang === 'en' ? 'en-US' : 'ar')) : '—');
@@ -167,10 +170,37 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         const tr = document.createElement('tr');
         cell(tr, new Date(event.created_at).toLocaleString((document.documentElement.lang === 'en' ? 'en-US' : 'ar')));
         cell(tr, event.action);
-        cell(tr, event.actor_id);
-        cell(tr, [event.target_type, event.target_id].filter(Boolean).join(' · '));
+        
+        cell(tr, event.target_type);
         cell(tr, event.result);
-        cell(tr, event.request_id);
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = 'المعرّفات';
+        details.append(summary);
+        for (const [label, value] of [['الفاعل',event.actor_id],['الهدف',event.target_id],['الطلب',event.request_id]]) {
+          const line = document.createElement('div');
+          line.textContent = label + ' · ' + (value || '—');
+          details.append(line);
+        }
+        const more = cell(tr, '');
+        more.replaceChildren(details);
+        if (event.action === 'DRIVE_TRASHED' && event.target_id &&
+            ['folder','series','season','video'].includes(event.target_type)) {
+          const restore = document.createElement('button');
+          restore.type = 'button'; restore.className = 'btn btn-secondary';
+          restore.textContent = window.AVi18n.t('استعادة من السلة');
+          restore.addEventListener('click', async () => {
+            if (!window.confirm(window.AVi18n.t('تأكيد استعادة العنصر من السلة؟'))) return;
+            restore.disabled = true;
+            try {
+              await api('/api/v1/drive/restore', {method:'POST', body:JSON.stringify({
+                items:[{id:event.target_id, type:event.target_type}]
+              })});
+              await loadAudit();
+            } catch (err) { status(stat, err.message, true); restore.disabled = false; }
+          });
+          more.append(restore);
+        }
         target.append(tr);
       }
       const end = Math.min(state.auditOffset + data.items.length, data.total);
@@ -183,6 +213,9 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
   function setupAudit() {
     const form = $('audit-filters'); if (!form) return;
+    form.addEventListener('reset', () => {
+      state.auditAction = ''; state.auditResult = ''; state.auditOffset = 0; loadAudit();
+    });
     form.addEventListener('submit', (event) => {
       event.preventDefault(); state.auditOffset = 0;
       state.auditAction = $('audit-action').value.trim(); state.auditResult = $('audit-result').value;

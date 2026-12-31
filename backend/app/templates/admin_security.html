@@ -1,0 +1,42 @@
+{% extends "admin_base.html" %}
+{% block title %}أمان الحساب{% endblock %}
+{% block topbar_title %}أمان الحساب{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_platform.css?v=phase13-2">{% endblock %}
+{% block content %}
+<section class="platform-page protection-grid">
+  <header class="platform-heading"><div><h1>أمان الحساب</h1><p>إدارة المصادقة الثنائية والأجهزة المسجلة بحسابك.</p></div></header>
+<div class="v3-section-workspace" data-v3-tabs><div class="v3-section-nav" role="tablist" aria-label="أقسام الأمان"><button type="button" role="tab" id="security-tab-sessions" aria-controls="security-pane-sessions" aria-selected="true" data-v3-tab="sessions">جلسات الحساب</button><button type="button" role="tab" id="security-tab-factor" aria-controls="security-pane-factor" aria-selected="false" data-v3-tab="factor">المصادقة الثنائية</button><button type="button" role="tab" id="security-tab-alerts" aria-controls="security-pane-alerts" aria-selected="false" data-v3-tab="alerts">التنبيهات</button></div><div class="v3-section-body"><div id="security-pane-sessions" role="tabpanel" aria-labelledby="security-tab-sessions" data-v3-pane="sessions">  <article class="platform-panel active-devices">
+    <h2>جلسات الحساب</h2>
+    <div id="security-sessions"></div>
+  </article></div><div id="security-pane-factor" role="tabpanel" aria-labelledby="security-tab-factor" data-v3-pane="factor">  <article class="platform-panel">
+    <h2>المصادقة الثنائية</h2>
+    <p id="factor-status" role="status">جارٍ التحميل…</p>
+    <form id="factor-enroll">
+      <label>كلمة المرور <input type="password" name="password" autocomplete="current-password" required></label>
+      <button class="btn btn-primary">بدء التفعيل</button>
+    </form>
+    <form id="factor-confirm" hidden>
+      <p>أضف المفتاح التالي إلى تطبيق المصادقة واحفظه في مكان آمن.</p>
+      <code id="factor-secret" dir="ltr"></code> <a id="factor-uri">فتح تطبيق المصادقة</a>
+      <label>رمز التطبيق <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <button class="btn btn-primary">تأكيد التفعيل</button>
+      <button type="button" id="factor-cancel" class="btn btn-secondary">إلغاء</button>
+    </form>
+    <form id="factor-disable" hidden>
+      <label>كلمة المرور <input type="password" name="password" autocomplete="current-password" required></label>
+      <label>رمز التطبيق أو الاسترداد <input name="code" autocomplete="one-time-code" required></label>
+      <button class="btn btn-secondary">إيقاف المصادقة الثنائية</button>
+    </form>
+    <pre id="factor-recovery" hidden dir="ltr"></pre>
+    <p id="security-message" role="alert"></p>
+  </article>
+</div><div id="security-pane-alerts" role="tabpanel" aria-labelledby="security-tab-alerts" data-v3-pane="alerts"><article class="platform-panel alert-history">
+    <h3>نشاط الإدارة غير المعتاد</h3>
+    <div id="security-activity" role="status"></div>
+    <h3>تنبيهات المشاركة المحتملة</h3>
+    <div id="sharing-alerts" role="status"></div>
+  </article>
+</div></div></div>
+</section>
+{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_security.js?v=move4" defer></script>{% endblock %}

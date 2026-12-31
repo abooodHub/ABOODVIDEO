@@ -18,6 +18,7 @@
 
     <div class="page-header__actions">
       <a class="btn btn-primary" href="/admin/upload">رفع فيديو</a>
+      {% if server_transcoding_enabled|default(true) %}<a class="btn btn-secondary" href="/admin/processing/encoder">إعدادات الإنكودر</a>{% endif %}
       <!-- Worker Status Badge -->
       <div id="worker-status-box" class="worker-badge worker-badge--unknown" title="حالة العامل">
         <span class="worker-badge__dot" id="worker-dot"></span>
@@ -45,29 +46,6 @@
     </div>
   </div>
   <!-- /PAGE HEADER -->
-
-  <div class="live-systems">
-    <section class="live-panel">
-      <h2>Studio <span id="studio-live"></span></h2>
-      <div id="studio-metrics"></div>
-    </section>
-    <section class="live-panel">
-      <h2>أداء الخادم <span id="server-live"></span></h2>
-      <div id="server-metrics"></div>
-    </section>
-  </div>
-  <section class="data-table-wrapper jobs-table-wrapper" aria-labelledby="local-studio-heading" style="margin-block:1rem">
-    <div class="page-header__info" style="padding:1rem 1.25rem 0">
-      <h2 id="local-studio-heading" class="page-header__title" style="font-size:1.1rem">تحويل Studio المحلي</h2>
-      <p id="local-studio-status" class="page-header__desc">يعرض التحويل على جهاز Studio المرتبط بالموقع</p>
-    </div>
-    <div class="data-table-wrapper jobs-table-wrapper" style="border:0;margin:0">
-      <table class="data-table jobs-table" aria-label="تحويلات Studio المحلية">
-        <thead><tr><th>الحلقة</th><th>الحالة</th><th>التقدم</th><th>الجودة</th><th>السرعة</th><th>الوقت المتبقي</th><th>آخر تحديث</th></tr></thead>
-        <tbody id="local-studio-tbody"><tr><td colspan="7" class="table-empty-cell">جارٍ جلب حالة Studio…</td></tr></tbody>
-      </table>
-    </div>
-  </section>
 
   <!-- ═══════════════════════════════════════════
        TABS BAR
@@ -126,6 +104,30 @@
   </div>
   <!-- /TAB PANEL HISTORY -->
 
+  <details class="v3-processing-resources"><summary>أجهزة المعالجة وStudio</summary>  <section class="data-table-wrapper jobs-table-wrapper" aria-labelledby="local-studio-heading" style="margin-block:1rem">
+    <div class="page-header__info" style="padding:1rem 1.25rem 0">
+      <h2 id="local-studio-heading" class="page-header__title" style="font-size:1.1rem">تحويل Studio المحلي</h2>
+      <p id="local-studio-status" class="page-header__desc">يعرض التحويل على جهاز Studio المرتبط بالموقع</p>
+    </div>
+    <div class="data-table-wrapper jobs-table-wrapper" style="border:0;margin:0">
+      <table class="data-table jobs-table" aria-label="تحويلات Studio المحلية">
+        <thead><tr><th>الحلقة</th><th>الحالة</th><th>التقدم</th><th>الجودة</th><th>السرعة</th><th>الوقت المتبقي</th><th>آخر تحديث</th></tr></thead>
+        <tbody id="local-studio-tbody"><tr><td colspan="7" class="table-empty-cell">جارٍ جلب حالة Studio…</td></tr></tbody>
+      </table>
+    </div>
+  </section><div class="live-systems">
+    <section class="live-panel">
+      <h2>Studio <span id="studio-live"></span></h2>
+      <div id="studio-metrics"></div>
+    </section>
+    <section class="live-panel">
+      <h2>أداء الخادم <span id="server-live"></span></h2>
+      <div id="server-metrics"></div>
+    </section>
+  </div>
+  
+
+</details>
   <dialog id="diag-modal" class="processing-diagnostics" aria-labelledby="diag-heading">
     <h2 id="diag-heading">تفاصيل المهمة</h2>
     <div id="diag-summary-box"><strong id="diag-summary-title"></strong><p id="diag-summary-desc"></p></div>

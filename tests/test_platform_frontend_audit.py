@@ -114,6 +114,7 @@ def test_player_fatal_error_and_retry_template_rendering():
     """Verify watch template renders player frame and can receive fatal error overlay cleanly."""
     rendered = render_watch_template(
         title="Spirit Cage Watch",
+        is_admin_preview=True,
         share_id="spirit_cage_test_share",
         playback_token="mock_token_abc",
         is_4k=True,

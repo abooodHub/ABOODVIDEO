@@ -1,0 +1,29 @@
+/* Shared viewing experience */
+body:not(.abv-interface) {
+  --v-bg:#0d141e; --v-surface-1:#192635; --v-surface-2:#223142; --v-surface-3:#293e51;
+  --v-border:#304256; --v-border-light:#476174; --v-text-primary:#e9f1f8;
+  --v-text-secondary:#c2cfdd; --v-text-muted:#a7b8ca; --v-primary:#4cddc9;
+  --v-primary-hover:#78eadb; --v-primary-soft:#20434a;
+  background:#0d141e;color:#e9f1f8;
+}
+body:not(.abv-interface) .viewer-header{background:#131e2bed!important;border-bottom:1px solid #304256!important;backdrop-filter:blur(14px)}
+body:not(.abv-interface) .viewer-header-inner{gap:clamp(12px,2.5vw,38px)}
+body:not(.abv-interface) .viewer-nav-link{border-radius:10px;color:#c2cfdd}
+body:not(.abv-interface) .viewer-nav-link.is-active{background:#20434a!important;color:#4cddc9!important}
+body:not(.abv-interface) .viewer-brand .brand-accent{color:#4cddc9}
+body:not(.abv-interface) .viewer-header-search-form input{background:#192635!important;border-color:#34495d!important;color:#e9f1f8!important;border-radius:12px}
+body:not(.abv-interface) .series-hero{background:radial-gradient(ellipse at 15% 0,#20434a,transparent 58%),#192635!important;border:1px solid #304256;border-radius:22px;overflow:hidden}
+body:not(.abv-interface) .series-hero-title{font-weight:800;line-height:1.25}
+body:not(.abv-interface) .series-hero-poster,body:not(.abv-interface) .viewer-card-media{border-radius:15px!important;border:1px solid #34495d}
+body:not(.abv-interface) .viewer-card{border-radius:15px}
+body:not(.abv-interface) .viewer-card-info,body:not(.abv-interface) .episode-info{color:#e9f1f8}
+body:not(.abv-interface) .episode-card{background:#192635;border-color:#304256;border-radius:14px}
+body:not(.abv-interface) .viewer-btn-primary{background:#4cddc9!important;border-color:#4cddc9!important;color:#092824!important}
+body:not(.abv-interface) .viewer-btn-secondary{background:#223142!important;border-color:#34495d!important;color:#e9f1f8!important}
+body:not(.abv-interface) :is(a,button,input,select):focus-visible{outline:2px solid #4cddc9;outline-offset:3px}
+body:not(.abv-interface) .viewer-footer{background:#131e2b;border-color:#304256}
+@media(max-width:600px){
+ body:not(.abv-interface) .viewer-container{width:calc(100% - 28px)}
+ body:not(.abv-interface) .series-hero{border-radius:16px}
+}
+@media(prefers-reduced-motion:reduce){body:not(.abv-interface) *,body:not(.abv-interface) *::before,body:not(.abv-interface) *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

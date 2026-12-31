@@ -1,3 +1,4 @@
+// Generated from Platform/ui-src/admin_dashboard by tools/build_ui.cjs
 window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((out, part, i) => out + part + (i < values.length ? values[i] : ''), '')};
 /* Admin dashboard: compact, read-only view of the existing aggregate API. */
 document.addEventListener('DOMContentLoaded', () => {
@@ -45,7 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const setText = (id, value) => { if ($(id)) $(id).textContent = value; };
   const statusLabel = (status) => ({READY:window.AVi18n.t('جاهز'),PROCESSING:window.AVi18n.t('قيد المعالجة'),PROBING:window.AVi18n.t('فحص الملف'),VERIFYING:window.AVi18n.t('التحقق'),QUEUED:window.AVi18n.t('في الانتظار'),UPLOADING:window.AVi18n.t('جارٍ الرفع'),UPLOADED:window.AVi18n.t('في الانتظار'),FAILED:window.AVi18n.t('فشل'),CANCELLED:window.AVi18n.t('ملغي')}[status] || status || '—');
 
-  function animateMetric(id, value, formatter) {
+function animateMetric(id, value, formatter) {
     const el = $(id); if (!el) return;
     if (value == null || value === '') { el.textContent = '—'; return; }
     const target = Number(value);
@@ -75,19 +76,61 @@ document.addEventListener('DOMContentLoaded', () => {
       $('periodTotal').textContent = days.length ? fmtNum(days.reduce((sum,d) => sum + d.plays, 0)) : '—';
       $('periodStart').textContent = days[0]?.date || '';
       $('periodEnd').textContent = days.at(-1)?.date || '';
-      $('viewBars').replaceChildren(...days.map(day => {
-        const bar = document.createElement('meter');
-        bar.min = 0; bar.max = max; bar.value = day.plays;
-        bar.title = day.date + ' · ' + fmtNum(day.plays);
-        bar.setAttribute('aria-label', bar.title);
-        return bar;
-      }));
+      const peak = days.find(day => day.plays === max);
+      const peakLabel = peak ? window.AVi18n.t('أعلى يوم') + ' · ' + shortDate(peak.date) + ' · ' + fmtNum(max) : '';
+      setText('viewDay', peakLabel);
+      const chart = $('audienceChart');
+      chart.replaceChildren();
+      chart.classList.toggle('chart-empty', !days.some(day => day.plays > 0));
+      if (!days.some(day => day.plays > 0)) {
+        chart.textContent = window.AVi18n.t('لا توجد بيانات للفترة المحددة');
+        return;
+      }
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('viewBox', '0 0 800 160');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.setAttribute('aria-hidden', 'true');
+      const points = days.map((day, index) => [
+        days.length === 1 ? 400 : 8 + 784 * index / (days.length - 1),
+        150 - 138 * Math.max(0, day.plays) / max
+      ]);
+      const line = points.map(([x,y], index) => (index ? 'L' : 'M') + x + ' ' + y).join(' ');
+      const defs = document.createElementNS(ns, 'defs');
+      const gradient = document.createElementNS(ns, 'linearGradient');
+      gradient.id = 'audienceFill'; gradient.setAttribute('x1','0'); gradient.setAttribute('x2','0');
+      gradient.setAttribute('y1','0'); gradient.setAttribute('y2','1');
+      for (const [offset, opacity] of [['0%','.32'],['100%','.015']]) {
+        const stop = document.createElementNS(ns, 'stop');
+        stop.setAttribute('offset',offset); stop.setAttribute('stop-color','#4cddc9'); stop.setAttribute('stop-opacity',opacity);
+        gradient.append(stop);
+      }
+      defs.append(gradient); svg.append(defs);
+      const area = document.createElementNS(ns, 'path');
+      area.setAttribute('d', line + ' L' + points.at(-1)[0] + ' 160 L' + points[0][0] + ' 160 Z');
+      area.setAttribute('fill', 'url(#audienceFill)'); svg.append(area);
+      const stroke = document.createElementNS(ns, 'path');
+      stroke.setAttribute('d', line); stroke.setAttribute('fill','none');
+      stroke.setAttribute('stroke','#4cddc9'); stroke.setAttribute('stroke-width','2.5');
+      stroke.setAttribute('vector-effect','non-scaling-stroke'); stroke.setAttribute('pathLength','1');
+      stroke.setAttribute('class','audience-line'); svg.append(stroke); chart.append(svg);
+      days.forEach((day, index) => {
+        const [x,y] = points[index];
+        const dot = document.createElement('button');
+        const label = shortDate(day.date) + ' · ' + fmtNum(day.plays);
+        dot.type = 'button'; dot.className = 'audience-point';
+        dot.style.left = x / 8 + '%'; dot.style.top = y / 1.6 + '%';
+        dot.setAttribute('aria-label',label); dot.title = label;
+        dot.onpointerenter = dot.onfocus = () => setText('viewDay',label);
+        dot.onpointerleave = dot.onblur = () => setText('viewDay',peakLabel);
+        chart.append(dot);
+      });
     }
     select.onchange = draw;
     draw();
   }
 
-  function renderSummary(data) {
+function renderSummary(data) {
     renderViews(data.daily);
     const videos = data.videos || {}, jobs = data.jobs || {}, storage = data.storage || {};
     setText('kpiLiveViewers', fmtNum(data.live_viewers));
@@ -130,6 +173,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (['degraded','warning','unknown',''].includes(key)) return [window.AVi18n.t('غير مؤكد'),'warn'];
       return [String(raw), 'warn'];
     };
+    const issues = entries.filter(([,value]) => statusInfo(value)[1] !== 'ok').length;
+    const status = $('serviceSummary');
+    status.classList.toggle('attention', issues > 0);
+    status.textContent = issues ? window.AVi18n.t('خدمات تحتاج مراجعة') + ' · ' + issues : window.AVi18n.t('جميع الخدمات سليمة');
     box.innerHTML = entries.map(([label, value]) => {
       const [status, tone] = statusInfo(value);
       return `<span class="dash-service-chip status-${tone}"><i aria-hidden="true"></i><span>${esc(label)}</span><strong>${esc(status)}</strong></span>`;
@@ -194,7 +241,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.setInterval(loadDiagnostics, REFRESH_MS);
   }
 
-  function renderAttention(data) {
+function renderAttention(data) {
     const box = $('dashAttention'); if (!box) return;
     const entries = [];
     const failed = Number(data.videos?.failed || 0);
@@ -214,14 +261,14 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderVideos(data) {
     const box = $('dashLatestVideos'); if (!box) return;
     const items = Array.isArray(data.latest_videos) ? data.latest_videos : [];
-    const signature = JSON.stringify(items.slice(0, 6));
-    if (signature === renderedVideos && box.querySelectorAll('img').length === Math.min(items.length, 6) && items.length) return;
+    const signature = JSON.stringify(items.slice(0, 3));
+    if (signature === renderedVideos && box.querySelectorAll('img').length === Math.min(items.length, 3) && items.length) return;
     renderedVideos = signature;
     if (!items.length) {
       box.innerHTML = window.AVi18n.tpl`<div class="dash-empty">${icon('video')}<span class="dash-empty-title">لا توجد فيديوهات</span><span class="dash-empty-desc">ارفع فيديو ليظهر هنا.</span></div>`;
       return;
     }
-    box.innerHTML = items.slice(0, 6).map(video => {
+    box.innerHTML = items.slice(0, 3).map(video => {
       const id = encodeURIComponent(String(video.id || ''));
       const href = `/admin/videos/detail?v=${id}`;
       const details = [video.quality_summary || video.quality, fmtDuration(video.duration_seconds), video.size_bytes != null ? fmtBytes(video.size_bytes) : '', shortDate(video.created_at)].filter(Boolean);
@@ -245,7 +292,7 @@ document.addEventListener('DOMContentLoaded', () => {
       box.innerHTML = window.AVi18n.tpl`<div class="dash-empty">${icon('clock')}<span class="dash-empty-title">لا توجد مهام معالجة</span></div>`;
       return;
     }
-    box.innerHTML = jobs.slice(0, 4).map(job => {
+    box.innerHTML = jobs.slice(0, 3).map(job => {
       const percent = Math.max(0, Math.min(100, Math.round(Number(job.progress_percent || 0))));
       const meta = [job.current_rendition, job.ffmpeg_fps ? `${Math.round(job.ffmpeg_fps)} FPS` : '', job.ffmpeg_speed ? `${Number(job.ffmpeg_speed).toFixed(2)}x` : '', job.eta_seconds ? window.AVi18n.tpl`متبقي ${fmtDuration(job.eta_seconds)}` : ''].filter(Boolean);
       return window.AVi18n.tpl`<article class="dash-queue-item"><div class="dash-queue-top"><span class="dash-queue-icon">${icon('processing')}</span><div class="dash-queue-info"><div class="dash-queue-title" dir="auto"><bdi>${esc(job.video_title || window.AVi18n.t('مهمة معالجة'))}</bdi></div><div class="dash-queue-stage"><span>${esc(statusLabel(job.status))}</span><span class="queue-pct" dir="ltr">${percent}%</span></div></div></div><div class="dash-queue-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}" aria-label="تقدم ${esc(job.video_title || window.AVi18n.t('المهمة'))}"><span style="--progress:${percent}%"></span></div>${meta.length ? `<div class="dash-queue-meta">${meta.map(v=>`<span dir="auto">${esc(v)}</span>`).join(' · ')}</div>` : ''}</article>`;
@@ -260,7 +307,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     const icons = {upload:'upload',processing:'check',failed:'alert',share:'shares',delete:'trash',edit:'settings',key:'key',subtitle:'video'};
-    box.innerHTML = items.slice(0, 5).map(item => `<li class="dash-feed-item"><span class="dash-feed-icon">${icon(icons[item.type] || 'processing')}</span><div class="dash-feed-texts"><span class="dash-feed-text">${esc(item.text)}</span><time class="dash-feed-time" datetime="${esc(item.at || '')}">${esc(relTime(item.at))}</time></div></li>`).join('');
+    box.innerHTML = items.slice(0, 3).map(item => `<li class="dash-feed-item"><span class="dash-feed-icon">${icon(icons[item.type] || 'processing')}</span><div class="dash-feed-texts"><span class="dash-feed-text">${esc(item.text)}</span><time class="dash-feed-time" datetime="${esc(item.at || '')}">${esc(relTime(item.at))}</time></div></li>`).join('');
   }
 
   function renderNotifications(data) {
@@ -274,6 +321,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function renderError() {
+    setText('serviceSummary', window.AVi18n.t('تعذر التحقق من الخدمات'));
+    $('serviceSummary').classList.add('attention');
+    renderViews([]);
+    setText('kpiLiveViewers', '—');
     $('diskUsage').hidden = true;
     renderedVideos = null;
     const message = window.AVi18n.tpl`<div class="dash-error" role="alert">${icon('alert')}<span>تعذر تحميل البيانات. ستتم المحاولة مجدداً تلقائياً.</span></div>`;
@@ -295,7 +346,8 @@ document.addEventListener('DOMContentLoaded', () => {
     { button: $('dashTabRecent'), panel: $('dashRecentPanel') },
     { button: $('dashTabQueue'), panel: $('dashQueuePanel') },
   ].filter(item => item.button && item.panel);
-  function selectTab(index, focus = false) {
+
+function selectTab(index, focus = false) {
     tabs.forEach((item, i) => {
       const active = i === index;
       item.button.classList.toggle('is-active', active);
@@ -317,7 +369,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Keep real samples for one minute. Scale the time axis to the observed interval.
   const traffic = [];
-  function drawTraffic(now, upload, download) {
+
+function drawTraffic(now, upload, download) {
     traffic.push({at: now, upload, download});
     while (traffic[0].at < now - 60000) traffic.shift();
     const peak = Math.max(1, ...traffic.map(p => Math.max(p.upload, p.download)));
@@ -377,31 +430,69 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  async function loadSystemMetrics() {
+async function loadSystemMetrics() {
+    const showMetric = (valueId, meterId, value) => {
+      const meter = $(meterId);
+      if (value == null || !Number.isFinite(Number(value))) {
+        setText(valueId, '—');
+        meter.hidden = true;
+        return;
+      }
+      const percent = Math.max(0, Math.min(100, Number(value)));
+      setText(valueId, `${percent}%`);
+      meter.value = percent;
+      meter.hidden = false;
+    };
     try {
       const response = await fetch('/api/v1/admin/dashboard/system', {credentials: 'include', cache: 'no-store'});
       if (!response.ok) throw new Error('Metrics unavailable');
       const data = await response.json();
-      setText('dashCpu', data.cpu_percent == null ? '—' : `${data.cpu_percent}%`);
-      setText('dashMemory', data.memory_percent == null ? '—' : `${data.memory_percent}%`);
-      setText('dashGpu', data.gpus?.length ? data.gpus.map(gpu => `${gpu.name} · ${gpu.utilization_percent}%`).join(', ') : window.AVi18n.t('غير متاح'));
+      showMetric('dashCpu', 'dashCpuMeter', data.cpu_percent);
+      showMetric('dashMemory', 'dashMemoryMeter', data.memory_percent);
+      const gpus = Array.isArray(data.gpus) ? data.gpus : [];
+      setText('dashGpu', gpus.length ? gpus.map(gpu => `${gpu.name} · ${gpu.utilization_percent}%`).join('، ') : window.AVi18n.t('القراءة غير متاحة'));
+      setText('dashGpuNote', gpus.length ? '' : window.AVi18n.t('لم تصل قراءة من بيئة التشغيل'));
     } catch (_) {
-      ['dashCpu', 'dashMemory', 'dashGpu'].forEach(id => setText(id, '—'));
+      showMetric('dashCpu', 'dashCpuMeter', null);
+      showMetric('dashMemory', 'dashMemoryMeter', null);
+      setText('dashGpu', window.AVi18n.t('القراءة غير متاحة'));
+      setText('dashGpuNote', window.AVi18n.t('تعذر جلب قراءات الموارد'));
     }
   }
 
-  async function load() {
-    if (document.hidden) return;
+  const modes = document.querySelectorAll('.home-switch button');
+  modes.forEach(button => button.addEventListener('click', () => {
+    modes.forEach(mode => {
+      mode.setAttribute('aria-pressed', String(mode === button));
+      $(mode.getAttribute('aria-controls')).hidden = mode !== button;
+    });
+  }));
+  const refresh = $('overviewRefresh');
+  refresh.addEventListener('click', load);
+
+async function load() {
+    if (document.hidden || refresh.disabled) return;
+    refresh.disabled = true;
+    refresh.setAttribute('aria-busy', 'true');
+    loadSystemMetrics();
     try {
       const response = await fetch(API_URL,{credentials:'include',cache:'no-store'});
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      loadSystemMetrics();
       renderSummary(data); renderServices(data); renderAttention(data); renderVideos(data); renderQueue(data); renderActivity(data); renderNotifications(data);
+      const stamp = new Date(data.generated_at || Date.now());
+      setText('overviewStamp', window.AVi18n.t('آخر تحديث') + ' · ' + stamp.toLocaleTimeString('ar-SA', {hour:'2-digit',minute:'2-digit',second:'2-digit'}));
     } catch (error) {
+      setText('overviewStamp', window.AVi18n.t('تعذر التحديث، حاول مرة أخرى'));
       renderError(); console.warn('[Dashboard] refresh failed:', error);
+    } finally {
+      refresh.disabled = false;
+      refresh.removeAttribute('aria-busy');
     }
   }
   load(); window.setInterval(load, REFRESH_MS);
   loadLiveNetwork(); window.setInterval(loadLiveNetwork, LIVE_REFRESH_MS);
+
+
 });
+

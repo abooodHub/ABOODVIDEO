@@ -32,15 +32,15 @@ def evaluate(evidence, migrations=None):
     result['migration_path'] = [node.revision for node in path]
     if path:
         return dict(result, decision='MIGRATION_REQUIRED', reason='Known ancestor; migration and recovery gates still required')
-    if target in {'0019_explicit_test_content', '0020_subscription_playback_plans', '0021_wordpress_membership_sync'}:
+    if target in {'0019_explicit_test_content', '0020_subscription_playback_plans', '0021_wordpress_membership_sync', '0022_admin_totp', '0023_storage_replicas', '0024_video_fingerprints', '0025_viewing_insights', '0026_review_retention'}:
         column = next((c for c in db.get('columns', []) if c.get('table') == 'videos' and c.get('column') == 'is_test_content'), None)
         if not column or column.get('type') != 'boolean' or column.get('nullable') != 'NO':
             return dict(result, reason='Revision marker does not match the required non-null boolean videos.is_test_content column')
-    if target in {'0020_subscription_playback_plans', '0021_wordpress_membership_sync'}:
+    if target in {'0020_subscription_playback_plans', '0021_wordpress_membership_sync', '0022_admin_totp', '0023_storage_replicas', '0024_video_fingerprints', '0025_viewing_insights', '0026_review_retention'}:
         tables = set(db.get('tables', []))
         if not {'subscription_plans', 'user_subscriptions'}.issubset(tables):
             return dict(result, reason='Revision marker does not match subscription table catalog')
-    if target == '0021_wordpress_membership_sync':
+    if target in {'0021_wordpress_membership_sync', '0022_admin_totp', '0023_storage_replicas', '0024_video_fingerprints', '0025_viewing_insights', '0026_review_retention'}:
         tables = set(db.get('tables', []))
         columns = {(c.get('table'), c.get('column')) for c in db.get('columns', [])}
         if 'external_identity_links' not in tables or not {
@@ -49,6 +49,22 @@ def evaluate(evidence, migrations=None):
             ('user_subscriptions', 'external_subject'),
         }.issubset(columns):
             return dict(result, reason='Revision marker does not match durable WordPress membership sync catalog')
+    if target in {'0022_admin_totp', '0023_storage_replicas', '0024_video_fingerprints', '0025_viewing_insights', '0026_review_retention'}:
+        columns = {(c.get('table'), c.get('column')) for c in db.get('columns', [])}
+        if not {('users', 'totp_secret'), ('users', 'totp_counter'), ('users', 'totp_recovery_hashes')}.issubset(columns):
+            return dict(result, reason='Revision marker does not match administrator authenticator catalog')
+    if target in {'0023_storage_replicas', '0024_video_fingerprints', '0025_viewing_insights', '0026_review_retention'}:
+        if not {'storage_nodes', 'storage_replicas', 'storage_objects', 'storage_jobs', 'storage_traffic', 'storage_backups'}.issubset(db.get('tables', [])):
+            return dict(result, reason='Revision marker does not match object storage catalog')
+    if target in {'0024_video_fingerprints', '0025_viewing_insights', '0026_review_retention'}:
+        columns = {(c.get('table'), c.get('column')) for c in db.get('columns', [])}
+        if not {('videos', 'source_sha256'), ('videos', 'source_fingerprint_kind')}.issubset(columns):
+            return dict(result, reason='Revision marker does not match video fingerprint catalog')
+    if target in {'0025_viewing_insights','0026_review_retention'}:
+        if not {'viewer_progress', 'visual_fingerprint_records', 'visual_review_matches'}.issubset(db.get('tables', [])):
+            return dict(result, reason='Revision marker does not match viewing insights catalog')
+    if target == '0026_review_retention' and ('visual_review_matches','created_at') not in columns:
+        return dict(result, reason='Missing review timestamp')
     return dict(result, decision='SCHEMA_GATE_PASS', reason='Known local head and required catalog shape; other deployment gates remain')
 
 

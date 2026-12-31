@@ -21,7 +21,7 @@ from studio.core.fonts import (
     import_fonts_from_zip,
     get_font_library_summary,
 )
-from studio.core.uploader import test_connection
+from studio.core.uploader import test_connection, clean_server_url
 from studio.core.job_runner import StudioJob
 from studio.core.picker import select_video_file, select_subtitle_file, select_folder
 
@@ -125,6 +125,11 @@ async def get_config():
 async def update_config(req: ConfigUpdateRequest):
     """Update Studio configuration."""
     update_data = {k: v for k, v in req.model_dump().items() if v is not None}
+    if update_data.get("server_url"):
+        try:
+            update_data["server_url"] = clean_server_url(update_data["server_url"])
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     if "converted_output_folder" in update_data:
         output = validate_converted_output_folder(update_data["converted_output_folder"])
         update_data["converted_output_folder"] = str(output)
@@ -159,7 +164,8 @@ async def get_server_status():
     """Return public health/readiness plus authenticated Studio capability status."""
     import httpx
     cfg = load_studio_config()
-    api_base = str(cfg.get("server_url") or "").rstrip("/")
+    raw_base = str(cfg.get("server_url") or "").strip()
+    api_base = clean_server_url(raw_base) if raw_base else ""
     origin = api_base[:-7] if api_base.endswith("/api/v1") else api_base
     result: Dict[str, Any] = {"connected": False, "health": None, "readiness": None, "studio_version": VERSION}
     try:

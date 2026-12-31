@@ -173,7 +173,7 @@ def test_manifest_validation_ass_and_fonts():
 
 
 @pytest.mark.asyncio
-async def test_ass_package_promotion_and_protected_playback(app, auth_api_key, tmp_path):
+async def test_ass_package_promotion_and_protected_playback(app, auth_api_key, tmp_path, monkeypatch):
     """Verify package worker promotes ASS and fonts to immutable generation assets and serves them via protected API."""
     async with get_db_context() as db:
         video = Video(
@@ -316,6 +316,11 @@ async def test_ass_package_promotion_and_protected_playback(app, auth_api_key, t
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         # 1. Fetch ASS subtitle file
         sub_url = f"/api/v1/playback/{token}/subtitles/{sub_record.id}/file"
+        protected = await client.get(sub_url)
+        assert protected.status_code == 403
+        async def legacy_policy(_db):
+            return {"enabled": False}
+        monkeypatch.setattr("app.api.v1.playback.get_policy", legacy_policy)
         resp = await client.get(sub_url)
         assert resp.status_code == 200
         assert "text/x-ssa" in resp.headers.get("Content-Type", "")
@@ -372,7 +377,7 @@ async def test_ass_package_promotion_and_protected_playback(app, auth_api_key, t
 
 
 @pytest.mark.skipif(os.getenv("ABOODVIDEO_RUN_BROWSER_TEST") != "1", reason="Chromium opt-in")
-def test_jassub_wasm_browser_rendering_and_silver_acceptance(tmp_path: Path):
+def test_jassub_wasm_browser_rendering_and_silver_acceptance(tmp_path: Path, monkeypatch):
     """
     Torture-test and visual acceptance of JASSUB WebAssembly libass rendering with
     the checked-in Arabic ASS fixture and eleven real fonts.
@@ -396,14 +401,20 @@ def test_jassub_wasm_browser_rendering_and_silver_acceptance(tmp_path: Path):
 
     ass_content = real_ass_path.read_text(encoding="utf-8-sig")
 
-    # Locate studio fonts directory
-    studio_fonts_dir = Path("studio/fonts").resolve()
-    assert studio_fonts_dir.exists(), "studio/fonts directory must exist"
+    # Font assets are optional in a source checkout. Use an explicitly
+    # supplied read-only library and keep its index in the test directory.
+    import studio.core.fonts as font_module
+    studio_fonts_dir = Path(os.environ.get("ABOODVIDEO_TEST_FONT_DIR", "studio/fonts")).resolve()
+    if not studio_fonts_dir.is_dir():
+        pytest.skip("Set ABOODVIDEO_TEST_FONT_DIR to a library containing the 11 fixture fonts")
+    monkeypatch.setattr(font_module, "_configured_font_library_root", lambda: studio_fonts_dir)
+    monkeypatch.setattr(font_module, "FONT_LIBRARY_INDEX_FILE", tmp_path / "font-index.json")
 
     # Prepare fonts data mapping for browser mock
     from studio.core.fonts import analyze_ass_fonts
     font_analysis = analyze_ass_fonts(real_ass_path)
     assert font_analysis["total_fonts"] == 11, f"Expected 11 fonts, got {font_analysis['total_fonts']}"
+    assert font_analysis["all_fonts_present"], f"Missing fixture fonts: {font_analysis['missing_font_names']}"
 
     fonts_list = []
     font_data_by_id = {}
@@ -505,7 +516,12 @@ def test_jassub_wasm_browser_rendering_and_silver_acceptance(tmp_path: Path):
         def route_handler(route):
             url = route.request.url
             path = urlsplit(url).path
-            if path.endswith("player.js"):
+            if path.startswith("/static/i18n/"):
+                from shared.i18n import WEB_DIR
+                asset = WEB_DIR / Path(path).name
+                route.fulfill(status=200, content_type="text/css" if asset.suffix == ".css" else "application/javascript",
+                              body=asset.read_bytes())
+            elif path.endswith("player.js"):
                 route.fulfill(status=200, content_type="application/javascript", body=player_js)
             elif path.endswith("jassub.umd.js"):
                 route.fulfill(status=200, content_type="application/javascript", body=jassub_umd)
@@ -527,6 +543,10 @@ def test_jassub_wasm_browser_rendering_and_silver_acceptance(tmp_path: Path):
                     route.fulfill(status=200, content_type="font/ttf", body=font_data_by_id[font_id])
                 else:
                     route.fulfill(status=404, body="Font not found")
+            elif "/subtitles/" in path and path.endswith("/window"):
+                import json
+                route.fulfill(status=200, content_type="application/json",
+                              body=json.dumps({"mode":"window", "seconds":15, "content":ass_content}))
             elif "/subtitles/" in path and path.endswith("/file"):
                 route.fulfill(status=200, content_type="text/x-ssa; charset=utf-8", body=ass_content)
             elif path.endswith(".vtt"):
@@ -572,7 +592,7 @@ def test_jassub_wasm_browser_rendering_and_silver_acceptance(tmp_path: Path):
         # Verify page title and subtitle menu options
         assert page.locator("#video-element").is_visible()
         menu_items = page.locator("#subs-menu .menu-item").all_text_contents()
-        assert any("ASS" in item for item in menu_items), f"ASS option missing from menu: {menu_items}"
+        assert any("العربية" in item for item in menu_items), f"Arabic option missing from menu: {menu_items}"
 
         # Wait for fonts report log
         page.wait_for_timeout(1500)
@@ -629,6 +649,12 @@ def test_jassub_wasm_browser_rendering_and_silver_acceptance(tmp_path: Path):
         screenshot_path = tmp_path / "silver_ass_rendered_22s.png"
         page.locator("#player-container").screenshot(path=str(screenshot_path))
         assert screenshot_path.exists() and screenshot_path.stat().st_size > 5000
+        evidence_dir = os.getenv("ABOODVIDEO_V3_EVIDENCE")
+        if evidence_dir:
+            import shutil
+            destination = Path(evidence_dir)
+            destination.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(screenshot_path, destination / "ass-rendered.png")
 
         # Test switching subtitle off: destroys overlay
         page.evaluate("selectSubtitle(-1)")
@@ -646,7 +672,8 @@ def test_jassub_wasm_browser_rendering_and_silver_acceptance(tmp_path: Path):
         page.evaluate("selectSubtitle(0)")
         page.wait_for_timeout(1000)
         ass_summary = page.locator("#subtitle-summary").text_content()
-        assert "ASS" in ass_summary
+        assert "العربية" in ass_summary
+        assert page.evaluate("Boolean(window.jassubInstance)"), "ASS renderer must be active after switching back"
 
         # Test quality switch keeps ASS active
         page.evaluate("selectQuality(1)")

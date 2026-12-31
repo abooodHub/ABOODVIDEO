@@ -173,6 +173,11 @@ async def wordpress_private_media(token: str, resource: str, request: Request, d
     video = await db.scalar(select(Video).where(Video.id == video_id))
     if not video or video.status != VideoStatus.READY or video.visibility != VideoVisibility.PRIVATE or not video.active_generation_id:
         raise HTTPException(404, "Media unavailable")
+    from dataclasses import replace
+    from app.services.series_quality import disabled_for_video
+    disabled = await disabled_for_video(db, video)
+    entitlement = replace(entitlement, allowed_qualities=tuple(
+        q for q in entitlement.allowed_qualities if q not in disabled))
     rendition_rows = (await db.scalars(select(VideoRendition).where(
         VideoRendition.video_id == video.id,
         VideoRendition.is_ready.is_(True),
@@ -246,6 +251,7 @@ async def wordpress_private_media(token: str, resource: str, request: Request, d
         from app.security.playback_session import quality_rank
         from app.api.v1.playback import _filter_master_variants
         allowed_ranks = {quality_rank(label) for label in entitlement.allowed_qualities if quality_rank(label)}
+        allowed_ranks &= {int(r.resolution_height) for r in rendition_rows if r.resolution_height}
         denied_vip = ({int(r.resolution_height) for r in rendition_rows
                        if r.is_vip_only and r.resolution_height}
                       if entitlement.plan == "FREE" else set())

@@ -7,8 +7,10 @@
     <script src="/static/vendor/jassub/jassub.umd.js?v=m6-admin-platform-20261016-fix2"></script>
     <link rel="stylesheet" href="/static/css/viewer_watch.css?v=m6-admin-platform-20261016-fix2">
     <link rel="stylesheet" href="/static/css/watch.css?v=m6-admin-platform-20261016-fix2">
-    <link rel="stylesheet" href="/static/css/watch_premium.css?v=lagoon-v3b">
+    <link rel="stylesheet" href="/static/css/watch_premium.css?v=viewport-player-2">
     <link rel="stylesheet" href="/static/css/watch_theater.css?v=20261227-1">
+    <link rel="stylesheet" href="/static/css/watch_v3.css?v=1">
+    <link rel="stylesheet" href="/static/css/workspace.css?v=1">
     {% if PRIMARY_COLOR %}
     <style id="custom-theme-color" nonce="{{ CSP_NONCE }}">
         :root {
@@ -23,7 +25,7 @@
     {% endif %}
 {% endblock %}
 
-{% block header %}{% if not EMBED_MODE %}
+{% block header %}{% if IS_ADMIN_PREVIEW and not EMBED_MODE %}
 <header class="viewer-header watch-cinema-header" id="viewer-header">
     <div class="viewer-container viewer-header-inner watch-cinema-header-inner">
         <!-- Minimal cinema branding only: ABOOD + accent VIDEO -->
@@ -42,7 +44,7 @@
 {% block drawer %}{% endblock %}
 
 {% block content %}
-<div class="watch-page-wrapper{% if not EMBED_MODE %} watch-theater{% endif %}">
+<div class="watch-page-wrapper{% if IS_ADMIN_PREVIEW and not EMBED_MODE %} watch-theater{% elif not EMBED_MODE %} watch-player-only{% endif %}">
     {% if IS_PASSWORD_REQUIRED %}
     <!-- Password Verification Form -->
     <div class="watch-password-wrap">
@@ -61,13 +63,13 @@
         </div>
     </div>
     {% else %}
-    {% if not EMBED_MODE and POSTER_URL %}
+    {% if IS_ADMIN_PREVIEW and not EMBED_MODE and POSTER_URL %}
     <div class="watch-atmosphere" aria-hidden="true"><img src="{{ POSTER_URL }}" alt=""></div>
     {% endif %}
 
     <!-- Custom ABOODVIDEO Player V2 Frame -->
     <div class="watch-player-frame">
-        <div class="player-wrapper" id="player-container">
+        <div class="player-wrapper" id="player-container" role="region" aria-label="{{ VIDEO_TITLE }}">
             <video id="video-element" poster="{{ POSTER_URL }}" playsinline></video>
             <div id="ass-viewport" class="ass-viewport" aria-hidden="true">
                 <canvas id="ass-canvas" class="ass-canvas" aria-hidden="true"></canvas>
@@ -119,12 +121,6 @@
             </div>
 
             {% endif %}
-            <!-- Floating Skip Intro Button -->
-            <button type="button" class="skip-intro-btn hidden" id="btn-skip-intro" data-skip-seconds="{{ SKIP_INTRO_SECONDS if SKIP_INTRO_SECONDS is not none else 85 }}" aria-label="تخطي شارة البداية">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
-                <span>تخطي شارة البداية</span>
-            </button>
-
             <button type="button" class="skip-intro-btn hidden" id="btn-skip-outro" aria-label="تخطي شارة النهاية"><span>تخطي شارة النهاية</span></button>
 
             <!-- Custom Pause Promo Banner Overlay -->
@@ -143,12 +139,15 @@
             <div class="cinema-caption" aria-hidden="true"><img src="/static/aboodvideo.svg?v=1" width="32" height="32" alt=""><bdi dir="auto">{{ VIDEO_TITLE }}</bdi></div>
             {% endif %}
             <div class="player-controls" id="player-controls">
+                <div class="player-scrub-row">
                 <div class="timeline-container" id="timeline" role="slider" tabindex="0" aria-label="موضع التشغيل" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                     <canvas class="timeline-buffered" id="buffered-bar" aria-hidden="true"></canvas>
                     <canvas class="timeline-progress" id="progress-bar" aria-hidden="true"></canvas>
                     <span class="timeline-preview" id="timeline-preview" hidden aria-hidden="true"></span>
                     <canvas class="timeline-tooltip-canvas" id="timeline-tooltip-canvas" aria-hidden="true"></canvas>
                     <output class="sr-only" id="time-tooltip">00:00</output>
+                </div>
+                <span class="time-display" id="time-display" dir="ltr">00:00 / 00:00</span>
                 </div>
 
                 <div class="controls-row">
@@ -171,7 +170,6 @@
                             <input type="range" class="volume-slider" id="volume-slider" min="0" max="1" step="0.05" value="1" aria-label="مستوى الصوت">
                         </div>
 
-                        <span class="time-display" id="time-display">00:00 / 00:00</span>
                     </div>
 
                     <div class="controls-right">
@@ -194,7 +192,7 @@
                         </div>
 
                         <!-- PiP -->
-                        {% if not EMBED_MODE %}
+                        {% if IS_ADMIN_PREVIEW and not EMBED_MODE %}
                         <button type="button" id="btn-theater" class="btn-ctrl" title="وضع السينما (T)" aria-label="وضع السينما (T)" aria-pressed="false">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M3 9h18M3 15h18"/></svg>
                         </button>
@@ -223,24 +221,19 @@
                     <section class="player-menu-screen" data-screen="quality"><button class="player-menu-back" type="button" data-open-screen="root">→ الجودة</button><div id="quality-options"><div class="menu-popup" id="quality-menu"></div></div></section>
                     <section class="player-menu-screen" data-screen="audio"><button class="player-menu-back" type="button" data-open-screen="root">→ مسار الصوت</button><div id="audio-options"><div class="menu-popup" id="audio-menu"></div></div></section>
                     <section class="player-menu-screen" data-screen="speed"><button class="player-menu-back" type="button" data-open-screen="root">→ سرعة التشغيل</button><div id="speed-options"><div class="menu-popup" id="speed-menu"></div></div></section>
-                    <section class="player-menu-screen" data-screen="subtitles"><button class="player-menu-back" type="button" data-open-screen="root">→ الترجمة</button><div id="subtitle-options"></div><button class="player-menu-row" type="button" data-open-screen="caption-style"><span>مظهر الترجمة</span><span>تخصيص</span></button></section>
-                    <section class="player-menu-screen caption-style-screen" data-screen="caption-style">
-                        <button class="player-menu-back" type="button" data-open-screen="subtitles">→ مظهر الترجمة</button>
-                        <label for="caption-size">حجم النص<select id="caption-size"><option value="small">صغير</option><option value="medium" selected>متوسط</option><option value="large">كبير</option><option value="xlarge">كبير جداً</option></select></label>
-                        <label for="caption-color">لون النص<select id="caption-color"><option value="white" selected>أبيض</option><option value="yellow">أصفر</option><option value="cyan">سماوي</option></select></label>
-                        <label for="caption-background">خلفية النص<select id="caption-background"><option value="off">بدون</option><option value="light">فاتحة</option><option value="medium">متوسطة</option><option value="dark" selected>داكنة</option></select></label>
-                        <label for="caption-opacity">شفافية الخلفية<select id="caption-opacity"><option value="0">0%</option><option value="25">25%</option><option value="50">50%</option><option value="75" selected>75%</option><option value="100">100%</option></select></label>
-                        <label for="caption-position">موضع الترجمة<select id="caption-position"><option value="bottom" selected>أسفل</option><option value="center">وسط الصورة</option><option value="top">أعلى</option></select></label>
-                        <button class="player-menu-row" id="caption-match-embedded" type="button">مطابقة نمط الترجمة الظاهرة داخل الفيديو</button>
-                        <button class="player-menu-row" id="caption-reset" type="button">إعادة الضبط</button>
-                    </section>
+                    <section class="player-menu-screen" data-screen="subtitles"><button class="player-menu-back" type="button" data-open-screen="root">→ الترجمة</button><div id="subtitle-options"></div>
+                    <div class="subtitle-size-control"><span id="subtitle-size-label">حجم الترجمة</span>
+                    <button type="button" id="subtitle-size-minus" aria-label="تصغير الترجمة">−</button>
+                    <output id="subtitle-size-value" aria-live="polite">100%</output>
+                    <button type="button" id="subtitle-size-plus" aria-label="تكبير الترجمة">+</button></div></section>
+
                 </div>
             </div>
         </div>
     </div>
 
     <!-- Below-Player Metadata Section -->
-    {% if not EMBED_MODE %}<div class="watch-details-container">
+    {% if IS_ADMIN_PREVIEW and not EMBED_MODE %}<div class="watch-details-container">
         <div class="watch-heading">
             <div class="watch-heading-label">
                 {% if IS_ADMIN_PREVIEW %}<span class="admin-preview-badge">معاينة خاصة</span>{% else %}<span>مشاهدة الفيديو</span>{% endif %}
@@ -351,5 +344,7 @@
     "hasPauseBanner": {{ 'true' if PAUSE_BANNER else 'false' }}
 }
 </script>
-<script src="/static/js/player.js?v=metrics-3" defer></script>
+<script src="/static/js/player_core.js?v=1" defer></script>
+<script src="/static/js/player.js?v=quality-switch-2" defer></script>
 {% endblock %}
+

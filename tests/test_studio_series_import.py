@@ -23,7 +23,7 @@ def test_series_import_groups_seasons_and_skips_duplicate_sources(tmp_path, monk
     seasons = [series / "Season 01", series / "Season 02"]
     for season in seasons:
         season.mkdir(parents=True)
-        (season / "01.mkv").write_bytes(b"synthetic")
+        (season / "01.mkv").write_bytes(season.name.encode())
 
     def fake_scan(path):
         source = Path(path) / "01.mkv"

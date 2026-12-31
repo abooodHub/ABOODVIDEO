@@ -1,0 +1,17 @@
+<nav class="management-nav" aria-label="{{ _('مركز الإدارة') }}">
+  <div class="management-nav-heading">
+    <span class="management-nav-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="/static/icons.svg#shield"></use></svg></span>
+    <div><strong>{{ _('مركز الإدارة') }}</strong><small>{{ _('إعدادات المنصة والوصول والأمان') }}</small></div>
+  </div>
+  <div class="management-nav-links">
+    {% for key, href, icon, label in [
+      ('settings','/admin/settings','settings','إعدادات المنصة'),
+      ('users','/admin/users','home','المستخدمون'),
+      ('api-keys','/admin/api-keys','key','مفاتيح API'),
+      ('security','/admin/security','shield','الأمان'),
+      ('audit','/admin/audit','clock','سجل التدقيق')
+    ] %}
+    <a href="{{ href }}"{% if page_id == key %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons.svg#{{ icon }}"></use></svg>{{ _(label) }}</a>
+    {% endfor %}
+  </div>
+</nav>

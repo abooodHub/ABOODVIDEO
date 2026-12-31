@@ -28,6 +28,9 @@ def media(tmp_path):
 def put(media, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(media, path)
+    # Distinct releases for hierarchy tests; exact-copy detection has separate tests.
+    with path.open("ab") as stream:
+        stream.write(hashlib.sha256(str(path).encode()).digest())
     return path
 
 

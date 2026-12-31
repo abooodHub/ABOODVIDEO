@@ -318,3 +318,192 @@ body.cinema-mode #player-container video, #player-container:fullscreen video { o
     #player-menu-panel #quality-menu #qual-opt-auto { grid-column:1/-1; }
 }
 #player-controls #btn-theater svg { fill:none; stroke:currentColor; }
+
+/* Quality levels follow the reading direction of the player menu. */
+#player-menu-panel:has([data-screen="quality"].is-active) {
+    width:min(250px, 90cqw);
+    max-height:min(60vh, 42cqw);
+    overflow-y:auto;
+    scrollbar-width:thin;
+}
+#player-menu-panel [data-screen="quality"] .player-menu-back {
+    background:transparent;
+    border-radius:0;
+    border-bottom:1px solid #ffffff30;
+    width:100%;
+    margin-bottom:6px;
+}
+#player-menu-panel #quality-menu {
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+}
+#player-menu-panel #quality-menu .menu-item {
+    min-height:38px;
+    padding:8px 12px;
+    text-align:start;
+    border-radius:6px;
+    font-size:14px;
+    display:flex;
+    align-items:center;
+    gap:6px;
+}
+#player-menu-panel #quality-menu .quality-resolution,
+#player-menu-panel #quality-menu .quality-tier { direction:ltr; }
+#player-menu-panel #quality-menu .quality-tier {
+    font:700 10px/1 system-ui;
+    color:#b9c6ca;
+}
+#player-menu-panel #quality-menu .menu-check { margin-inline-start:auto; }
+@container (max-width:640px) {
+    #player-menu-panel #quality-menu .menu-item { min-height:30px; padding:5px 8px; font-size:12px; }
+}
+
+body:has(.watch-player-only) { background:#05090b; }
+.watch-player-only {
+    width:100%;
+    min-height:100dvh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:0;
+    margin:0;
+}
+.watch-player-only .watch-player-frame {
+    width:100%;
+    max-width:none;
+    margin:0;
+    border:0;
+    border-radius:0;
+    box-shadow:none;
+}
+.watch-player-only .player-wrapper { border-radius:0; }
+
+.subtitle-size-control {
+    display:flex;
+    align-items:center;
+    gap:8px;
+    padding:8px 10px;
+    border-top:1px solid #ffffff30;
+    margin-top:5px;
+}
+.subtitle-size-control span { margin-inline-end:auto; font-size:13px; }
+.subtitle-size-control button {
+    border:1px solid #ffffff30;
+    border-radius:6px;
+    background:#173238;
+    color:#fff;
+    width:30px;
+    height:30px;
+    cursor:pointer;
+    font-size:18px;
+}
+.subtitle-size-control button:disabled { opacity:.4; cursor:default; }
+.subtitle-size-control output { font:600 12px system-ui; direction:ltr; }
+#player-container[data-sub-size="100"] video::cue { font-size:21.0px; }
+#player-container[data-sub-size="110"] video::cue { font-size:23.1px; }
+#player-container[data-sub-size="120"] video::cue { font-size:25.2px; }
+#player-container[data-sub-size="130"] video::cue { font-size:27.3px; }
+#player-container[data-sub-size="140"] video::cue { font-size:29.4px; }
+#player-container[data-sub-size="150"] video::cue { font-size:31.5px; }
+
+/* Theater mode is shared by admin previews and public/share watch pages.
+   A transformed ancestor would make a fixed frame relative to that ancestor. */
+body.abv-interface .viewer-main > .watch-page-wrapper,
+.viewer-main > .watch-page-wrapper {
+    animation: none !important;
+    transform: none !important;
+}
+body.cinema-mode .watch-page-wrapper .watch-player-frame {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    z-index: 10000;
+    background: #000;
+}
+body.cinema-mode .watch-page-wrapper .watch-player-frame #player-container {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    aspect-ratio: auto;
+    border-radius: 0;
+}
+body.cinema-mode #player-container video,
+#player-container:fullscreen video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+#player-container:fullscreen {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    aspect-ratio: auto;
+}
+
+/* Public and shared watch links open directly in a viewport-sized player.
+   Keep password prompts, admin previews and iframe embeds on their own layouts. */
+html:has(body .watch-player-only .watch-player-frame),
+body:has(.watch-player-only .watch-player-frame) {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: #000;
+}
+body:has(.watch-player-only .watch-player-frame) .viewer-main,
+.watch-player-only:has(.watch-player-frame) {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+}
+.watch-player-only:has(.watch-player-frame) {
+    display: block;
+}
+.watch-player-only .watch-player-frame,
+.watch-player-only .watch-player-frame #player-container {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    aspect-ratio: auto;
+    box-shadow: none;
+    background: #000;
+}
+.watch-player-only #video-element {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+/* Older mobile and workspace styles add gutters and constrain player width. */
+.watch-page-wrapper.watch-player-only:has(.watch-player-frame) {
+    display: block;
+    padding: 0 !important;
+    margin: 0;
+}
+.watch-page-wrapper.watch-player-only .watch-player-frame,
+.watch-page-wrapper.watch-player-only .watch-player-frame #player-container {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+}

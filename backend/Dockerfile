@@ -1,3 +1,8 @@
+FROM postgres:16-alpine AS pgclient
+USER root
+COPY scripts/prepare_pgclient.sh /tmp/prepare_pgclient.sh
+RUN sed -i 's/\r$//' /tmp/prepare_pgclient.sh && sh /tmp/prepare_pgclient.sh
+
 FROM mwader/static-ffmpeg:9.0.2-1@sha256:f5d100184884eb3e82b0eb14bb5ebf98da99826ac824989720297fb9ef21c822 AS media
 
 FROM python:3.12-alpine3.24 AS dependencies
@@ -13,6 +18,8 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 WORKDIR /app
+COPY --from=pgclient /pgclient /opt/pgclient
+RUN LD_LIBRARY_PATH=/opt/pgclient/lib /opt/pgclient/bin/pg_dump --version
 
 # Install minimal required OS packages
 RUN apk upgrade --no-cache \

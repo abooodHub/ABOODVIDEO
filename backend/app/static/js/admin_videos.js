@@ -1,3 +1,4 @@
+// Generated from Platform/ui-src/admin_videos by tools/build_ui.cjs
 window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((out, part, i) => out + part + (i < values.length ? values[i] : ''), '')};
 /* ABOODVIDEO Admin Video Library (Phase 4). */
 function getCsrfToken() {
@@ -81,6 +82,7 @@ function formatDate(iso) {
         return d.toLocaleDateString((document.documentElement.lang === 'en' ? 'en-US' : 'ar'), { year: 'numeric', month: 'short', day: 'numeric' });
     } catch (_) { return iso.slice(0, 10); }
 }
+
 
 function createElement(tagName, text = '', classNames = []) {
     const element = document.createElement(tagName);
@@ -977,7 +979,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const activeBadge = document.getElementById('activeFiltersBadge');
     const clearFiltersBtn = document.getElementById('btn-clear-filters');
 
-    function updateActiveFilterCount() {
+function updateActiveFilterCount() {
         if (!activeBadge) return;
         let count = 0;
         for (const id of ['status-filter', 'visibility-filter', 'quality-filter', 'subtitle-filter', 'category-filter', 'series-filter', 'season-filter']) {
@@ -1154,7 +1156,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Quick Embed Modal Logic ---
     let activeEmbedVideo = null;
 
-    function updateModalEmbedCode() {
+function updateModalEmbedCode() {
         if (!activeEmbedVideo) return;
         const shareId = activeEmbedVideo.share_id;
         if (!shareId) return;
@@ -1253,7 +1255,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Content Hub Controller ---
     let allSeriesData = [];
 
-    function initContentHub() {
+function initContentHub() {
         const tabBtns = document.querySelectorAll('.hub-tab-btn');
         const panes = {
             videos: document.getElementById('pane-videos'),
@@ -1344,7 +1346,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    async function loadSeriesHubData() {
+async function loadSeriesHubData() {
         const grid = document.getElementById('series-grid');
         const loading = document.getElementById('series-loading');
         const feedback = document.getElementById('series-feedback');
@@ -1448,7 +1450,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Folders & Drive Hub Data ---
     let allFoldersData = [];
 
-    async function loadFoldersHubData() {
+async function loadFoldersHubData() {
         const grid = document.getElementById('folders-grid');
         const loading = document.getElementById('folders-loading');
         const feedback = document.getElementById('folders-feedback');
@@ -1571,7 +1573,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Trash Hub Data ---
     let allTrashData = [];
 
-    async function loadTrashHubData() {
+async function loadTrashHubData() {
         const tbody = document.getElementById('trash-tbody');
         const loading = document.getElementById('trash-loading');
         const feedback = document.getElementById('trash-feedback');
@@ -1701,4 +1703,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     initContentHub();
     loadVideos();
+
+
 });
+
+

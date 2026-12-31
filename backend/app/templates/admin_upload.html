@@ -1,16 +1,26 @@
 {% extends 'admin_base.html' %}
 {% block title %}الرفع والتحويل{% endblock %}
 {% block topbar_title %}الرفع والتحويل{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_upload.css?v=encoder-on-add-20261018"><link rel="stylesheet" href="/static/css/system/layout-admin-operations.css?v=m6-admin-platform-20261016-fix2">
+{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_upload.css?v=upload-layout5"><link rel="stylesheet" href="/static/css/system/layout-admin-operations.css?v=m6-admin-platform-20261016-fix2">
 {% endblock %}
 
 {% block content %}
+<section class="studio-surface" id="upload-diagnostics">
+  <h2>تشخيص سرعة الرفع</h2>
+  <p id="upload-diagnostics-live" role="status">تظهر قياسات النقل عند بدء الرفع.</p>
+  <small>زمن انتظار الاستجابة يشمل معالجة الخادم والشبكة.</small>
+</section>
 <div class="page-header">
   <div class="page-header__info"><h1 class="page-header__title">الرفع والاستيراد</h1>
     <p class="page-header__desc">للتحويل بكرت جهازك، ابدأ المهمة في Studio ثم تابعها في مركز الرفع والتحويل.</p>
   </div>
   <a class="btn btn-secondary" href="/admin/processing">مركز الرفع والتحويل</a>
 </div>
+<div class="upload-workspace">
+<div class="upload-destination-bar"><section class="upload-destination" aria-label="وجهة الرفع">
+      <div class="upload-destination-button"><span>الوجهة</span><strong id="destination-path" dir="auto">مكتبتي</strong><button type="button" id="btn-change-destination" class="btn btn-secondary btn-sm">تغيير</button></div>
+      <p id="seasonUploadHint" class="hidden" aria-live="polite"></p>
+    </section></div>
 <div class="upload-layout">
 
   <!-- ════════════════════════════════════
@@ -19,7 +29,7 @@
   <div class="upload-main">
 
     <!-- Drop Zone -->
-    <div id="dropzone-section" class="upload-source-card">
+    <div id="dropzone-section" class="upload-source-card v3-upload-intake">
     <div id="dropzone" class="upload-dropzone" role="button" tabindex="0"
          aria-label="منطقة رفع الفيديوهات — اسحب وأفلت أو اضغط لاختيار ملفات">
 
@@ -68,10 +78,7 @@
              webkitdirectory mozdirectory directory
              aria-hidden="true" tabindex="-1" hidden>
     </div>
-    <section class="upload-destination" aria-label="وجهة الرفع">
-      <div class="upload-destination-button"><span>الوجهة</span><strong id="destination-path" dir="auto">مكتبتي</strong><button type="button" id="btn-change-destination" class="btn btn-secondary btn-sm">تغيير</button></div>
-      <p id="seasonUploadHint" class="hidden" aria-live="polite"></p>
-    </section>
+    <div class="v3-upload-options">
     <fieldset id="upload-processing-controls" class="upload-processing-controls hidden">
       <legend>إعدادات الإنكودر</legend>
       <div id="upload-conversion-options">
@@ -80,7 +87,7 @@
       </div>
       <p id="upload-processing-feedback" role="status" aria-live="polite">جارٍ تحميل إعدادات الإنكودر…</p>
       <button type="button" id="upload-encoder-retry" class="btn btn-secondary btn-sm hidden">إعادة تحميل الإعدادات</button>
-    </fieldset>
+    </fieldset></div>
     </div>
     <!-- /Drop Zone -->
 
@@ -170,6 +177,7 @@
 
 </div>
 
+</div>
 <div class="modal-overlay upload-modal" id="modal-destination" role="dialog" aria-modal="true" aria-labelledby="upload-destination-title" aria-hidden="true">
   <section class="modal-box">
     <header class="modal-header"><h2 id="upload-destination-title">اختر مجلدًا أو موسمًا</h2><button type="button" id="btn-close-dest-modal" class="icon-btn" aria-label="إغلاق">×</button></header>
@@ -183,4 +191,5 @@
 <div class="modal-overlay upload-modal" id="modal-confirm-batch" role="dialog" aria-modal="true" aria-labelledby="cancel-batch-title" aria-hidden="true"><section class="modal-box"><header class="modal-header"><h2 id="cancel-batch-title">إيقاف طابور الرفع؟</h2></header><div class="modal-body"><p>ستبقى الملفات المكتملة كما هي.</p></div><footer class="modal-footer"><button id="btn-cancel-batch-no" class="btn btn-secondary" type="button">متابعة</button><button id="btn-cancel-batch-yes" class="btn btn-danger" type="button">إيقاف</button></footer></section></div>
 {% endblock %}
 
-{% block extra_js %}<script src="/static/js/admin_upload.js?v=github-readiness-20261019-i18n-110"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/upload-diagnostics.js?v=1"></script><script src="/static/js/admin_upload.js?v=transfer-diagnostics-1"></script>{% endblock %}
+

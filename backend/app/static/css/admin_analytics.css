@@ -375,3 +375,76 @@
 
 #live-videos a { color:#d9f8f2; text-decoration:none; }
 #live-videos a:hover { color:var(--brand-mint); }
+
+/* Analytics workspace */
+body.abv-interface[data-page="analytics"] .v3-section-workspace{
+ display:block;min-width:0
+}
+body.abv-interface[data-page="analytics"] .v3-section-nav{
+ display:flex!important;flex-wrap:wrap;gap:6px;padding:6px;
+ width:100%;margin:0 0 18px;border:1px solid #304359;
+ background:#111e2d;border-radius:13px
+}
+body.abv-interface[data-page="analytics"] .v3-section-nav button{
+ flex:1;min-width:110px;text-align:center;padding:10px 14px;
+ border-radius:9px;color:#aebfd2
+}
+body.abv-interface[data-page="analytics"] .v3-section-nav button[aria-selected="true"]{
+ background:#153b3b;color:#79efda;box-shadow:inset 0 0 0 1px #327c71
+}
+body.abv-interface[data-page="analytics"] .v3-section-body{width:100%;min-width:0}
+body.abv-interface[data-page="analytics"] .analytics-header{
+ display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+ margin-bottom:18px
+}
+body.abv-interface[data-page="analytics"] .analytics-actions{display:flex;gap:8px;align-items:center}
+body.abv-interface[data-page="analytics"] .analytics-kpi-grid{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px
+}
+body.abv-interface[data-page="analytics"] .kpi-card{
+ min-width:0;border:1px solid #304359;border-radius:15px;
+ background:linear-gradient(135deg,#192c3b,#122031);padding:16px
+}
+body.abv-interface[data-page="analytics"] .kpi-value{font-variant-numeric:tabular-nums}
+body.abv-interface[data-page="analytics"] .pulse-panel{
+ background:#132635;border:1px solid #304359;border-radius:16px;padding:16px 20px
+}
+body.abv-interface[data-page="analytics"] .pulse-values>div{
+ min-width:0;padding-inline:8px;border-inline-end:1px solid #304359
+}
+body.abv-interface[data-page="analytics"] .pulse-values>div:last-child{border:0}
+body.abv-interface[data-page="analytics"] .analytics-panel-card{
+ background:#142131;border:1px solid #304359;border-radius:16px;padding:18px
+}
+body.abv-interface[data-page="analytics"] .trend-row{
+ display:grid;grid-template-columns:minmax(0,2fr) minmax(220px,1fr);gap:14px
+}
+body.abv-interface[data-page="analytics"] #trend-bars{
+ height:clamp(150px,18vw,260px);padding:8px 4px 0;
+ background:repeating-linear-gradient(to top,transparent 0,transparent 24%,#ffffff0b 25%,transparent 26%)
+}
+body.abv-interface[data-page="analytics"] #trend-bars button{background:#163037}
+body.abv-interface[data-page="analytics"] #trend-bars button:hover{background:#23514f}
+body.abv-interface[data-page="analytics"] .trend-dates{color:#aebfd2}
+@media(prefers-reduced-motion:no-preference){
+ body.abv-interface[data-page="analytics"] .kpi-card{animation:analyticsEnter .4s ease backwards}
+ body.abv-interface[data-page="analytics"] .kpi-card:nth-child(2){animation-delay:60ms}
+ body.abv-interface[data-page="analytics"] .kpi-card:nth-child(3){animation-delay:120ms}
+ body.abv-interface[data-page="analytics"] .kpi-card:nth-child(4){animation-delay:180ms}
+ @keyframes analyticsEnter{from{opacity:0;transform:translateY(7px)}}
+}
+@media(max-width:960px){
+ body.abv-interface[data-page="analytics"] .analytics-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.abv-interface[data-page="analytics"] .trend-row{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:560px){
+ body.abv-interface[data-page="analytics"] .v3-section-nav button{flex:1 1 42%;min-width:0}
+ body.abv-interface[data-page="analytics"] .kpi-card{padding:10px}
+ body.abv-interface[data-page="analytics"] .kpi-icon{width:28px;height:28px}
+}
+
+body.abv-interface[data-page="analytics"] .geo-analytics-card{margin-top:16px}
+body.abv-interface[data-page="analytics"] .geo-map-layout{display:block}
+body.abv-interface[data-page="analytics"] #geo-world-map{width:100%;min-height:300px;background:#101e2c;border-radius:12px}
+body.abv-interface[data-page="analytics"] #country-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;max-height:180px}
+body.abv-interface[data-page="analytics"] .geo-map-caption{margin:8px 0;color:#aebfd2;font-size:12px}

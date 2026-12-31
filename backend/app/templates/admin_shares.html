@@ -1,20 +1,28 @@
 {% extends 'admin_base.html' %}
 {% block title %}روابط المشاركة{% endblock %}
 {% block topbar_title %}روابط المشاركة{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_shares.css?v=i18n-110-controls"><link rel="stylesheet" href="/static/css/system/layout-admin-operations.css?v=m6-admin-platform-20261016-fix2"><link rel="stylesheet" href="/static/css/shares-motion-v1.css?v=m6-admin-platform-20261016-fix2">
+{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_shares.css?v=shares-layout2"><link rel="stylesheet" href="/static/css/system/layout-admin-operations.css?v=m6-admin-platform-20261016-fix2"><link rel="stylesheet" href="/static/css/shares-motion-v1.css?v=m6-admin-platform-20261016-fix2">
 {% endblock %}
 
 {% block content %}
+<section class="studio-surface" id="selection-management">
+  <h2>روابط الحلقات المحددة</h2>
+  <p>ألغِ الروابط المنشأة من المكتبة، أو ألصق رابطًا قديمًا لإلغائه.</p>
+  <form id="selection-revoke-form"><label>رابط الحلقات <input class="input" id="selection-revoke-url" type="text" required></label>
+  <button class="btn btn-secondary">إلغاء الرابط</button></form>
+  <div id="selection-records"></div><p id="selection-management-status" role="status"></p>
+</section>
+<script src="/static/js/selection-management.js?v=1" defer></script>
 <!-- ===== Page Header ===== -->
 <div class="page-header">
   <div class="page-header-inner">
     <h1 class="page-title">روابط المشاركة</h1>
-    <p class="page-desc">عرض روابط المشاهدة المشتركة وإنشاؤها أو إيقافها.</p>
+    <p class="page-desc">ابحث عن رابط أو راجع صلاحيته وحالة الوصول.</p>
   </div>
 </div>
 
 <!-- ===== Summary Stat Cards ===== -->
-<div class="shares-summary-row">
+<div class="shares-summary-row" hidden>
   <!-- Active -->
   <div class="share-stat-card">
     <div class="share-stat-val badge-success" id="stat-shares-active">—</div>
@@ -33,14 +41,14 @@
 </div>
 
 <!-- ===== Filter Tabs ===== -->
-<div class="tabs-bar" id="sharesTabs" role="tablist" aria-label="تصفية المشاركات">
+<div class="share-layout"><div class="tabs-bar" id="sharesTabs" role="tablist" aria-label="تصفية المشاركات">
   <button class="tab-btn is-active" data-tab="all"     role="tab" aria-selected="true"><span>كل المشاركات</span><span class="share-tab-count" data-share-count="all">—</span></button>
   <button class="tab-btn"           data-tab="active"  role="tab" aria-selected="false"><span>نشطة</span><span class="share-tab-count" data-share-count="active">—</span></button>
   <button class="tab-btn"           data-tab="expired" role="tab" aria-selected="false"><span>منتهية</span><span class="share-tab-count" data-share-count="expired">—</span></button>
   <button class="tab-btn"           data-tab="revoked" role="tab" aria-selected="false"><span>ملغاة</span><span class="share-tab-count" data-share-count="revoked">—</span></button>
 </div>
 
-<div class="shares-list-controls">
+<div class="share-results"><div class="shares-list-controls">
   <label>بحث في المشاركات<input id="sharesSearch" class="input" type="search" placeholder="بحث في المشاركات" autocomplete="off"></label>
   <label>الترتيب<select id="sharesSort" class="input"><option value="created_at:desc">الأحدث أولاً</option><option value="created_at:asc">الأقدم أولاً</option><option value="expires_at:asc">الانتهاء الأقرب</option></select></label>
   <label>المشاركات في الصفحة<select id="sharesPageSize" class="input"><option value="20">20</option><option value="50">50</option><option value="100">100</option></select></label>
@@ -54,10 +62,10 @@
         <tr>
           <th>المحتوى</th>
           <th>الحالة</th>
-          <th>الرابط</th>
+          <th>الوصول</th>
           <th>تاريخ الإنشاء</th>
           <th>الانتهاء</th>
-          <th>المشاهدات</th>
+          <th>التنزيل</th>
           <th>إجراءات</th>
         </tr>
       </thead>
@@ -82,7 +90,7 @@
   <button id="sharesNext" class="btn btn-secondary" type="button" disabled>التالي</button>
 </nav>
 
-<!-- ===== Revoke Confirm Modal ===== -->
+</div></div><!-- ===== Revoke Confirm Modal ===== -->
 <div class="modal-overlay" id="revokeModal" role="dialog" aria-modal="true" aria-labelledby="revokeModalTitle" hidden>
   <div class="modal-box">
     <div class="modal-header">
@@ -98,6 +106,63 @@
     </div>
   </div>
 </div>
+<dialog id="shareEditor" class="share-editor" aria-labelledby="shareEditorTitle">
+  <form id="shareEditorForm">
+    <header class="share-editor-head">
+      <div><small>إدارة المشاركة</small><h2 id="shareEditorTitle">إعدادات الرابط</h2></div>
+      <button type="button" class="icon-btn" id="shareEditorClose" aria-label="إغلاق">✕</button>
+    </header>
+    <div class="share-editor-body">
+      <section class="share-editor-target">
+        <img id="shareEditorPoster" alt="" hidden>
+        <div><span id="shareEditorType"></span><h3 id="shareEditorName"></h3><span id="shareEditorStatus" class="status-badge"></span><small id="shareEditorCreated"></small></div>
+      </section>
+      <section class="share-editor-section">
+        <h3>الوصول إلى الرابط</h3>
+        <label class="share-choice"><input type="radio" name="access" value="link"> <span><b>أي شخص يملك الرابط</b><small>يمكنه فتح رابط المشاركة.</small></span></label>
+        <label class="share-choice"><input type="radio" name="access" value="password"> <span><b>كلمة مرور</b><small>يتطلب فتح الرابط إدخال كلمة المرور.</small></span></label>
+        <label id="shareEditorPasswordWrap" class="share-editor-field" hidden>كلمة المرور الجديدة
+          <input id="shareEditorPassword" class="input" type="password" maxlength="1024" autocomplete="new-password">
+          <small id="shareEditorPasswordHint"></small>
+        </label>
+      </section>
+      <section class="share-editor-section">
+        <h3>الصلاحيات والمدة</h3>
+        <label class="share-editor-check"><input id="shareEditorDownload" type="checkbox"> السماح بتنزيل الفيديوهات</label>
+        <small>تظل سياسة التنزيل الخاصة بكل فيديو سارية.</small>
+        <label class="share-editor-field">انتهاء الرابط
+          <select id="shareEditorExpiry" class="input">
+            <option value="keep">الإبقاء على الموعد الحالي</option>
+            <option value="never">دون انتهاء</option>
+            <option value="1">بعد يوم</option><option value="7">بعد 7 أيام</option>
+            <option value="30">بعد 30 يومًا</option><option value="90">بعد 90 يومًا</option>
+            <option value="365">بعد سنة</option>
+          </select>
+          <small id="shareEditorExpiryHint"></small>
+        </label>
+      </section>
+      <section class="share-editor-section">
+        <h3>رابط المشاركة</h3>
+        <input id="shareEditorUrl" class="input" dir="ltr" readonly aria-label="رابط المشاركة">
+        <div class="share-editor-actions">
+          <button type="button" class="btn btn-secondary" id="shareEditorCopy">نسخ الرابط</button>
+          <a class="btn btn-secondary" id="shareEditorOpen" target="_blank" rel="noopener noreferrer">فتح الرابط ↗</a>
+        </div>
+      </section>
+      <details class="share-editor-more" id="shareEditorMore">
+        <summary>المزيد من الإجراءات</summary>
+        <button type="button" class="btn btn-secondary" id="shareEditorRotate">تجديد الرابط</button>
+        <button type="button" class="btn btn-danger" id="shareEditorRevoke">تعطيل الرابط</button>
+      </details>
+      <p id="shareEditorMessage" class="share-editor-message" role="status" aria-live="polite"></p>
+    </div>
+    <footer class="share-editor-footer">
+      <button type="submit" class="btn btn-primary" id="shareEditorSave">حفظ التعديلات</button>
+      <button type="button" class="btn btn-secondary" id="shareEditorCancel">إغلاق</button>
+    </footer>
+  </form>
+</dialog>
 {% endblock %}
 
-{% block extra_js %}<script src="/static/js/admin_shares.js?v=github-readiness-20261019-i18n-110"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_shares.js?v=slate4"></script>{% endblock %}
+

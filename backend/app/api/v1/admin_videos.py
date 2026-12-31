@@ -273,7 +273,9 @@ async def list_videos(
     stmt = base_query.order_by((asc if direction == "asc" else desc)(sort_column), desc(Video.id)).offset(offset).limit(limit)
     videos = (await db.execute(stmt)).scalars().all()
 
-    items = [serialize_video(v) for v in videos]
+    from app.services.download_settings import downloads_enabled
+    gate_enabled = await downloads_enabled(db)
+    items = [serialize_video(v, effective_download_allowed=None if gate_enabled else False) for v in videos]
 
     return VideoListResponse(items=items, total=total, page=page, limit=limit)
 

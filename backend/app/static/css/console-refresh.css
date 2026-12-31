@@ -1,0 +1,81 @@
+
+/* Common console navigation */
+body.abv-interface #adminSidebar .console-nav{padding:14px 13px;overflow-y:auto;gap:12px;min-height:0}
+#adminSidebar .nav-cluster{display:grid;gap:2px;flex:none}
+#adminSidebar .nav-cluster h2{font-size:11px;color:#90a6c1;margin:0 10px 4px;line-height:24px;font-weight:600}
+body.abv-interface #adminSidebar .console-nav .nav-item{min-height:37px;height:auto;padding:8px 11px;font-size:13px;font-weight:500;gap:11px;border-radius:9px}
+body.abv-interface #adminSidebar .console-nav .nav-item.is-active{background:#123638;color:#78f1d4;box-shadow:inset 0 0 0 1px #275654}
+#adminSidebar .brand-wordmark{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#adminSidebar .nav-cluster + .nav-cluster{border-top:1px solid #203043;padding-top:10px}
+#adminSidebar .console-sidebar-footer{flex:none}
+body.abv-interface[data-page=dashboard] .page-content{padding:clamp(16px,2vw,34px);max-width:1790px;margin-inline:auto;width:100%}
+.overview-title,.overview-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.overview-title{justify-content:space-between;margin-bottom:20px}
+.overview-title h1{font-size:26px;line-height:1.4;margin:0 0 4px}
+#overviewStamp{font-size:12px;color:#a1b5ca;font-variant-numeric:tabular-nums}
+.overview-tools svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8}
+
+.studio-home{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:18px;align-items:stretch}
+.studio-home h2{margin:0;font-size:17px}
+.studio-home .audience,.studio-home .brief{border-radius:20px;min-width:0;padding:22px 24px}
+.studio-home .audience{background:radial-gradient(ellipse at right top,#343863,transparent 70%),linear-gradient(125deg,#141f3b,#1b2446);border:1px solid #424873}
+.audience header,.period-axis,.audience-stats{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.audience #viewPeriod{border:1px solid #56618a;background:#17223e;color:#eef3ff;font:inherit;font-size:12px;padding:7px 11px;border-radius:9px}
+.audience-stats{justify-content:start;flex-wrap:wrap;margin:12px 0 32px}
+.audience-stats #periodTotal{font:700 42px/1.1 'Segoe UI',sans-serif;letter-spacing:-1px;color:white;margin:0}
+.audience-stats a{display:flex;align-items:center;gap:6px;border-radius:24px;background:#113f46;color:#83ffdc;padding:6px 12px;font-size:12px;text-decoration:none}
+.audience-stats i,.home-switch span:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor}
+.audience-stats #viewDay{margin-inline-start:auto;font-size:12px;color:#c7d0ed}
+#audienceChart{display:flex;height:145px;gap:1%;align-items:end;color:#d2dcfa;background:repeating-linear-gradient(to top,#b5c6ff21 0 1px,transparent 1px 25%)}
+.day-column{flex:1;display:flex;align-items:end;justify-content:center;height:100%;cursor:crosshair}
+.day-column i{display:block;width:72%;max-width:54px;min-height:3px;background:linear-gradient(#a69dff,#7469e0);border-radius:7px 7px 2px 2px;text-align:center;font:600 12px/1 'Segoe UI',sans-serif;text-indent:0;line-height:0;color:white;position:relative}
+.day-column i.peak{background:linear-gradient(#7bf4dc,#24a59f)}
+.day-column:is(:focus-visible,:hover) i{filter:brightness(1.25)}
+.period-axis{font-size:11px;color:#a3b3d5;margin-top:12px}
+.studio-home .brief{background:#101d2d;border:1px solid #283a50;display:flex;flex-direction:column}
+.brief h2{padding-bottom:12px}
+.brief-item{display:flex;align-items:center;gap:14px;flex:1;border-top:1px solid #253549;padding:12px 0;color:#eef6ff;text-decoration:none}
+.brief-item:last-child{padding-bottom:0}
+.brief-item>svg{width:40px;height:40px;padding:10px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;color:#76d9ff;background:#173449;border-radius:13px}
+.brief-item:nth-of-type(2)>svg{color:#ffc579;background:#372e26}
+.brief-item:nth-of-type(3)>svg{color:#bcb1ff;background:#2a2a4c}
+.brief-item>div{flex:1;display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 8px}
+.brief-item:hover .brief-label{color:#69f3d0}
+.brief-value{font-size:21px;font-weight:700}
+.brief-label{font-size:14px}
+.brief-note,.brief-item meter{grid-column:1/-1;color:#a5b7cf;font-size:12px;width:100%}
+.home-switch,#workPanels,#serverPanels{grid-column:1/-1}
+.home-switch{display:flex;align-items:center;gap:20px;flex-wrap:wrap;border-bottom:1px solid #29384e}
+.home-switch button{font:inherit;font-size:14px;font-weight:600;background:none;border:0;border-bottom:3px solid transparent;color:#a8bad2;cursor:pointer;padding:11px 2px}
+.home-switch button[aria-pressed=true]{color:#64e4ca;border-color:currentColor}
+.home-switch span{margin-inline-start:auto;color:#76dfbe;font-size:12px}
+.home-switch span:before{margin-inline-end:7px}
+.home-switch span.attention{color:#ffc579}
+#workPanels,#serverPanels{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:18px;min-width:0}
+.studio-home [hidden]{display:none!important}
+#workPanels>.dash-panel,#serverPanels>.dash-panel{min-width:0;background:#101d2d!important;border:1px solid #293a4f!important;border-radius:16px!important;padding:18px!important;margin:0}
+#serverPanels .dash-service-panel{grid-column:1/-1}
+#serverPanels #dashServices{display:flex!important;flex-wrap:wrap}
+#serverPanels .dash-service-chip{flex:1;min-width:150px}
+#serverPanels .traffic-chart{height:120px;width:100%}
+#trafficIn{stroke:#b3a3ff}#trafficOut{stroke:#52e2c8}
+#workPanels .dash-panel-head,#serverPanels .dash-panel-head{padding:0 0 12px!important;min-height:0!important;margin:0 0 8px!important;flex-wrap:wrap;gap:6px}
+#workPanels .dash-feed{list-style:none;padding:0;margin:0}
+#workPanels .dash-feed-item{padding:13px 0;overflow-wrap:anywhere}
+@media(max-width:1050px){
+ .studio-home,#workPanels,#serverPanels{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+ .studio-home .audience,.studio-home .brief{padding:16px}
+ .home-switch{gap:12px}
+ .home-switch span{order:-1;width:100%}
+ .audience-stats #viewDay{width:100%}
+ .overview-title h1{font-size:22px}
+ .overview-tools{width:100%}
+ .overview-tools .btn{flex:auto}
+}
+@media(prefers-reduced-motion:no-preference){
+ .day-column i{transition:filter .2s}
+ .home-switch button{transition:color .2s,border-color .2s}
+}
+.day-column i[data-value]:before{content:attr(data-value);position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);line-height:1.2}

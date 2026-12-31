@@ -4,7 +4,9 @@
 {% block topbar_title %}الإعدادات{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="/static/css/admin_settings.css?v=m6-admin-platform-20261016-fix2">
+<link rel="stylesheet" href="/static/css/admin_settings.css?v=center10">
+<link rel="stylesheet" href="/static/css/settings_directory.css?v=1">
+<link rel="stylesheet" href="/static/css/player_appearance.css?v=2">
 <link rel="stylesheet" href="/static/css/system/layout-admin-operations.css?v=m6-admin-platform-20261016-fix2">
 <link rel="stylesheet" href="/static/css/admin_encoder.css?v=encoder-workspace-20261018">
 {% endblock %}
@@ -14,66 +16,43 @@
 
 <div class="settings-layout">
 
-  <!-- TOP TABS BAR -->
-  <div class="settings-tabs-bar" role="tablist" aria-label="أقسام الإعدادات">
-    {% if server_transcoding_enabled|default(true) %}<button class="settings-tab-btn" id="settings-tab-encoder" role="tab" aria-selected="false" aria-controls="tab-encoder" data-tab="encoder" data-section="encoder" type="button"><span>الإنكودر</span></button>{% endif %}
-    <button class="settings-tab-btn" id="settings-tab-playback" role="tab" aria-selected="false" aria-controls="tab-playback" data-tab="playback" data-section="playback" type="button"><span>المشاهدة والجودة</span></button>
-    <button class="settings-tab-btn" id="settings-tab-network" role="tab" aria-selected="false" aria-controls="tab-network" data-tab="network" data-section="network" type="button"><span>الشبكة والرفع</span></button>
-    <button class="settings-tab-btn is-active"
-            id="settings-tab-storage"
-            role="tab"
-            aria-selected="true"
-            aria-controls="tab-storage"
-            data-tab="storage"
-            data-section="storage"
-            type="button">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
-      <span>التخزين</span>
-    </button>
-
-    <button class="settings-tab-btn"
-            id="settings-tab-protection"
-            role="tab"
-            aria-selected="false"
-            aria-controls="tab-protection"
-            data-tab="protection"
-            data-section="protection"
-            type="button">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-4"/></svg>
-      <span>الحماية والنطاقات</span>
-    </button>
-
-    <button class="settings-tab-btn"
-            id="settings-tab-player"
-            role="tab"
-            aria-selected="false"
-            aria-controls="tab-player"
-            data-tab="player"
-            data-section="player"
-            type="button">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m10 8 6 4-6 4z"/></svg>
-      <span>مظهر المشغل</span>
-    </button>
-
-    <button class="settings-tab-btn"
-            id="settings-tab-banner"
-            role="tab"
-            aria-selected="false"
-            aria-controls="tab-banner"
-            data-tab="banner"
-            data-section="banner"
-            type="button">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H5l-1 4z"/><path d="M8 8h8M8 12h5"/></svg>
-      <span>بانر التوقف</span>
-    </button>
-  </div>
+  {% include "admin_settings_index.html" %}
 
   <!-- MAIN CONTENT -->
   <main class="settings-main">
-    {% if server_transcoding_enabled|default(true) %}{% include "admin_encoder.html" %}{% endif %}
+    {% include "admin_settings_overview.html" %}
+    <section id="tab-branding" class="settings-section tab-pane" role="tabpanel" aria-labelledby="settings-tab-branding" aria-hidden="true">
+      <div class="settings-section-header"><h2>هوية المنصة</h2><p>تغيير الاسم الظاهر في واجهة الإدارة وعنوان المتصفح.</p></div>
+      <form id="platform-brand-form" class="settings-card">
+        <div class="settings-card-header"><h3>اسم المنصة</h3></div>
+        <div class="settings-card-body">
+          <label class="form-label" for="platform-brand-name">الاسم المعروض</label>
+          <input class="input" id="platform-brand-name" maxlength="48" required>
+          <p class="form-hint">يظهر الاسم بجانب شعار الإدارة. لا يتغير النطاق أو شعار الصورة.</p>
+          <fieldset class="console-accent-field">
+            <legend>لون لوحة الإدارة</legend>
+            <p class="form-hint">اختر لونًا واضحًا للعناصر التفاعلية. يظهر التغيير لجميع مديري المنصة بعد الحفظ.</p>
+            <div class="console-accent-options">
+              {% for color, label in [('#4cddc9','تركواز'),('#76b7ff','أزرق'),('#bca6ff','بنفسجي'),('#f4b86b','كهرماني'),('#ff9fba','وردي')] %}
+              <button type="button" data-console-accent="{{ color }}" aria-pressed="false"><i style="--swatch:{{ color }}"></i>{{ label }}</button>
+              {% endfor %}
+            </div>
+            <label for="console-accent-custom">لون مخصص</label>
+            <input type="color" id="console-accent-custom" value="#4cddc9">
+            <output id="console-accent-value" dir="ltr">#4cddc9</output>
+            <p id="console-accent-status" role="status"></p>
+          </fieldset>
+          <button class="btn btn-primary" type="submit">حفظ الهوية</button>
+          <p id="platform-brand-status" role="status" aria-live="polite"></p>
+        </div>
+      </form>
+    </section>
 
     <section id="tab-network" class="settings-section tab-pane" role="tabpanel" aria-labelledby="settings-tab-network" aria-hidden="true">
       <div class="settings-section-header"><h2>حدود النقل</h2><p>تُطبق حدود المشاهدة لكل استجابة فيديو عبر Nginx، وتُبطّأ واجهة الرفع الرسمية بين الأجزاء.</p></div>
+      <div class="settings-card"><div class="settings-card-header"><div class="settings-card-title"><h3>تنزيل ملفات الفيديو</h3><p>يتحكم هذا الإعداد في التنزيل المباشر لجميع الفيديوهات، بما فيها الحلقات الحالية والجديدة. تستمر المشاهدة عند تعطيله.</p></div></div>
+        <div class="settings-card-body"><label class="form-label"><input type="checkbox" id="download-gate-enabled" disabled> السماح بالتنزيل المباشر على مستوى المنصة</label><p class="form-hint">عند السماح، تبقى سياسة كل فيديو ومجلد ورابط مشاركة سارية.</p><p id="download-gate-status" role="status" aria-live="polite"></p><button type="button" class="btn btn-primary" id="download-gate-save" disabled>حفظ سياسة التنزيل العامة</button></div>
+      </div>
       <div class="settings-card"><div class="settings-card-header"><div class="settings-card-title"><h3>المشاهدة والرفع</h3><p>أدخل 0 لإيقاف الحد. الحدود بوحدة كيلوبت/ثانية (Kbps).</p></div></div><div class="settings-card-body">
         <div class="form-row"><label class="form-label" for="transfer-playback-rate">حد كل استجابة مشاهدة أو تنزيل مباشر</label><select class="input" id="transfer-playback-rate"><option value="0">غير محدود</option><option value="8000">1 MB/s</option><option value="24000">3 MB/s</option><option value="40000">5 MB/s</option><option value="80000">10 MB/s</option><option value="custom">مخصص…</option></select><input class="input transfer-custom-rate" id="transfer-playback-kbps" type="number" min="0" max="1000000" step="256" value="0" aria-label="سرعة مشاهدة مخصصة بالكيلوبت في الثانية"><span class="form-hint">يُطبّق على كل استجابة HLS أو تنزيل مباشر منفردة؛ لا يمثل حدًا إجماليًا للمستخدم أو للخادم. القيمة المخصصة بوحدة Kbps.</span></div>
         <div class="form-row"><label class="form-label" for="transfer-upload-rate">سرعة الرفع لكل ملف في واجهة الإدارة</label><select class="input" id="transfer-upload-rate"><option value="0">غير محدود</option><option value="8000">1 MB/s</option><option value="24000">3 MB/s</option><option value="40000">5 MB/s</option><option value="80000">10 MB/s</option><option value="custom">مخصص…</option></select><input class="input transfer-custom-rate" id="transfer-upload-kbps" type="number" min="0" max="1000000" step="256" value="0" aria-label="سرعة رفع مخصصة بالكيلوبت في الثانية"><span class="form-hint">تباعد بين أجزاء الرفع في المتصفح الرسمي؛ الملفات المتوازية لكل منها هذا المعدل. القيمة المخصصة بوحدة Kbps.</span></div>
@@ -83,61 +62,24 @@
     </section>
 
     <section id="tab-playback" class="settings-section tab-pane" role="tabpanel" aria-labelledby="settings-tab-playback" aria-hidden="true">
-      <div class="settings-section-header"><h2>الجودات الظاهرة للمشاهد</h2><p>تُطبّق هذه السياسة على قوائم HLS وطلبات ملفات الجودة مباشرة. لا تحذف الملفات ولا تغيّر ما يُنتج للمهام الجديدة.</p></div>
+
+      <div class="playback-heading">
+        <div><span class="playback-eyebrow">المشاهدة والمشغل</span><h1>جودة التشغيل</h1><p>ضبط جودة الفيديو وحماية الترجمات. تُدار اشتراكات المشاهدين من موقع العرض.</p></div>
+      </div>
+      <div id="pb-quality" class="playback-panel">
+        <div class="playback-intro"><h2>سياسة جودة المشاهدة</h2><p>حدد الجودات المتاحة في HLS والطلبات المباشرة. تبقى الملفات الحالية كما هي.</p></div>
       <div class="settings-card"><div class="settings-card-header"><div class="settings-card-title"><h3>السماح بالجودة</h3><p>اختر مستويات الجودة المتاحة للمشاهدين. التغيير يسري على طلبات التشغيل الجديدة فور الحفظ.</p></div></div>
         <div class="settings-card-body"><div id="playback-quality-options" class="quality-options-grid" aria-live="polite"><span>جارٍ تحميل السياسة…</span></div><p class="form-hint" id="playback-quality-status" role="status" aria-live="polite"></p><button type="button" class="btn btn-primary" id="playback-quality-save">حفظ سياسة المشاهدة</button></div>
       </div>
 
-      <div class="settings-section-header"><h2>Subscriptions &amp; Playback Policies</h2><p>إدارة باقات المشاهدة، صلاحيات الجودة والجلسات النشطة. تحفظ التغييرات سجلًا تدقيقيًا وتُطبق على طلبات التشغيل.</p></div>
-      <div id="subscription-plans" aria-live="polite"><span>جارٍ تحميل الباقات…</span></div>
-      <details class="settings-card"><summary>إنشاء باقة مخصصة</summary><div class="settings-card-body"><div class="form-row"><label class="form-label" for="subscription-new-code">رمز الباقة</label><input class="input" id="subscription-new-code" maxlength="32" placeholder="PLUS"><label class="form-label" for="subscription-new-name">الاسم</label><input class="input" id="subscription-new-name" maxlength="80"></div><div class="quality-options-grid">{% for q in ['360p','480p','720p','1080p','1440p','2160p'] %}<label class="quality-option"><input type="checkbox" data-new-quality="{{ q }}" {% if q in ['360p','480p','720p'] %}checked{% endif %}> {{ q }}</label>{% endfor %}</div><div><label class="quality-option"><input type="checkbox" data-new-codec="h264" checked> ترميز H.264</label> <label class="quality-option"><input type="checkbox" data-new-codec="h265" checked> ترميز H.265</label></div><div class="form-row"><label class="form-label">المشاهدات المتزامنة</label><input class="input" id="subscription-new-concurrency" type="number" min="1" max="5" value="1"><label class="form-label">مدة الباقة (يوم)</label><input class="input" id="subscription-new-duration" type="number" min="1" max="3650" value="30"></div><label class="quality-option"><input type="checkbox" id="subscription-new-hdr"> HDR</label> <label class="quality-option"><input type="checkbox" id="subscription-new-dv"> Dolby Vision</label><p class="form-hint" id="subscription-create-status" role="status"></p><button type="button" class="btn btn-primary" id="subscription-create-plan">إنشاء الباقة</button></div></details>
-      <div class="settings-card"><div class="settings-card-header"><div class="settings-card-title"><h3>تعيين باقة لمستخدم</h3><p>ابحث باسم المستخدم أو البريد، ثم عيّن باقة ومدة اختيارية.</p></div></div><div class="settings-card-body">
-        <div class="form-row"><label class="form-label" for="subscription-user-search">المستخدم</label><input class="input" id="subscription-user-search" type="search" minlength="2" placeholder="اسم المستخدم أو البريد"><select class="input" id="subscription-user-results" aria-label="نتائج المستخدمين"><option value="">ابحث عن مستخدم</option></select></div>
-        <div class="form-row"><label class="form-label" for="subscription-plan-code">الباقة</label><select class="input" id="subscription-plan-code"><option value="VIP">VIP</option><option value="FREE">FREE</option></select><label class="form-label" for="subscription-expiry">تاريخ الانتهاء (اختياري)</label><input class="input" id="subscription-expiry" type="datetime-local"></div>
-        <button type="button" class="btn btn-primary" id="subscription-assign">تعيين الباقة</button><p class="form-hint" id="subscription-status" role="status" aria-live="polite"></p>
-      </div></div>
-      <div class="settings-card"><div class="settings-card-header"><div class="settings-card-title"><h3>المشتركون والجلسات النشطة</h3></div><button type="button" class="btn btn-secondary" id="subscription-refresh">تحديث</button></div><div class="settings-card-body"><div class="form-row"><label class="form-label" for="subscription-member-search">بحث المشتركين</label><input class="input" id="subscription-member-search" type="search" placeholder="اسم المستخدم أو البريد"><select class="input" id="subscription-member-status"><option value="">كل الحالات</option><option value="active">نشط</option><option value="expired">منتهي</option><option value="cancelled">ملغي</option></select></div><div id="subscription-members"></div><div id="playback-active-sessions"></div></div></div>
-    </section>
+      <div class="settings-card"><div class="settings-card-header"><h3>حماية الترجمات</h3></div>
+      <div class="settings-card-body"><label><input id="sub-protect" type="checkbox"> تقسيم ASS إلى أجزاء محمية</label>
+      <label>أنماط الحوارات المسموحة، مفصولة بفاصلة<input id="sub-dialogue-styles" class="input" value="Default"></label>
+      <button type="button" class="btn btn-primary" id="sub-policy-save">حفظ حماية الترجمات</button><p id="sub-policy-status" role="status"></p></div></div>
 
-    <!-- STORAGE SECTION -->
-    <section id="tab-storage"
-             class="settings-section tab-pane is-active"
-             role="tabpanel"
-             aria-labelledby="settings-tab-storage"
-             aria-hidden="false">
-      <div class="settings-section-header">
-        <h2>تفاصيل التخزين</h2>
-        <p>متابعة استهلاك مساحة التخزين ومسارات النظام.</p>
-      </div>
-
-      <div class="settings-card">
-        <div class="settings-card-header">
-          <div class="settings-card-title">
-            <h3>استهلاك التخزين</h3>
-            <p>المساحة الإجمالية والمستخدمة والمتبقية لمكتبة الفيديوهات.</p>
-          </div>
-        </div>
-        <div class="settings-card-body">
-          <div class="setting-row">
-            <span class="setting-label">حالة التخزين:</span>
-            <span class="setting-value" id="storage-status">—</span>
-          </div>
-          <div class="setting-row">
-            <span class="setting-label">المساحة المستخدمة:</span>
-            <span class="setting-value font-mono text-number" id="storage-used">—</span>
-          </div>
-          <div class="setting-row">
-            <span class="setting-label">المساحة المتبقية:</span>
-            <span class="setting-value font-mono text-number" id="storage-free">—</span>
-          </div>
-          <div class="setting-row">
-            <span class="setting-label">إجمالي السعة:</span>
-            <span class="setting-value font-mono text-number" id="storage-total">—</span>
-          </div>
-          <div class="storage-usage-meter"><progress id="storage-usage-progress" max="100" value="0" aria-label="نسبة استخدام مساحة التخزين"></progress><span id="storage-usage-percent">—</span></div>
-        </div>
       </div>
     </section>
+
 
     <!-- ACCESS AND DOMAIN PROTECTION -->
     <section id="tab-protection"
@@ -197,52 +139,61 @@
         <p class="form-hint">إذا فُعّل الحجب، يُمنع البلد المجهول أو غياب الترويسة الموثوقة.</p><p id="geo-policy-status" role="status" aria-live="polite"></p><button type="button" id="geo-block-save" class="btn btn-secondary">حفظ سياسة الدول</button>
       </div></div>
 
+      <div class="settings-card">
+        <div class="settings-card-header"><div class="settings-card-title"><h3>حماية المشاهدين</h3><p>التحكم في تنزيل المقاطع المتتابع ورصد مشاركة الحساب.</p></div></div>
+        <form id="viewer-policy" class="settings-card-body">
+          <p><label><input type="checkbox" name="segment_pacing"> تقييد سرعة جلب مقاطع المشاهدة المتتابعة</label></p>
+          <p class="form-hint">يسمح بالتخزين المؤقت والتقديم مع الحد من الجلب السريع. لا يمنع تسجيل الشاشة أو التنزيل البطيء.</p>
+          <p><label><input type="checkbox" name="watermark"> علامة مائية متحركة مرتبطة بالمشاهد</label></p>
+          <p><label><input type="checkbox" name="sharing_alerts"> رصد الاستخدام من أجهزة متعددة</label></p>
+          <p><label>حد البصمات المختلفة خلال 24 ساعة <input class="input" type="number" name="device_threshold" min="3" max="30" required></label></p>
+          <button class="btn btn-primary" type="submit" disabled>حفظ حماية المشاهدين</button>
+          <p id="viewer-policy-status" role="status" aria-live="polite"></p>
+        </form>
+      </div>
     </section>
 
     <!-- EMBEDDED PLAYER APPEARANCE -->
-    <section id="tab-player"
-             class="settings-section tab-pane"
-             role="tabpanel"
-             aria-labelledby="settings-tab-player"
-             aria-hidden="true">
-      <div class="settings-section-header">
-        <h2>مظهر المشغل المضمّن</h2>
-        <p>الإعدادات الافتراضية لشكل المشغل عند تضمينه في المواقع الخارجية.</p>
-      </div>
-
-      <!-- Card 3: Default Player Appearance -->
-      <div class="settings-card">
-        <div class="settings-card-header">
-          <div class="settings-card-title">
-            <h3>المظهر الافتراضي للمشغل المضمّن</h3>
-            <p>الخيارات الافتراضية التي يتم تطبيقها على المشغل في المواقع الخارجية ما لم يتم تجاوزها في كود الـ iframe.</p>
-          </div>
+    <section id="tab-player" class="settings-section tab-pane" role="tabpanel" aria-labelledby="settings-tab-player" aria-hidden="true">
+      <div class="player-settings">
+        <header class="player-settings-heading"><div><span class="player-kicker">المشاهدة والمشغل</span><h2>مظهر المشغل المضمّن</h2><p>خصص المظهر الافتراضي للمشغل في المواقع الخارجية.</p></div></header>
+        <div class="player-appearance-grid">
+          <article class="player-panel">
+            <h3>ألوان المشغل</h3><p>اختر لونًا جاهزًا أو أدخل رمز اللون.</p>
+            <div class="player-swatches" role="group" aria-label="ألوان مقترحة">
+              <button type="button" class="player-swatch swatch-0" data-player-color="#00d2be" aria-label="فيروزي" aria-pressed="false"></button><button type="button" class="player-swatch swatch-1" data-player-color="#3b82f6" aria-label="أزرق" aria-pressed="false"></button><button type="button" class="player-swatch swatch-2" data-player-color="#a78bfa" aria-label="بنفسجي" aria-pressed="false"></button><button type="button" class="player-swatch swatch-3" data-player-color="#f59e0b" aria-label="ذهبي" aria-pressed="false"></button><button type="button" class="player-swatch swatch-4" data-player-color="#ef4444" aria-label="أحمر" aria-pressed="false"></button><button type="button" class="player-swatch swatch-5" data-player-color="#ffffff" aria-label="أبيض" aria-pressed="false"></button>
+            </div>
+            <label class="form-label" for="embed-default-color">رمز اللون</label>
+            <div class="player-color-field"><input type="color" id="embed-default-color-picker" value="#00d2be" aria-label="اختيار اللون"><input type="text" id="embed-default-color" class="input" dir="ltr" value="#00d2be" maxlength="7" pattern="#[0-9a-fA-F]{6}"></div>
+          </article>
+          <article class="player-panel">
+            <h3>معاينة المظهر</h3><p>معاينة تقريبية للون والعلامة المائية.</p>
+            <div class="player-preview" id="player-preview">
+              <span id="preview-watermark">ABOODVIDEO</span>
+              <span class="preview-play" aria-hidden="true">▶</span>
+              <div class="preview-controls"><div class="preview-track"><i></i></div><span>▶</span><span>00:42 / 24:00</span></div>
+            </div>
+          </article>
         </div>
-        <div class="settings-card-body">
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
-            <div class="form-row">
-              <label class="form-label" for="embed-default-color">لون السمة الافتراضي (Accent Color)</label>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <input type="text" id="embed-default-color" class="input font-mono dir-ltr" style="width: 100px;" value="#00d2be">
-                <input type="color" id="embed-default-color-picker" value="#00d2be" style="width: 36px; height: 36px; padding: 2px; border-radius: 6px; border: 1px solid var(--border-subtle); background: transparent; cursor: pointer;">
-              </div>
+        <article class="player-panel watermark-panel">
+          <h3>العلامة المائية</h3><p>يظهر النص على المشغل المضمّن عند استخدام الإعداد الافتراضي.</p>
+          <div class="watermark-edit">
+            <div>
+              <label class="form-label" for="embed-default-watermark">نص العلامة المائية</label>
+              <input type="text" id="embed-default-watermark" class="input" value="ABOODVIDEO" maxlength="40" aria-describedby="watermark-help watermark-count">
+              <div class="watermark-hints"><small id="watermark-help">استخدم اسم المنصة أو نصًا مخصصًا.</small><small id="watermark-count" dir="ltr">0 / 40</small></div>
             </div>
-            <div class="form-row">
-              <label class="form-label" for="embed-default-watermark">العلامة المائية الافتراضية (Watermark)</label>
-              <input type="text" id="embed-default-watermark" class="input input-full" value="ABOODVIDEO" maxlength="40">
-            </div>
-            <div class="form-row">
-              <label class="form-label" for="embed-default-skip">تخطي المقدمة الافتراضي (ثوانٍ)</label>
-              <input type="number" id="embed-default-skip" class="input" style="width: 100px;" value="85" min="0" max="600">
-              </div>
-              <div class="form-row">
-                <label class="form-label" for="embed-default-outro">تخطي النهاية (ثوانٍ، 0 للتعطيل)</label>
-                <input type="number" id="embed-default-outro" class="input" style="width: 100px;" value="0" min="0" max="600">
-            </div>
+            <button type="button" class="btn btn-secondary" id="watermark-use-brand">استخدام اسم المنصة</button>
           </div>
-        </div>
+        </article>
+        <article class="player-panel">
+          <h3>تخطي المقدمة والنهاية</h3><p>القيم الافتراضية عند عدم تخصيص المشغل في رابط التضمين.</p>
+          <div class="player-fields">
+            <label>تخطي المقدمة بالثواني<input type="number" id="embed-default-skip" class="input" value="85" min="0" max="600"></label>
+            <label>تخطي النهاية بالثواني<input type="number" id="embed-default-outro" class="input" value="0" min="0" max="600"><small>القيمة صفر تعطل تخطي النهاية.</small></label>
+          </div>
+        </article>
       </div>
-
     </section>
 
     <!-- PAUSE PROMO BANNER -->
@@ -287,6 +238,16 @@
           </div>
         </div>
       </div>
+      <section class="banner-preview" aria-labelledby="banner-preview-heading">
+        <h3 id="banner-preview-heading">معاينة البانر</h3>
+        <p>تتغير المعاينة أثناء تحرير العنوان والنص.</p>
+        <div class="banner-preview-screen">
+          <div class="banner-preview-message" id="banner-preview-message" hidden>
+            <strong id="banner-preview-title"></strong><p id="banner-preview-text"></p>
+          </div>
+          <span class="banner-preview-state" id="banner-preview-state">البانر غير مفعّل</span>
+        </div>
+      </section>
     </section>
 
       </main>
@@ -307,6 +268,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/admin_settings.js?v=github-readiness-20261019-i18n-110"></script>
-<script src="/static/js/admin_encoder.js?v=github-readiness-20261019-i18n-110"></script>
+<script src="/static/js/player_appearance.js?v=2"></script>
+<script src="/static/js/viewer_policy_settings.js?v=pacing1"></script>
+<script src="/static/js/admin_settings.js?v=player11"></script>
 {% endblock %}
+

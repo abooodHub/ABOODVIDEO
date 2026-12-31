@@ -1,0 +1,29 @@
+{% extends 'admin_base.html' %}
+{% block title %}مركز الإصلاح{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_platform.css?v=m6-admin-platform-20261016-fix2"><link rel="stylesheet" href="/static/css/repair_center.css?v=1">{% endblock %}
+{% block content %}
+<section class="platform-page repair-center" dir="rtl">
+  <header class="platform-heading"><div><p class="platform-eyebrow">سلامة المكتبة</p><h1>مركز الإصلاح</h1><p>راجع الملفات المتضررة واستعد المصادر المتاحة وتابع التغييرات.</p></div><a class="btn btn-secondary" href="/admin/storage">التخزين والنسخ الاحتياطي</a></header>
+  <section class="platform-panel"><h2>فحص المكتبة</h2><p>يفحص ملفات الجودات والترجمات المحلية. لا يغيّر الفحص أي ملف.</p>
+    <div class="repair-actions"><button id="repair-scan" class="btn btn-primary" type="button">فحص المكتبة</button><button id="repair-stop" class="btn btn-secondary" disabled type="button">إيقاف</button></div>
+    <p id="repair-status" role="status" aria-live="polite"></p><div id="repair-issues" class="repair-list"></div>
+  </section>
+  <section class="platform-panel"><h2>استعادة ترجمات ASS دفعة واحدة</h2><p>اختر ملفات أصلية تحمل اسم معرّف الترجمة أو الفيديو. تظهر المطابقة للمراجعة قبل الرفع.</p>
+    <input id="repair-sub-files" type="file" accept=".ass,.ssa" multiple><div id="repair-matches" class="repair-list"></div>
+    <button id="repair-sub-apply" type="button" class="btn btn-secondary" disabled>استعادة الملفات المطابقة</button><p id="repair-sub-status" role="status"></p>
+  </section>
+  <section class="platform-panel"><h2>إصلاح جودة من ملفاتك</h2><p>استعد جودة HLS واحدة أو عدة حلقات من ملفات محولة على جهازك.</p><a class="btn btn-secondary" href="/admin/videos#bulk-restore">فتح استعادة الجودات</a></section>
+  <section class="platform-panel"><h2>مقارنة الصورة وسجل الحلقة</h2><label>معرّف الفيديو <input id="repair-video" class="input" placeholder="UUID" dir="ltr"></label>
+    <div class="repair-actions"><label>الجودة الأولى <select id="repair-left"></select></label><label>الجودة الثانية <select id="repair-right"></select></label><button id="repair-compare" class="btn btn-secondary" type="button">مقارنة عينات</button><button id="repair-history" class="btn btn-secondary" type="button">عرض سجل التغييرات</button></div>
+    <p>المقارنة تقديرية لعينتين من ملفات HLS المحلية غير المشفرة.</p><div id="repair-compare-result"></div><div id="repair-history-result" class="repair-list"></div>
+  </section>
+  <section class="platform-panel"><h2>جدولة حذف الجودات</h2><p>تُنفّذ العملية بعد الموعد إذا بقيت الملفات مطابقة للمعاينة. الإلغاء متاح قبل التنفيذ.</p>
+    <label>معرّفات الفيديوهات، معرّف في كل سطر<textarea id="schedule-videos" class="input" dir="ltr" rows="3"></textarea></label>
+    <div id="schedule-qualities" class="repair-actions"></div><label>الموعد المحلي <input id="schedule-due" type="datetime-local" class="input"></label>
+    <div class="repair-actions"><button id="schedule-preview" class="btn btn-secondary" type="button">معاينة المساحة</button><button id="schedule-save" class="btn btn-danger" disabled type="button">تأكيد جدولة الحذف</button></div>
+    <p id="schedule-status" role="status"></p><div id="schedule-list" class="repair-list"></div>
+  </section>
+  <section class="platform-panel"><h2>النسخ الاحتياطي للفيديوهات</h2><p>تُدار المزامنة على جهاز Windows عبر مهمة ABOODVIDEO Media Sync. تشمل النسخة الجودات والملفات المحلية المتاحة ومفاتيح HLS عند وجودها. احتفظ بمجلد النسخ في مكان خاص.</p><a class="btn btn-secondary" href="/admin/storage">مراقبة التخزين والتنبيهات</a></section>
+</section>
+{% endblock %}
+{% block extra_js %}<script src="/static/js/repair-center.js?v=1" defer></script>{% endblock %}

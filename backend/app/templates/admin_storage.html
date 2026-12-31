@@ -1,14 +1,104 @@
 {% extends "admin_base.html" %}
-{% block title %}ملخص التخزين{% endblock %}
-{% block topbar_title %}ملخص التخزين{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_platform.css?v=m6-admin-platform-20261016-fix2">{% endblock %}
+{% block title %}التخزين والنسخ الاحتياطي{% endblock %}
+{% block topbar_title %}التخزين والنسخ الاحتياطي{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_platform.css?v=m6-admin-platform-20261016-fix2"><link rel="stylesheet" href="/static/css/storage_review.css?v=1">{% endblock %}
 {% block content %}
 <section class="platform-page" aria-labelledby="storage-heading">
-  <header class="platform-heading"><div><p class="platform-eyebrow">قراءة فقط · لا حذف تلقائي</p><h1 id="storage-heading">ملخص التخزين</h1><p>الحجوم محسوبة من الملفات الموجودة. تعذّر الفحص يظهر كحالة غير مكتملة ولا يُخفى.</p></div><button id="storage-refresh" class="btn btn-secondary" type="button">تحديث</button></header>
+  <header class="platform-heading"><div><p class="platform-eyebrow">إدارة المساحة والنسخ</p><h1 id="storage-heading">التخزين والنسخ الاحتياطي</h1><p>الحجوم محسوبة من الملفات الموجودة. تعذّر الفحص يظهر كحالة غير مكتملة ولا يُخفى.</p></div><button id="storage-refresh" class="btn btn-secondary" type="button">تحديث</button></header>
   <p id="storage-status" class="platform-status" role="status" aria-live="polite">جارٍ فحص التخزين…</p>
   <div class="platform-cards" id="storage-categories"></div>
+  <section class="platform-panel" aria-labelledby="integrity-title">
+    <h2 id="integrity-title">فحص سلامة جودات المكتبة</h2>
+    <p class="platform-muted">يفحص قوائم HLS والمقاطع والترجمات المحلية للقراءة فقط. التخزين الخارجي يظهر كغير مفحوص.</p>
+    <p id="integrity-monitor-status" class="platform-muted" role="status"></p>
+    <label><input type="checkbox" id="integrity-deep"> فحص رؤوس جميع المقاطع</label>
+    <p class="platform-muted">الفحص الافتراضي يراجع وجود المقاطع ويقرأ رؤوس عينات منها. الفحص الكامل أبطأ ويقرأ رؤوس كل المقاطع المحلية.</p>
+    <button type="button" class="btn btn-secondary" id="integrity-start">بدء الفحص</button>
+    <button type="button" class="btn btn-secondary" id="integrity-stop" disabled>إيقاف</button>
+    <p id="integrity-status" role="status" aria-live="polite"></p>
+    <ul id="integrity-issues"></ul>
+  </section>
+  <section class="platform-panel storage-review" aria-labelledby="review-heading">
+    <header class="storage-review-heading">
+      <div><p class="platform-eyebrow">إدارة المساحة</p><h2 id="review-heading">مراجعة التخزين</h2>
+      <p class="platform-muted">راجع مجلدات الفيديو التي لا يقابلها سجل في المكتبة، وتابع مهام النقل.</p></div>
+      <button id="review-scan" class="btn btn-secondary" type="button">فحص المرشحين</button>
+    </header>
+    <p id="review-status" class="platform-status" role="status" aria-live="polite">ابدأ الفحص لعرض النتائج.</p>
+    <div class="storage-review-grid">
+      <section class="storage-review-box">
+        <h3>مجلدات للمراجعة</h3>
+        <p class="platform-muted">غياب سجل الفيديو لا يؤكد أن الملفات قابلة للحذف.</p>
+        <div id="review-items"></div>
+        <div class="platform-pagination"><button id="review-prev" class="btn btn-secondary" type="button" disabled>السابق</button><span id="review-page"></span><button id="review-next" class="btn btn-secondary" type="button" disabled>التالي</button></div>
+      </section>
+      <section class="storage-review-box">
+        <h3>معاينة المساحة المحددة</h3>
+        <dl class="platform-facts" id="review-totals"></dl>
+        <p class="platform-muted">الحجم تقديري من بيانات الملفات. المساحة الحرة الفعلية قد تختلف.</p>
+        <button id="review-clear" type="button" class="btn btn-secondary" disabled>مسح التحديد</button>
+      </section>
+    </div>
+    <section class="storage-review-box storage-review-jobs">
+      <h3>آخر مهام نقل التخزين</h3>
+      <div id="review-jobs"><p class="platform-muted">تظهر المهام بعد الفحص.</p></div>
+    </section>
+  </section>
+<div class="disk-breakdown">  <section class="platform-panel"><h2>مساحة نظام الملفات</h2><dl id="storage-filesystem" class="platform-facts"></dl><p class="platform-muted">لا تنفّذ هذه الصفحة تنظيفًا أو حذفًا للملفات.</p></section>
   <section class="platform-panel"><h2>مرشحات التخزين المؤقتة</h2><p class="platform-muted">العناصر أدناه اقتراحات مراجعة فقط. لا تُحذف تلقائيًا.</p><ul id="storage-orphans"></ul></section>
-  <section class="platform-panel"><h2>مساحة نظام الملفات</h2><dl id="storage-filesystem" class="platform-facts"></dl><p class="platform-muted">لا تنفّذ هذه الصفحة تنظيفًا أو حذفًا للملفات.</p></section>
+</div>  <section class="platform-panel" aria-labelledby="local-backup-title">
+    <h2 id="local-backup-title">النسخ الاحتياطي المحلي</h2>
+    <p class="platform-muted">نسخة مشفرة لقاعدة البيانات على قرص المنصة. لا تشمل ملفات الفيديو ولا تحمي من تلف القرص.</p>
+    <p id="local-backup-status" role="status" aria-live="polite">جارٍ تحميل الحالة…</p>
+    <button id="local-backup-start" type="button" class="btn btn-secondary">إنشاء نسخة الآن</button>
+    <ul id="local-backup-files"></ul>
+  </section>
+  <section class="platform-panel" id="object-storage">
+    <h2>تخزين الكائنات والنسخ</h2>
+    <p>اربط مخازن S3 أو R2 خاصة، وراقب النسخ والتكاليف التقديرية.</p>
+    <p id="object-status" role="status"></p>
+    <div id="object-nodes"></div>
+    <button type="button" class="btn btn-secondary" id="node-new">إضافة مخزن</button>
+    <form id="node-form" hidden>
+      <h3 id="node-heading">إعداد المخزن</h3>
+      <p><label>اسم المخزن <input name="name" required maxlength="100"></label></p>
+      <p><label>عنوان S3 عبر HTTPS <input name="endpoint" type="url" placeholder="https://account.r2.cloudflarestorage.com" required></label></p>
+      <p><label>اسم الحاوية <input name="bucket" required></label></p>
+      <p><label>المنطقة <input name="region" value="auto" required></label></p>
+      <p><label>مفتاح الوصول <input name="access_key" autocomplete="off"></label></p>
+      <p><label>المفتاح السري <input name="secret_key" type="password" autocomplete="new-password"></label></p>
+      <p><label>السعة بالغيغابايت الثنائية <input name="capacity_gib" type="number" min="0.01" step="any"></label></p>
+      <p><label>تكلفة التخزين لكل GiB شهريًا بالدولار <input name="storage_cost_gib_month" type="number" min="0" step="any" value="0"></label></p>
+      <p><label>تكلفة القراءة لكل GiB بالدولار <input name="origin_cost_gib" type="number" min="0" step="any" value="0"></label></p>
+      <p><label>تكلفة CDN لكل GiB بالدولار <input name="cdn_cost_gib" type="number" min="0" step="any" value="0"></label></p>
+      <details><summary>إعداد CDN الموقّع</summary>
+        <p><label>عنوان CloudFront <input name="cdn_base" type="url"></label></p>
+        <p><label>معرّف مفتاح التوقيع <input name="cdn_key_id"></label></p>
+        <p><label>مفتاح التوقيع الخاص <textarea name="cdn_private_key" autocomplete="off"></textarea></label></p>
+        <p><label><input name="clear_cdn" type="checkbox"> إيقاف CDN لهذا المخزن</label></p>
+      </details>
+      <button class="btn btn-primary">حفظ المخزن</button>
+      <button type="button" class="btn btn-secondary" id="node-cancel">إلغاء</button>
+    </form>
+    <div class="storage-operations"><div class="replication-box"><h3>التوزيع والنسخ الاحتياطي التلقائي</h3>
+    <form id="replication-policy">
+      <p><label><input name="auto_primary" type="checkbox"> توزيع النسخ الجديدة تلقائيًا حسب السعة</label></p>
+      <p><label><input name="database_backup" type="checkbox"> نسخ قاعدة البيانات يوميًا بتشفير</label></p>
+      <p><label>مخزن النسخ الاحتياطي <select name="backup_node_id"></select></label></p>
+      <button class="btn btn-primary">حفظ السياسة</button>
+    </form>
+    </div><div class="transfer-box"><h3>نسخ فيديو أو نقله</h3>
+    <form id="copy-form">
+      <p><label>الفيديو <select name="video_id" required></select></label></p>
+      <p><label>المخزن الهدف <select name="node_id" required></select></label></p>
+      <p><label><input name="evict_local" type="checkbox"> إزالة ملفات الجيل المحلية بعد التحقق من النسخة البعيدة</label></p>
+      <button class="btn btn-primary">بدء النسخ</button>
+    </form>
+    </div></div><div class="storage-operations"><div class="job-log"><h3>مهام النقل</h3>
+    <div id="object-jobs"></div>
+    </div><div class="backup-log"><h3>نسخ قاعدة البيانات</h3>
+    <div id="database-backups"></div>
+</div></div>  </section>
 </section>
 {% endblock %}
-{% block extra_js %}<script src="/static/js/admin_platform.js?v=github-readiness-20261019-i18n-110" defer></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_platform.js?v=github-readiness-20261019-i18n-110" defer></script><script src="/static/js/admin_object_storage.js?v=phase14" defer></script><script src="/static/js/storage_review.js?v=1" defer></script><script src="/static/js/quality_review.js?v=5" defer></script><script src="/static/js/local_backup.js?v=3" defer></script>{% endblock %}

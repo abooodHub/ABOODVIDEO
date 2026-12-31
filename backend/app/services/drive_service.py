@@ -12,6 +12,7 @@ from sqlalchemy import select, func, and_, or_, desc, asc, update, delete, liter
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.models.audit import AuditLog
 from app.models.folder import Folder
 from app.models.series import Series, Season
 from app.models.share import Share
@@ -63,30 +64,16 @@ def format_duration(seconds: Optional[float]) -> str:
 
 def get_video_quality(video: Video) -> str:
     """Determine highest quality label for a video."""
-    if video.renditions:
-        for r in video.renditions:
-            if r.quality_label in ("2160p", "4K") or (r.resolution_height and r.resolution_height >= 2160):
-                return "4K"
-        for r in video.renditions:
-            if r.quality_label == "1440p":
-                return "1440p"
-        for r in video.renditions:
-            if r.quality_label == "1080p":
-                return "1080p"
-        for r in video.renditions:
-            if r.quality_label == "720p":
-                return "720p"
-    if video.source_resolution_height:
-        if video.source_resolution_height >= 2160:
-            return "4K"
-        if video.source_resolution_height >= 1440:
-            return "1440p"
-        if video.source_resolution_height >= 1080:
-            return "1080p"
-        if video.source_resolution_height >= 720:
-            return "720p"
-        return f"{video.source_resolution_height}p"
-    return "HD"
+    # Prefer playable outputs to the source resolution, including lower tiers.
+    heights = {"360p": 360, "480p": 480, "720p": 720, "1080p": 1080,
+               "1440p": 1440, "2160p": 2160, "4K": 2160}
+    available = [heights[r.quality_label] for r in (video.renditions or [])
+                 if r.is_ready and r.quality_label in heights]
+    if available:
+        height = max(available)
+        return "4K" if height == 2160 else f"{height}p"
+    height = video.source_resolution_height
+    return ("4K" if height >= 2160 else f"{height}p") if height else "HD"
 
 
 def get_video_subtitles_info(video: Video) -> Tuple[str, str, int]:
@@ -111,7 +98,95 @@ def get_video_subtitles_info(video: Video) -> Tuple[str, str, int]:
     return "VTT", f"{', '.join(langs)} — VTT", 0
 
 
+async def _load_search_folders(db: AsyncSession, videos, user_id=None) -> Dict[uuid.UUID, Folder]:
+    """Load shared ancestors in batches for search-result paths."""
+    pending = {v.folder_id for v in videos if v.folder_id}
+    seen = set()
+    folders = {}
+    while pending:
+        ids = list(pending - seen)
+        if not ids:
+            break
+        seen.update(ids)
+        pending = set()
+        for start in range(0, len(ids), 500):
+            stmt = select(Folder).where(Folder.id.in_(ids[start:start + 500]),
+                                        Folder.trashed_at.is_(None))
+            if user_id:
+                stmt = stmt.where(Folder.user_id == user_id)
+            for folder in (await db.execute(stmt)).scalars().all():
+                folders[folder.id] = folder
+                if folder.parent_id and folder.parent_id not in seen:
+                    pending.add(folder.parent_id)
+    return folders
+
+
 class DriveService:
+    @staticmethod
+    async def get_effective_download_policies(db: AsyncSession, videos) -> dict:
+        """Resolve the same inherited policies for a page with batched lookups."""
+        from app.services.download_settings import downloads_enabled
+        if not videos:
+            return {}
+        if not await downloads_enabled(db):
+            return {video.id: False for video in videos}
+
+        async def load(model, ids):
+            ids = list(ids)
+            result = {}
+            for start in range(0, len(ids), 500):
+                rows = (await db.execute(select(model).where(model.id.in_(ids[start:start + 500])))).scalars()
+                result.update((row.id, row) for row in rows)
+            return result
+
+        seasons = await load(Season, {v.season_id for v in videos if v.season_id})
+        series_ids = {v.series_id for v in videos if v.series_id}
+        series_ids.update(s.series_id for s in seasons.values() if s.series_id)
+        series = await load(Series, series_ids)
+        pending = {v.folder_id for v in videos if v.folder_id}
+        pending.update(s.parent_folder_id for s in series.values() if s.parent_folder_id)
+        folders = {}
+        seen = set()
+        while pending:
+            ids = pending - seen
+            if not ids:
+                break
+            seen.update(ids)
+            loaded = await load(Folder, ids)
+            folders.update(loaded)
+            pending = {f.parent_id for f in loaded.values() if f.parent_id}
+
+        def resolve(video):
+            def explicit(entity):
+                policy = entity.allow_download_policy if entity else None
+                return True if policy == "ALLOW" else False if policy == "DENY" else None
+            decision = explicit(video)
+            if decision is not None:
+                return decision
+            season = seasons.get(video.season_id)
+            decision = explicit(season)
+            if decision is not None:
+                return decision
+            series_id = video.series_id or (season.series_id if season else None)
+            parent = series.get(series_id)
+            decision = explicit(parent)
+            if decision is not None:
+                return decision
+            folder_id = (parent.parent_folder_id if parent else None) or video.folder_id
+            visited = set()
+            while folder_id and folder_id not in visited:
+                visited.add(folder_id)
+                folder = folders.get(folder_id)
+                if not folder:
+                    break
+                decision = explicit(folder)
+                if decision is not None:
+                    return decision
+                folder_id = folder.parent_id
+            return True
+
+        return {video.id: resolve(video) for video in videos}
+
     @staticmethod
     async def get_effective_download_policy(db: AsyncSession, video: Video) -> bool:
         """
@@ -119,6 +194,11 @@ class DriveService:
         Video policy -> Season policy -> Series policy -> Folder hierarchy -> Default ALLOW (True).
         Returns True if download allowed, False if denied.
         """
+        # A platform-wide block takes precedence over every entity and share.
+        from app.services.download_settings import downloads_enabled
+        if not await downloads_enabled(db):
+            return False
+
         # 1. Video explicit policy
         if video.allow_download_policy == "ALLOW":
             return True
@@ -398,6 +478,10 @@ class DriveService:
         content_filter: str = "content",
         page: int = 1,
         limit: int = 20,
+        paged: bool = False,
+        scope_query: Optional[str] = None,
+        sort_key: str = "name",
+        sort_direction: str = "asc",
         trash_type: Optional[str] = None,
         trash_sort: str = "trashed_at",
         trash_direction: str = "desc",
@@ -440,6 +524,7 @@ class DriveService:
             if user_id:
                 stmt = stmt.where(Video.user_id == user_id)
             videos = (await db.execute(stmt)).scalars().all()
+            search_folders = await _load_search_folders(db, videos, user_id)
             result_items = []
             for video in videos:
                 folder_path = []
@@ -447,7 +532,7 @@ class DriveService:
                 visited = set()
                 while folder_id and folder_id not in visited:
                     visited.add(folder_id)
-                    folder = await db.get(Folder, folder_id)
+                    folder = search_folders.get(folder_id)
                     if not folder or folder.trashed_at is not None or (user_id and folder.user_id != user_id):
                         break
                     folder_path.append(folder.name)
@@ -653,6 +738,14 @@ class DriveService:
             if scoped_owner != user_id:
                 raise PermissionError("Drive scope is not owned by the current user")
 
+        # Keep the legacy response for callers that have not opted in.
+        # Root/folder scopes can page their videos in SQL after listing
+        # containers, which always appear first in the explorer.
+        server_paged = bool(paged and not search_query and resolved_type in ("root", "folder")
+                            and content_filter in ("content", "all"))
+        if server_paged:
+            search_query = scope_query
+
         breadcrumbs = await DriveService.get_breadcrumbs(db, resolved_type, resolved_uuid, user_id)
 
         current_scope_info = {
@@ -667,6 +760,9 @@ class DriveService:
         series_list_out: List[Dict[str, Any]] = []
         seasons_list_out: List[Dict[str, Any]] = []
         videos_list: List[Dict[str, Any]] = []
+        page_containers = None
+        total_paged = None
+        page_number = page
 
         # ==========================================
         # 1. SCOPE: SEASON
@@ -934,8 +1030,30 @@ class DriveService:
                     )
                 )
 
-            for v in (await db.execute(video_stmt)).scalars().all():
-                effective_dl = await DriveService.get_effective_download_policy(db, v)
+            if server_paged:
+                containers = folders_list + series_list_out
+                def container_order(item):
+                    field = {"name":"name", "date":"updated_at", "size":"size_bytes", "type":"type"}[sort_key]
+                    value = item.get(field) or (0 if sort_key == "size" else "")
+                    return (value.casefold() if isinstance(value, str) else value, item["id"])
+                containers.sort(key=container_order, reverse=sort_direction == "desc")
+                video_count = (await db.execute(select(func.count()).select_from(
+                    video_stmt.order_by(None).subquery()))).scalar_one()
+                total_paged = len(containers) + video_count
+                page_number = min(page, max(1, (total_paged + limit - 1) // limit))
+                start = (page_number - 1) * limit
+                page_containers = containers[start:start + limit]
+                remaining = limit - len(page_containers)
+                order = {"name":func.lower(Video.title), "date":Video.created_at,
+                         "size":Video.source_size_bytes, "type":Video.title}[sort_key]
+                direction = desc if sort_direction == "desc" else asc
+                video_stmt = video_stmt.order_by(None).order_by(direction(order), Video.id).offset(
+                    max(0, start - len(containers))).limit(remaining)
+
+            video_rows = (await db.execute(video_stmt)).scalars().all() if not server_paged or remaining else []
+            policies = await DriveService.get_effective_download_policies(db, video_rows)
+            for v in video_rows:
+                effective_dl = policies[v.id]
                 sub_label, sub_detail, font_count = get_video_subtitles_info(v)
                 is_ep = (v.episode_number is not None or v.season_number is not None)
                 videos_list.append({
@@ -964,6 +1082,16 @@ class DriveService:
                 })
 
         all_items = folders_list + series_list_out + seasons_list_out + videos_list
+        if server_paged:
+            all_items = page_containers + videos_list
+            return {
+                "current_scope": current_scope_info, "breadcrumbs": breadcrumbs,
+                "folders": [x for x in page_containers if x["type"] == "folder"],
+                "series": [x for x in page_containers if x["type"] == "series"],
+                "seasons": [], "videos": videos_list, "trash_items": [], "items": all_items,
+                "total_items": total_paged, "page": page_number,
+                "pages": max(1, (total_paged + limit - 1) // limit), "server_paged": True,
+            }
         return {
             "current_scope": current_scope_info,
             "breadcrumbs": breadcrumbs,
@@ -1119,10 +1247,21 @@ class DriveService:
             raise
 
     @staticmethod
+    def _audit_drive_roots(db, roots, action, actor_id):
+        """Record one event per selected root in the mutation transaction."""
+        if actor_id is None:
+            return
+        db.add_all([AuditLog(user_id=actor_id, action=action, target_entity=kind,
+                             target_id=str(entity.id),
+                             metadata_json={"result": "success", "count": count})
+                    for kind, entity, count in roots])
+
+    @staticmethod
     async def trash_items(
         db: AsyncSession,
         items: List[Dict[str, str]],
         owner_id: uuid.UUID | None = None,
+        actor_id: uuid.UUID | None = None,
     ) -> Tuple[int, Dict[str, Any]]:
         """
         Soft-delete items by setting trashed_at timestamp.
@@ -1139,6 +1278,8 @@ class DriveService:
         for entity_type, entity in entities:
             entity.trashed_at = now
             summary[f"{entity_type}s" if entity_type != "series" else "series"] += 1
+        DriveService._audit_drive_roots(db, [(kind, root, len(keys)) for kind, root, keys in roots],
+                                        "DRIVE_TRASHED", actor_id)
         await DriveService._commit_or_rollback(db)
         for entity_type, entity in entities:
             logger.info("drive.audit action=%s.trash entity_id=%s", entity_type, entity.id)
@@ -1149,6 +1290,7 @@ class DriveService:
         db: AsyncSession,
         items: List[Dict[str, str]],
         owner_id: uuid.UUID | None = None,
+        actor_id: uuid.UUID | None = None,
     ) -> int:
         """
         Restore soft-deleted items by resetting trashed_at to None.
@@ -1159,13 +1301,18 @@ class DriveService:
             raise ValueError("Only trashed Drive entities can be restored")
         count = 0
         restored_entities: list[tuple[str, Any]] = []
-        for _, root, keys in roots:
+        audit_roots = []
+        for kind, root, keys in roots:
+            before_count = count
             root_timestamp = root.trashed_at
             for _, entity in await DriveService._load_trash_entities(db, keys):
                 if entity.trashed_at == root_timestamp:
                     entity.trashed_at = None
                     restored_entities.append((_, entity))
                     count += 1
+            if count > before_count:
+                audit_roots.append((kind, root, count - before_count))
+        DriveService._audit_drive_roots(db, audit_roots, "DRIVE_RESTORED", actor_id)
         await DriveService._commit_or_rollback(db)
         for entity_type, entity in restored_entities:
             logger.info("drive.audit action=%s.restore entity_id=%s", entity_type, entity.id)
@@ -1176,10 +1323,10 @@ class DriveService:
         db: AsyncSession,
         items: List[Dict[str, str]],
         owner_id: uuid.UUID | None = None,
+        actor_id: uuid.UUID | None = None,
     ) -> int:
         """
-        Permanently remove logical records from the database.
-        Physical media files (HLS, master, fonts, etc.) remain untouched on disk.
+        Remove local media and permanently delete the validated trash subtree.
         """
         roots = await DriveService._prepare_trash_roots(db, items, owner_id)
         all_keys = set().union(*(root[2] for root in roots))
@@ -1189,6 +1336,42 @@ class DriveService:
 
         video_ids = [entity.id for kind, entity in entities if kind == "video"]
         if video_ids:
+            import asyncio
+            from pathlib import Path
+            from app.core.config import settings
+            from app.models.storage import StorageReplica, StorageJob
+            from app.models.package import PackageUploadSession, PackageSessionStatus
+            from app.models.upload import UploadSession, UploadSessionStatus
+            from app.services.video_media_cleanup import owned_media_paths, remove_local_media
+
+            videos = (await db.scalars(
+                select(Video).where(Video.id.in_(video_ids)).with_for_update()
+            )).all()
+            if any(v.status == VideoStatus.UPLOADING for v in videos):
+                raise ValueError("Cannot permanently delete videos with active uploads")
+            package_active = (await db.execute(select(PackageUploadSession.id).where(
+                PackageUploadSession.video_id.in_(video_ids),
+                PackageUploadSession.status.in_([s.value for s in (
+                    PackageSessionStatus.INITIALIZED, PackageSessionStatus.UPLOADING,
+                    PackageSessionStatus.UPLOADED, PackageSessionStatus.QUEUED_FOR_VERIFICATION,
+                    PackageSessionStatus.VERIFYING, PackageSessionStatus.PROMOTING
+                )])
+            ).limit(1))).scalar_one_or_none()
+            upload_active = (await db.execute(select(UploadSession.id).where(
+                UploadSession.video_id.in_(video_ids),
+                UploadSession.status.in_([UploadSessionStatus.INITIATED, UploadSessionStatus.UPLOADING,
+                                          UploadSessionStatus.PAUSED])
+            ).limit(1))).scalar_one_or_none()
+            if package_active is not None or upload_active is not None:
+                raise ValueError("Cannot permanently delete videos with active uploads")
+            # Replica records contain the information needed to locate remote objects.
+            # Preserve them until remote cleanup is supported.
+            for model in (StorageReplica, StorageJob):
+                exists = (await db.execute(select(model.id).where(
+                    model.video_id.in_(video_ids)
+                ).limit(1))).scalar_one_or_none()
+                if exists is not None:
+                    raise ValueError("Cannot permanently delete videos with external storage records")
             active_jobs = (
                 await db.execute(
                     select(TranscodeJob.id)
@@ -1209,6 +1392,19 @@ class DriveService:
             if active_jobs is not None:
                 raise ValueError("Cannot permanently delete videos with active transcode jobs")
 
+            paths = dict(videos_root=Path(settings.STORAGE_VIDEOS_PATH),
+                         uploads_root=Path(settings.STORAGE_UPLOADS_PATH),
+                         storage_root=Path(settings.STORAGE_BASE_PATH).resolve())
+            # Validate the entire selection before removing any files.
+            for video in videos:
+                owned_media_paths(video.id, video.source_path, **paths)
+            try:
+                for video in videos:
+                    await asyncio.to_thread(remove_local_media, video.id, video.source_path, **paths)
+            except OSError as exc:
+                logger.exception("Local media cleanup failed for permanent delete")
+                raise ValueError("Local media cleanup failed; records were kept for retry") from exc
+
         await DriveService.remove_shares_for_targets(db, all_keys)
         # Delete the full validated logical subtree. In particular, deleting a
         # Folder alone would otherwise allow the database's SET NULL relation
@@ -1227,6 +1423,8 @@ class DriveService:
                 parent_id = folder_parents[parent_id]
             return (delete_order[kind], -depth)
 
+        DriveService._audit_drive_roots(db, [(kind, root, len(keys)) for kind, root, keys in roots],
+                                        "DRIVE_PERMANENTLY_DELETED", actor_id)
         for _, entity in sorted(entities, key=sort_key):
             await db.delete(entity)
         await DriveService._commit_or_rollback(db)

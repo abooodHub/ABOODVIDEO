@@ -1,0 +1,58 @@
+/* Shared administration navigation and settings workspace. */
+.management-nav {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 16px 24px; padding: 16px 20px; margin-block-end: 24px;
+  border: 1px solid #304357; border-radius: 14px; background: #142331;
+}
+.management-nav-heading {display: flex; align-items: center; gap: 12px}
+.management-nav-heading > div {display: grid; gap: 2px}
+.management-nav-heading strong {font-size: 18px; color: #eef5fd}
+.management-nav-heading small {font-size: 12px; color: #a6b8ca}
+.management-nav-mark {
+  display: grid; place-items: center; width: 42px; height: 42px;
+  border: 1px solid #286258; border-radius: 11px; color: #64e3c5; background: #193b38;
+}
+.management-nav-links {display: flex; flex-wrap: wrap; gap: 5px}
+.management-nav-links a {
+  display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px;
+  color: #b8c8d9; text-decoration: none; border: 1px solid transparent; border-radius: 8px;
+  font-size: 13px; font-weight: 600;
+}
+.management-nav-links a:hover, .management-nav-links a[aria-current=page] {
+  color: #99f5dc; background: #193b38; border-color: #286258;
+}
+.management-nav svg, .management-overview-card > svg {
+  width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round; flex: none;
+}
+.management-index-group {display: grid; gap: 3px; border-top: 1px solid #2b3c50; padding-block-start: 9px; margin-block-start: 5px}
+.management-index-label {font-size: 11px; color: #a4b5c9; padding: 3px 10px; font-weight: 650}
+.management-settings-index .settings-tab-btn {width: 100%; border-radius: 8px; min-height: 38px}
+.management-overview-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 14px;
+}
+.management-settings-search {display: grid; gap: 6px; color: #b8c8d9; font-size: 13px}
+.management-overview-card[hidden] {display: none}
+.management-overview-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  padding: 18px; border: 1px solid #2b4054; border-radius: 13px; background: #142130;
+}
+.management-overview-card > svg {width: 24px; height: 24px; color: #60e5c4; margin-block-end: 3px}
+.management-overview-card h3, .management-overview-card p {margin: 0}
+.management-overview-card h3 {font-size: 17px; color: #eef5fd}
+.management-overview-card p {font-size: 13px; color: #a6b8ca}
+.management-overview-card > div {display: grid; gap: 4px; width: 100%; margin-block-start: auto}
+.management-overview-card button {
+  display: flex; justify-content: space-between; gap: 10px; text-align: start;
+  background: #192b3b; border: 1px solid #30475a; color: #b8f4e4;
+  border-radius: 7px; padding: 8px 10px; cursor: pointer; font: inherit; font-size: 13px;
+}
+.management-overview-card button:hover {background: #20413d}
+.management-nav a:focus-visible, .management-overview-card button:focus-visible {
+  outline: 2px solid #60e5c4; outline-offset: 2px;
+}
+@media(max-width: 900px) {
+  .management-nav {padding: 12px; gap: 10px; margin-block-end: 16px}
+  .management-nav-links {flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-block: 3px}
+  .management-nav-links a {white-space: nowrap}
+}

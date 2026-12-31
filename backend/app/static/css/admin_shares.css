@@ -309,3 +309,68 @@
 .shares-list-controls .input{width:100%;min-height:36px}
 .shares-pagination{display:flex;align-items:center;justify-content:center;gap:14px;margin:18px 0;flex-wrap:wrap}
 @media(max-width:560px){.shares-list-controls label{flex:1 1 140px}.shares-list-controls label:first-child{flex-basis:100%}}
+
+.share-editor {
+  position: fixed; inset: 0 auto 0 0; margin: 0; padding: 0;
+  width: min(460px, 100vw); height: 100vh; height: 100dvh;
+  max-width: none; max-height: none; border: 0; border-right: 1px solid #30434c;
+  background: #101b23; color: #e7f0f3; box-shadow: 0 0 50px #0007; direction: rtl;
+}
+.share-editor::backdrop {background: #030a10a8; backdrop-filter: blur(2px)}
+.share-editor[open] {display: block}
+.share-editor [hidden] {display: none !important}
+.share-editor form {height: 100%; display: flex; flex-direction: column}
+.share-editor-head, .share-editor-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 18px 20px; background: #15232c; border-bottom: 1px solid #30414b;
+}
+.share-editor-head small, .share-editor-body small, .share-editor-target span:first-child {color: #a4b7c1; font-size: 12px}
+.share-editor-head h2, .share-editor-body h3 {margin: 0; color: #e7f0f3}
+.share-editor-head h2 {font-size: 21px}
+.share-editor-body {flex: 1; overflow-y: auto; padding: 18px 20px; display: grid; align-content: start; gap: 16px}
+.share-editor-target {
+  display: flex; align-items: center; gap: 12px; padding: 12px;
+  background: #192d35; border: 1px solid #30434c; border-radius: 12px;
+}
+.share-editor-target img {width: 106px; height: 60px; object-fit: cover; border-radius: 8px; background: #0b141a}
+.share-editor-target h3 {font-size: 15px; overflow-wrap: anywhere}
+.share-editor-section {display: grid; gap: 9px; padding-bottom: 15px; border-bottom: 1px solid #2b3c46}
+.share-editor-section h3 {font-size: 16px}
+.share-choice {
+  display: flex; align-items: center; gap: 10px; padding: 11px; border: 1px solid #30434c;
+  border-radius: 10px; cursor: pointer; background: #14212a;
+}
+.share-choice:has(input:checked) {border-color: #3aa993; background: #17352f}
+.share-choice span, .share-choice small, .share-editor-field {display: grid; gap: 3px}
+.share-editor input[type=radio], .share-editor input[type=checkbox] {accent-color: #40d5b7; width: 17px; height: 17px}
+.share-editor-check {display: flex; align-items: center; gap: 8px}
+.share-editor-field {gap: 6px; font-size: 13px; color: #d7e5e9}
+.share-editor .input {width: 100%; min-height: 40px; background: #0d171e; color: #e7f0f3; border: 1px solid #344952; border-radius: 8px; padding: 8px}
+.share-editor-actions, .share-editor-more[open] {display: flex; gap: 8px; flex-wrap: wrap}
+.share-editor-more summary {cursor: pointer; color: #a4b7c1; width: 100%; font-size: 13px}
+.share-editor-footer {border-top: 1px solid #30414b; border-bottom: 0; justify-content: flex-start}
+.share-editor-message {color: #7ce8d2; font-size: 13px; overflow-wrap: anywhere}
+.share-editor-message:empty {display: none}
+.edit-share-btn {white-space: nowrap}
+
+/* Sharing workspace */
+body.abv-interface[data-page="shares"] .share-layout{display:flex!important;flex-direction:column!important;gap:14px;align-items:stretch}
+body.abv-interface[data-page="shares"] #sharesTabs{position:static!important;display:flex!important;flex-direction:row!important;flex-wrap:wrap;gap:8px;width:100%!important;border:0!important;background:transparent!important;padding:0!important;margin:0!important}
+body.abv-interface[data-page="shares"] #sharesTabs .tab-btn{display:flex;align-items:center;gap:12px;justify-content:space-between;flex:1;min-width:110px;padding:12px 16px;margin:0;border:1px solid #304359;border-radius:12px;background:#142131;color:#b9c9dc}
+body.abv-interface[data-page="shares"] #sharesTabs .tab-btn.is-active{background:#153b3c;border-color:#3dcbb8;color:#78edda}
+body.abv-interface[data-page="shares"] .share-tab-count{display:inline-grid;place-items:center;min-width:25px;height:25px;border-radius:8px;background:#ffffff12;color:inherit}
+body.abv-interface[data-page="shares"] .share-results{width:100%;min-width:0}
+body.abv-interface[data-page="shares"] .shares-list-controls{display:grid;grid-template-columns:minmax(0,1fr) 170px 130px;gap:12px;padding:14px;background:#132031;border:1px solid #304359;border-radius:14px;margin-bottom:14px}
+body.abv-interface[data-page="shares"] .shares-list-controls label{display:grid;gap:6px;min-width:0;font-size:12px;color:#b9c9dc}
+body.abv-interface[data-page="shares"] .shares-list-controls .input{width:100%;min-width:0}
+body.abv-interface[data-page="shares"] .share-results .admin-panel{padding:0!important;border:1px solid #304359;border-radius:14px;overflow:hidden;background:#142131}
+body.abv-interface[data-page="shares"] #sharesTable th{background:#1a3040;color:#b7cede;padding:12px;font-size:12px}
+body.abv-interface[data-page="shares"] #sharesTable td{padding:12px;border-bottom:1px solid #ffffff12}
+body.abv-interface[data-page="shares"] #sharesTable tr:last-child td{border-bottom:0}
+body.abv-interface[data-page="shares"] #sharesTable tbody tr:hover{background:#1b2d40}
+body.abv-interface[data-page="shares"] .share-content-cell{display:flex;align-items:flex-start;flex-direction:column;gap:5px}
+body.abv-interface[data-page="shares"] .share-type-badge{width:fit-content!important;display:inline-block;padding:3px 8px;border-radius:6px;font-size:11px}
+body.abv-interface[data-page="shares"] .shares-actions{display:flex;align-items:center;gap:6px;white-space:nowrap}
+body.abv-interface[data-page="shares"] .shares-pagination{margin-top:14px}
+@media(prefers-reduced-motion:no-preference){body.abv-interface[data-page="shares"] #sharesTabs .tab-btn{transition:background .18s,border-color .18s}}
+@media(max-width:700px){body.abv-interface[data-page="shares"] .shares-list-controls{grid-template-columns:1fr 1fr}body.abv-interface[data-page="shares"] .shares-list-controls label:first-child{grid-column:1/-1}}

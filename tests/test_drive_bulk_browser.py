@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from shared.i18n import configure_environment, WEB_DIR
 
 import pytest
 
@@ -14,7 +15,7 @@ def test_drive_bulk_trash_restore_and_mobile_controls():
     playwright = pytest.importorskip("playwright.sync_api")
     app_root = Path(__file__).resolve().parent.parent / "backend" / "app"
     from jinja2 import Environment, FileSystemLoader
-    template = Environment(loader=FileSystemLoader(app_root / "templates"), autoescape=True).get_template("drive.html").render(active_nav="videos", username="Synthetic owner", user_role="OWNER", csrf_cookie_name="custom-csrf.test")
+    template = configure_environment(Environment(loader=FileSystemLoader(app_root / "templates"), autoescape=True)).get_template("drive.html").render(active_nav="videos", username="Synthetic owner", user_role="OWNER", csrf_cookie_name="custom-csrf.test")
     script = (app_root / "static" / "js" / "drive.js").read_text(encoding="utf-8")
     test_items = [
         {"id": f"00000000-0000-4000-8000-{index:012d}", "type": "video", "name": f"Test Video {index}", "type_label": "فيديو"}
@@ -34,7 +35,11 @@ def test_drive_bulk_trash_restore_and_mobile_controls():
             request = route.request
             parsed = urlsplit(request.url)
             path = parsed.path
-            if path.endswith("/static/js/drive.js"):
+            if path.startswith("/static/i18n/"):
+                asset = WEB_DIR / Path(path).name
+                route.fulfill(status=200, content_type="text/css" if asset.suffix == ".css" else "application/javascript",
+                              body=asset.read_bytes())
+            elif path.endswith("/static/js/drive.js"):
                 route.fulfill(status=200, content_type="application/javascript", body=script)
             elif path.endswith(".js"):
                 asset = app_root / "static" / "js" / Path(path).name
@@ -180,7 +185,7 @@ def test_drive_partial_trash_keeps_failed_row_selected():
     playwright = pytest.importorskip("playwright.sync_api")
     app_root = Path(__file__).resolve().parent.parent / "backend" / "app"
     from jinja2 import Environment, FileSystemLoader
-    template = Environment(loader=FileSystemLoader(app_root / "templates"), autoescape=True).get_template("drive.html").render(active_nav="videos", username="Synthetic owner", user_role="OWNER")
+    template = configure_environment(Environment(loader=FileSystemLoader(app_root / "templates"), autoescape=True)).get_template("drive.html").render(active_nav="videos", username="Synthetic owner", user_role="OWNER")
     script = (app_root / "static" / "js" / "drive.js").read_text(encoding="utf-8")
     items = [{"id": f"00000000-0000-4000-8000-{index:012d}", "type": "video", "name": f"Test {index}"} for index in range(3)]
     trashed = set()
@@ -192,7 +197,11 @@ def test_drive_partial_trash_keeps_failed_row_selected():
         def route_request(route):
             request = route.request
             path = urlsplit(request.url).path
-            if path.endswith("/static/js/drive.js"):
+            if path.startswith("/static/i18n/"):
+                asset = WEB_DIR / Path(path).name
+                route.fulfill(status=200, content_type="text/css" if asset.suffix == ".css" else "application/javascript",
+                              body=asset.read_bytes())
+            elif path.endswith("/static/js/drive.js"):
                 route.fulfill(status=200, content_type="application/javascript", body=script)
             elif path.endswith(".js"):
                 route.fulfill(status=200, content_type="application/javascript", body="")

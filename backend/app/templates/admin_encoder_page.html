@@ -1,0 +1,15 @@
+{% extends 'admin_base.html' %}
+{% block title %}إعدادات الإنكودر{% endblock %}
+{% block topbar_title %}إعدادات الإنكودر{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="/static/css/admin_settings.css?v=playback8">
+<link rel="stylesheet" href="/static/css/admin_encoder.css?v=encoder-workspace-20261018">
+{% endblock %}
+{% block content %}
+<main class="encoder-page">
+  <a class="btn btn-secondary" href="/admin/processing">العودة إلى مركز الرفع والتحويل</a>
+  {% include "admin_encoder.html" %}
+</main>
+<style>.encoder-page{max-width:1100px;margin:auto;display:grid;gap:18px}.encoder-page .tab-pane{display:block!important}.encoder-page>a{justify-self:start}</style>
+{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_encoder.js?v=github-readiness-20261019-i18n-110"></script>{% endblock %}

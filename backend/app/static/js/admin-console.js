@@ -17,7 +17,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
   };
 
   document.addEventListener('keydown', (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    if (search && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       focusSearch();
     }

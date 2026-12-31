@@ -21,7 +21,7 @@ def workflow_server(tmp_path):
     source=tmp_path/'UI Test Series';sample=tmp_path/'sample.mp4'
     subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=black:s=320x180:r=24','-t','1','-c:v','mpeg4','-y',str(sample)],check=True,capture_output=True,timeout=30)
     for season,filename in [('Season 01','S01E01.mp4'),('Season 01','S01E02.mp4'),('Season 02','S02E01.mp4'),('Specials','S00E01.mp4')]:
-        target=source/season/filename;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(sample,target)
+        target=source/season/filename;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(sample.read_bytes()+filename.encode())
     with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
     env=dict(os.environ,LOCALAPPDATA=str(profile))
     process=subprocess.Popen([sys.executable,'-m','uvicorn','studio.web.app:app','--host','127.0.0.1','--port',str(port),'--log-level','error'],cwd=root,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
@@ -88,7 +88,7 @@ def test_review_flags_and_open_settings_have_reserved_space(workflow_server):
     from playwright.sync_api import sync_playwright
     url,source,tmp=workflow_server
     shutil.copyfile(tmp/'sample.mp4',source/'Season 01'/'S01E02_alternate.mp4')
-    shutil.copyfile(tmp/'sample.mp4',source/'Season 01'/'unknown-title.mp4')
+    (source/'Season 01'/'unknown-title.mp4').write_bytes((tmp/'sample.mp4').read_bytes()+b'unknown')
     with sync_playwright() as pw:
         browser=pw.chromium.launch();page=browser.new_page();page.goto(url)
         page.route('**/api/batch/browse-folder?kind=series',lambda r:r.fulfill(json={'path':str(source),'cancelled':False}))

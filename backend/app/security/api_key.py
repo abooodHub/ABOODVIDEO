@@ -177,6 +177,9 @@ VALID_API_KEY_SCOPES = {
     "packages:write",
     "packages:publish",
     "system:monitor",
+    "backups:read",  # Explicit owner-only scope, excluded from aggregate scopes.
+    "media-backup:read",  # Separate owner-only export, including HLS recovery keys.
+    "catalog:link",  # Dedicated owner-only catalogue and signed-playback protection.
     "studio:write",  # Convenience aggregate alias
     "*",             # Full admin wildcard
 }

@@ -94,7 +94,34 @@ async def _init_playback_session(
     if not admin_user:
         await enforce_geo_policy(request, db, redis_conn)
     identity_user = playback_user or admin_user
+    import os
+    from app.services.site_protection import is_protected
+    protected_shares = {s.strip() for s in os.getenv("OK_PROTECTED_SHARES", "").split(",") if s.strip()}
+    site_protected = bool(video.share_id and not admin_user and await is_protected(db, video.id))
+    if (video.share_id in protected_shares or site_protected) and not admin_user:
+        if not (getattr(getattr(request, "url", None), "path", "").startswith("/embed/")
+                and request.query_params.get("ok_ticket") and share_id == video.share_id):
+            raise HTTPException(403, "افتح الحلقة من موقع OK Donghua")
+        identity_user = None
     entitlement = await playback_entitlement_for_user_db(db, identity_user)
+    if (getattr(getattr(request, "url", None), "path", "").startswith("/embed/")
+            and request.query_params.get("ok_ticket") and not identity_user and share_id):
+        import os
+        from app.security.external_identity import verify_external_identity, ExternalIdentityError
+        from app.security.playback_session import ok_embed_policy
+        try:
+            grant = await verify_external_identity(
+                request.query_params["ok_ticket"], secret=os.getenv("OK_EMBED_SECRET", ""),
+                issuer="https://ok-donghua.fun", audience="embed:" + share_id,
+                replay_store=redis_conn, max_lifetime_seconds=90)
+        except ExternalIdentityError:
+            raise HTTPException(403, "انتهت صلاحية رابط التشغيل، أعد فتح الحلقة")
+        cap = grant["entitlements"]["max_quality"]
+        if cap == "2160p" and grant["plan"] != "VIP":
+            raise HTTPException(403, "Invalid playback plan")
+        external_identity_provider = "ok-donghua:embed"
+        external_identity_subject = grant["external_user_id"] + ":" + cap
+        entitlement = await ok_embed_policy(db, external_identity_subject, entitlement)
     plan = entitlement.plan.lower()
     user_id = str(identity_user.id) if identity_user else None
     auth_type = "admin" if admin_user else "share" if video.visibility != VideoVisibility.PUBLIC else "public"
@@ -108,6 +135,15 @@ async def _init_playback_session(
 
     client_ip = get_real_client_ip(request)
     user_agent = request.headers.get("User-Agent", "")
+    from app.security.viewer_protection import get_policy, viewer_mark, observe_device
+    protection = await get_policy(db)
+    viewer_identity = user_id or (("external:" + external_identity_provider + ":" + external_identity_subject)
+                                  if external_identity_provider and external_identity_subject else None)
+    if protection["sharing_alerts"] and viewer_identity:
+        from app.security.viewer_protection import pseudonym
+        await observe_device(redis_conn, user_id or ("ext-" + pseudonym("sharing-account-v1", viewer_identity)), client_ip, user_agent, protection["device_threshold"])
+    if protection["watermark"] and viewer_identity:
+        request.state.viewer_watermark = viewer_mark(viewer_identity)
 
     # Reuse the browser's live identity; each video still gets its own session
     # and independently verified visibility/share/generation entitlement.
@@ -532,7 +568,7 @@ async def watch_video_page(
             skip_intro_seconds=embed_cfg.get("default_skip_intro", 85),
             skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
             primary_color=embed_cfg.get("default_color"),
-            watermark_text=embed_cfg.get("default_watermark"),
+            watermark_text=getattr(request.state, "viewer_watermark", None) or embed_cfg.get("default_watermark"),
             direct_media_url=direct_mp4_playback_url(video, token),
             cookie_header=cookie_hdr,
             playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
@@ -661,7 +697,7 @@ async def watch_video_page(
             skip_intro_seconds=embed_cfg.get("default_skip_intro", 85),
             skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
             primary_color=embed_cfg.get("default_color"),
-            watermark_text=embed_cfg.get("default_watermark"),
+            watermark_text=getattr(request.state, "viewer_watermark", None) or embed_cfg.get("default_watermark"),
             direct_media_url=direct_mp4_playback_url(video, token),
             cookie_header=cookie_hdr,
             playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),
@@ -701,7 +737,7 @@ async def watch_video_page(
         skip_intro_seconds=embed_cfg.get("default_skip_intro", 85),
         skip_outro_seconds=embed_cfg.get("default_skip_outro", 0),
         primary_color=embed_cfg.get("default_color"),
-        watermark_text=embed_cfg.get("default_watermark"),
+        watermark_text=getattr(request.state, "viewer_watermark", None) or embed_cfg.get("default_watermark"),
         direct_media_url=direct_mp4_playback_url(video, token),
         cookie_header=cookie_hdr,
         playback_jwt_cookie_header=getattr(request.state, "playback_jwt_cookie", None),

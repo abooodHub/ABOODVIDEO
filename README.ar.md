@@ -5,7 +5,7 @@
 <p align="center"><img src="docs/assets/hero.svg" alt="ABOODVIDEO — ترجمة احترافية بدون حرق" width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Source 1.2.0" src="https://img.shields.io/badge/source-1.2.0-65dfc7?style=flat-square&labelColor=10212b"></a>
+  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Source development" src="https://img.shields.io/badge/source-development-65dfc7?style=flat-square&labelColor=10212b"></a>
   <a href="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml"><img alt="Project checks" src="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-8aa8ba?style=flat-square&labelColor=10212b"></a>
   <img alt="Windows desktop and self-hosted platform" src="https://img.shields.io/badge/Windows_Studio_%2B_Self--hosted_Platform-10212b?style=flat-square">
@@ -49,26 +49,28 @@
 
 <p align="center"><img src="docs/assets/workflow.gif" alt="Prepare → package → resumable upload → authorized playback" width="100%"></p>
 
-## واجهة المنصة / Screenshots
+## لقطات المنصة الفعلية
 
-لقطات من الواجهات الفعلية باستخدام بيانات توضيحية محلية، بلا دومينات أو حسابات أو وسائط مستخدمين. الأرقام والعناوين في الصور أمثلة فقط.
+صور مباشرة من لوحة ABOODVIDEO. اقتصصنا منطقة الحساب وأخفينا أسماء المحتوى غير المدرج وصوره المصغرة في صورة المكتبة.
 
-تعرض الصور أمثلة من الواجهة ببيانات تجريبية محلية.
+### لوحة المتابعة
 
-### لوحة الإدارة / Platform dashboard
+![لوحة المتابعة الفعلية](docs/assets/live/dashboard.jpg)
 
-![Platform dashboard with library and service status](docs/assets/platform-dashboard.png)
+### مكتبة المحتوى
+
+![مكتبة المحتوى مع إخفاء بيانات المحتوى](docs/assets/live/library.jpg)
 
 <details>
-<summary><strong>الرفع وإعدادات الإنكودر / Upload and encoder settings</strong></summary>
+<summary>التحليلات وجودة التشغيل والإعدادات</summary>
 
-![Upload interface showing encoder controls after selecting a file](docs/assets/platform-upload.png)
+![التحليلات وخريطة المشاهدات](docs/assets/live/analytics.jpg)
+
+![مؤشرات جودة التشغيل](docs/assets/live/quality.jpg)
+
+![مركز الإعدادات](docs/assets/live/settings.jpg)
 
 </details>
-
-### برنامج Windows / Studio
-
-![ABOODVIDEO Studio content preparation interface](docs/assets/studio.png)
 
 ## البداية السريعة / Quick start
 

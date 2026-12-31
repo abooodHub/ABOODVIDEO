@@ -76,14 +76,17 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
         embed_path = request.url.path.startswith("/embed/")
         upload_embed = path == "/admin/upload" and request.query_params.get("embed") == "1"
-        if not (embed_path or upload_embed):
+        work_embed = path == "/admin/series/detail" and request.query_params.get("embed") == "1"
+        if work_embed:
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        elif not (embed_path or upload_embed):
             response.headers["X-Frame-Options"] = "DENY"
         response.headers["Permissions-Policy"] = (
             "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
         )
 
         # Content Security Policy: frame-ancestors configuration
-        if upload_embed:
+        if upload_embed or work_embed:
             frame_ancestors_directive = "frame-ancestors 'self'"
         elif embed_path:
             frame_ancestors_directive = getattr(request.state, "embed_frame_ancestors", "frame-ancestors 'self'")
@@ -92,14 +95,16 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
         # Hardened Production Content Security Policy (Strict self-contained, no external CDN/font origins)
         # worker-src, media-src, and wasm-unsafe-eval support Hls.js web workers, MSE blob buffers, and JASSUB libass WASM
+        turnstile_origin = " https://challenges.cloudflare.com" if settings.TURNSTILE_SITEKEY else ""
         csp_directives = [
             "default-src 'self'",
-            "script-src 'self' 'wasm-unsafe-eval'",
+            "script-src 'self' 'wasm-unsafe-eval'" + turnstile_origin,
+            "frame-src 'self'" + turnstile_origin,
             f"style-src 'self' 'nonce-{csp_nonce}'",
             "font-src 'self' blob: data:",
             "img-src 'self' data: blob:",
             "media-src 'self' blob:",
-            "connect-src 'self' blob:",
+            "connect-src 'self' blob:" + turnstile_origin,
             "worker-src 'self' blob:",
             "object-src 'none'",
             "base-uri 'self'",

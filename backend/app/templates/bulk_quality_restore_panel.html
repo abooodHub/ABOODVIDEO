@@ -1,0 +1,17 @@
+        <details class="bulk-restore-panel" id="bulk-restore">
+          <summary>استعادة جودات عدة حلقات من مجلد</summary>
+          <p>اختر العمل ثم مجلد إخراج Studio. راجع مطابقة الحلقات والجودات قبل بدء الرفع.</p>
+          <div class="bulk-restore-controls">
+            <label>العمل <select id="bulk-restore-series"><option value="">اختر العمل</option></select></label>
+            <label>مجلد الملفات <input id="bulk-restore-folder" type="file" webkitdirectory multiple disabled></label>
+          </div>
+          <p id="bulk-restore-status" role="status" aria-live="polite"></p>
+          <datalist id="bulk-restore-episodes"></datalist>
+          <div id="bulk-restore-rows"></div>
+          <div class="bulk-restore-controls">
+            <label><input id="bulk-restore-confirm" type="checkbox"> راجعت المطابقات وأؤكد أن الملفات تخص الحلقات المحددة</label>
+            <button id="bulk-restore-start" type="button" class="btn btn-primary" disabled>بدء الاستعادة</button>
+            <button id="bulk-restore-stop" type="button" class="btn btn-secondary" disabled>توقف بعد الجودة الحالية</button>
+          </div>
+          <progress id="bulk-restore-progress" max="1" value="0" hidden></progress>
+        </details>

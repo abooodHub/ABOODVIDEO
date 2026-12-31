@@ -160,8 +160,8 @@ def localize_template(source):
     source = re.sub(r'\{\{[\s\S]*?\}\}', localize_defaults, source)
     source = re.sub(r'(<html\b[^>]*\blang=)[\"\']ar[\"\']', r'\1"{{ html_lang() }}"', source, flags=re.I)
     source = re.sub(r'(<html\b[^>]*\bdir=)[\"\']rtl[\"\']', r'\1"{{ html_dir() }}"', source, flags=re.I)
-    assets = ('<script src="/static/i18n/catalog.js?v=1.1.0"></script>'
-              '<script src="/static/i18n/runtime.js?v=1.1.0"></script>'
+    assets = ('<script src="/static/i18n/catalog.js?v=site-link-3"></script>'
+              '<script src="/static/i18n/runtime.js?v=v3"></script>'
               '<link rel="stylesheet" href="/static/i18n/direction.css?v=1.1.0">')
     return source.replace('</head>', assets + '</head>')
 

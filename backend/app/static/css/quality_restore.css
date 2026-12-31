@@ -1,0 +1,6 @@
+.quality-restore-form{display:grid;gap:12px;max-width:540px}
+.quality-restore-form label{display:grid;gap:6px}
+.quality-restore-form label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}
+.quality-restore-form input[type=file],.quality-restore-form select{max-width:100%;padding:9px;border:1px solid var(--color-border,#334155);border-radius:8px;color:inherit;background:var(--color-surface,#172436)}
+.quality-restore-form button{justify-self:start}
+.quality-restore-form progress{width:100%;accent-color:#2dd4bf}

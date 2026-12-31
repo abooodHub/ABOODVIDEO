@@ -30,7 +30,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         link.className = 'video-picker-item'; link.href = href(String(video.id));
         const title = document.createElement('strong'); title.textContent = video.title || video.source_filename || window.AVi18n.t('فيديو');
         const action = document.createElement('span'); action.textContent = tool === 'subtitles' ? window.AVi18n.t('إدارة الترجمات ←') : window.AVi18n.t('فحص التشغيل ←');
-        link.append(title, action); list.append(link);
+        const poster = document.createElement('img');
+        poster.loading = 'lazy'; poster.alt = '';
+        poster.addEventListener('error', () => poster.hidden = true);
+        poster.src = '/api/v1/admin/videos/' + encodeURIComponent(video.id) + '/poster';
+        title.dir = 'auto';
+        link.append(poster, title, action); list.append(link);
       }
       feedback.textContent = list.children.length ? window.AVi18n.t('اختر فيديو للانتقال إلى القسم المطلوب داخله.') : window.AVi18n.t('لا توجد فيديوهات مطابقة. جرّب بحثًا آخر أو افتح المكتبة.');
       const total = Number(data.total) || 0;

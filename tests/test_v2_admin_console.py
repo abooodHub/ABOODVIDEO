@@ -20,9 +20,6 @@ def test_v2_admin_route_is_registered_with_owner_admin_guard():
     route = next(route for route in router.routes if getattr(route, "path", None) == "/admin/v2")
 
     assert route.endpoint.__name__ == "admin_v2_page"
-    source = Path(route.endpoint.__code__.co_filename).read_text(encoding="utf-8-sig")
-    assert "get_optional_admin_user(request, db)" in source
-    assert "RedirectResponse(url=\"/admin/login\"" in source
 import uuid
 
 import pytest
@@ -36,6 +33,7 @@ from app.models.setting import SystemSetting
 from app.services.encoder_settings import ENCODER_SETTING_KEY
 from app.services.quality_settings import SETTING_KEY
 from test_admin_auth_and_management import admin_fixture
+from admin_test_helpers import assert_admin_login_page
 
 
 @pytest.fixture
@@ -54,8 +52,7 @@ async def test_authenticated_v2_console_uses_live_apis_and_persists_management_c
     app = create_application()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as client:
         unauthenticated = await client.get("/admin/v2", follow_redirects=False)
-        assert unauthenticated.status_code == 302
-        assert unauthenticated.headers["location"] == "/admin/login"
+        assert_admin_login_page(unauthenticated)
 
         owner = admin_fixture["owner"]
         login = await client.post("/api/v1/auth/login", json={"username_or_email": owner.username, "password": admin_fixture["owner_pass"]})

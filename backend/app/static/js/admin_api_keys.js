@@ -1,6 +1,28 @@
+// Generated from Platform/ui-src/admin_api_keys by tools/build_ui.cjs
 window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((out, part, i) => out + part + (i < values.length ? values[i] : ''), '')};
 /* ABOODVIDEO Admin UI V4 — API Keys Management Script */
 document.addEventListener('DOMContentLoaded', () => {
+    const apiBaseInput = document.getElementById('api-base-url');
+    const copyApiBase = document.getElementById('copy-api-base-url');
+    if (apiBaseInput) apiBaseInput.value = window.location.origin + '/api/v1';
+    copyApiBase?.addEventListener('click', async () => {
+        if (!apiBaseInput) return;
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(apiBaseInput.value);
+            } else {
+                apiBaseInput.select();
+                if (!document.execCommand('copy')) throw new Error('copy');
+            }
+            message('تم نسخ رابط الربط.');
+        } catch (_) {
+            apiBaseInput.focus();
+            apiBaseInput.select();
+            message('تعذر النسخ التلقائي. انسخ الرابط المحدد يدويًا.', true);
+        }
+    });
+
+
     const tbody = document.getElementById('keys-tbody') || document.getElementById('apiKeysTableBody');
     const feedback = document.getElementById('keys-feedback');
     const totalCountEl = document.getElementById('keys-total-count') || document.getElementById('apiKeyCount');
@@ -22,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let statusFilter = '';
     let searchDebounceTimer = null;
 
-    const el = (tag, text, cls = []) => {
+const el = (tag, text, cls = []) => {
         const e = document.createElement(tag);
         if (text !== '') e.textContent = String(text);
         if (cls.length) e.classList.add(...cls);
@@ -55,7 +77,7 @@ document.addEventListener('DOMContentLoaded', () => {
         message._t = window.setTimeout(() => feedback.classList.add('hidden'), 5000);
     };
 
-    const updateBulkToolbar = () => {
+const updateBulkToolbar = () => {
         const toolbar = document.getElementById('keys-bulk-toolbar');
         const count = document.getElementById('keys-selected-count');
         const button = document.getElementById('keys-bulk-delete');
@@ -72,7 +94,7 @@ document.addEventListener('DOMContentLoaded', () => {
         modal.setAttribute('aria-hidden', String(!open));
     };
 
-    async function fetchKeys() {
+async function fetchKeys() {
         try {
             const params = new URLSearchParams({
                 page: String(currentPage),
@@ -189,7 +211,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    if (statusSelect) {
+if (statusSelect) {
         statusSelect.addEventListener('change', () => {
             statusFilter = statusSelect.value;
             currentPage = 1;
@@ -239,6 +261,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Studio Preset Handler ---
     const btnPresetStudio = document.getElementById('btn-preset-studio');
+    document.querySelectorAll('.key-scope').forEach(cb => cb.addEventListener('change', () => {
+        if (!cb.checked) return;
+        const privateScopes = ['backups:read', 'media-backup:read', 'catalog:link'];
+        document.querySelectorAll('.key-scope').forEach(other => {
+            if (other !== cb && (privateScopes.includes(cb.value) || privateScopes.includes(other.value))) other.checked = false;
+        });
+    }));
     if (btnPresetStudio) {
         btnPresetStudio.addEventListener('click', () => {
             const studioScopes = new Set(['packages:create', 'packages:write', 'packages:publish']);
@@ -250,7 +279,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- Create Key Handler ---
-    const keyForm = document.getElementById('key-form');
+
+const keyForm = document.getElementById('key-form');
     if (keyForm) {
         keyForm.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -345,7 +375,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    document.getElementById('keys-delete-no')?.addEventListener('click', () => { pendingDelete = null; setModalOpen('keys-delete-confirm', false); });
+document.getElementById('keys-delete-no')?.addEventListener('click', () => { pendingDelete = null; setModalOpen('keys-delete-confirm', false); });
     document.getElementById('keys-delete-yes')?.addEventListener('click', async () => {
         if (!pendingDelete) return;
         const item = pendingDelete;
@@ -403,4 +433,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Initial Load
     fetchKeys();
+
+
 });

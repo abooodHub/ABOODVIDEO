@@ -28,3 +28,12 @@ click==8.1.7
 
 # HTTP clients (also used by Studio)
 httpx==0.27.2
+
+# S3-compatible storage and signed CDN delivery
+boto3==1.43.123
+botocore==1.43.127
+s3transfer==0.19.5
+jmespath==1.1.0
+python-dateutil==2.9.0.post0
+urllib3==2.8.1
+six==1.17.0

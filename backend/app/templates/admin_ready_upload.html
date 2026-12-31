@@ -4,7 +4,7 @@
 {% block extra_css %}<link rel="stylesheet" href="/static/css/admin_ready_import.css?v=ready-platform-20261019">{% endblock %}
 {% block content %}
 
-<section class="card ready-import-card" id="ready-import-card" dir="rtl" aria-label="منطقة رفع الفيديو الجاهز">
+<div class="import-workspace"><section class="card ready-import-card" id="ready-import-card" dir="rtl" aria-label="منطقة رفع الفيديو الجاهز">
   <div class="ready-import-header">
     <div><h2 class="ready-import-title">رفع فيديو جاهز</h2><p class="ready-import-muted">نوع الرفع: فيديو جاهز — بدون تحويل. تُحفظ الجودة والملفات الأصلية كما هي.</p></div>
     <span class="badge badge-success ready-import-format">HLS / MP4 جاهز · لا يوجد FFmpeg</span>
@@ -40,5 +40,5 @@
   <div id="server-import-status" class="ready-import-status" role="status" aria-live="polite"></div>
   <div id="server-import-result" class="ready-import-result"></div>
 </section>
-{% endblock %}
+</div>{% endblock %}
 {% block extra_js %}<script src="/static/js/admin_ready_import.js?v=ready-platform-20261019-i18n-110"></script>{% endblock %}

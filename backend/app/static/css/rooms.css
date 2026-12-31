@@ -1,0 +1,70 @@
+/* Interior page layout */
+body.abv-interface .page-content :is(.page-header,.analytics-header,.platform-heading,.content-hub-header,.detail-heading){
+ margin:0 0 20px!important;padding:6px 0 16px!important;min-height:0!important;
+ border-bottom:1px solid #26394b;align-items:center;gap:16px;flex-wrap:wrap}
+body.abv-interface .page-content :is(.page-desc,.panel-desc,.page-header__desc,.settings-card-desc){color:#aec3d6;font-size:14px;line-height:1.7}
+body.abv-interface .page-content :is(.v3-section-workspace,.audit-layout){display:flex!important;flex-direction:column!important;gap:16px;min-width:0}
+body.abv-interface .page-content :is(.v3-section-nav,.tabs-bar,.detail-tabs,.content-hub-tabs){
+ display:flex!important;flex-flow:row nowrap!important;position:static!important;width:100%!important;
+ max-width:100%;box-sizing:border-box;overflow-x:auto;scrollbar-width:thin;gap:5px;
+ padding:5px!important;border:1px solid #273a4d;border-radius:13px;background:#0c1827}
+body.abv-interface .page-content :is(.v3-section-nav,.tabs-bar,.detail-tabs,.content-hub-tabs)>:is(button,a){
+ flex:0 0 auto!important;width:auto!important;white-space:nowrap;border-radius:9px;padding:10px 17px!important;min-height:40px}
+body.abv-interface .page-content [role=tab][aria-selected=true]{background:#163e40!important;color:#78f3d8!important;box-shadow:none}
+body.abv-interface .page-content :is(.v3-section-body,.library-main,.settings-main,.upload-main,.analytics-panel-card,.tab-panel){min-width:0;max-width:100%;box-sizing:border-box}
+body.abv-interface .page-content :is(.platform-toolbar,.processing-filters,.v3-audit-filters,.series-hub-toolbar,.drive-hub-toolbar,.filter-bar){
+ gap:10px;flex-wrap:wrap;align-items:end;padding:12px;border-radius:12px;background:#101e2d}
+body.abv-interface .page-content :is(.data-table-wrapper,.table-responsive,.table-wrap,.platform-table-wrap){overflow-x:auto;max-width:100%;border-radius:13px;scrollbar-width:thin}
+body.abv-interface .page-content :is(.data-table,.platform-table){border-spacing:0;width:100%;font-variant-numeric:tabular-nums}
+body.abv-interface .page-content :is(.data-table,.platform-table) th{white-space:nowrap;padding:13px 14px;background:#182b3d!important;font-weight:650;color:#c4d6e6}
+body.abv-interface .page-content :is(.data-table,.platform-table) td{padding:13px 14px;vertical-align:middle}
+body.abv-interface .page-content tbody tr:has(input:checked){background:#103933;box-shadow:inset -3px 0 #51e1c3}
+body.abv-interface .page-content :is(.analytics-panel-card,.settings-card,.player-panel,.policy-panel,.folders-panel,.series-quality-panel,.import-workspace .card){
+ background:#101d2b!important;border:1px solid #293e52!important;border-radius:16px!important;padding:clamp(12px,1.5vw,22px);box-sizing:border-box}
+body.abv-interface .page-content :is(.analytics-kpi-grid,.encoder-custom-grid,.specs-grid,.quality-options-grid){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr))!important;gap:12px}
+body.abv-interface .page-content .upload-layout{display:block!important;max-width:980px;margin:auto}
+body.abv-interface .page-content .upload-destination-bar{max-width:980px;margin:0 auto 12px}
+body.abv-interface .upload-layout .upload-main #dropzone-section{width:100%!important;max-width:none!important;grid-column:1/-1;box-sizing:border-box}
+body.abv-interface #dropzone{border:1.5px dashed #478681!important;border-radius:18px;background:radial-gradient(ellipse at top,#153739,#0c1926 78%)!important;padding:clamp(24px,5vw,68px) 16px;transition:border-color .18s,background .18s}
+body.abv-interface #dropzone:is(:hover,:focus-visible){border-color:#6ef5d4!important}
+body.abv-interface .page-content .settings-layout{align-items:start;gap:20px}
+body.abv-interface .page-content .management-settings-index{background:#101d2b;border-radius:15px;padding:10px;border:1px solid #293c50}
+body.abv-interface .settings-main .settings-card :is(.btn-primary,button[type=submit]){width:auto!important;min-width:120px}
+body.abv-interface .page-content .sd-grid{gap:14px}
+body.abv-interface .page-content .sd-item:hover{background:#183143}
+body.abv-interface .page-content .series-grid:not(.hidden){grid-template-columns:repeat(auto-fill,minmax(min(100%,225px),1fr));gap:18px}
+body.abv-interface :is(.modal-content,.modal-dialog,.dropdown-menu,.toast){border-radius:14px;border-color:#344d63;box-shadow:0 14px 52px #0005}
+body.login-body,body.share-viewer-body{background:radial-gradient(ellipse at 75% 0,#133539,transparent 50%),#080f19!important;color:#edf6ff}
+.login-body .login-page{max-width:min(440px,94vw);margin-inline:auto}
+.login-body .login-card,.share-viewer-body .share-wrapper{background:#101d2b!important;border:1px solid #2c4557;border-radius:20px;box-shadow:0 22px 72px #0004;padding:clamp(15px,3vw,30px)}
+.login-body .login-form{display:grid;gap:14px;min-width:0}
+.login-body .login-form input:not([type=hidden]):not([type=checkbox]){min-height:46px;border-radius:10px;background:#091522;color:#fff}
+#turnstile-login{max-width:100%;overflow:auto}
+.viewer-container{width:min(94%,1520px);margin-inline:auto;box-sizing:border-box}
+.viewer-container .series-hero{border-radius:20px;overflow:hidden;padding:clamp(18px,4vw,52px)}
+.viewer-container .viewer-filter-bar,.library-workspace .library-page-heading{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.viewer-container :is(.series-card,.video-card,.episode-card){border-radius:14px;overflow:hidden;transition:translate .18s}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.viewer-container :is(.series-card,.video-card,.episode-card):hover{translate:0 -3px}}
+@media(min-width:1100px){
+body.abv-interface .page-content .library-layout:has(.folders-panel:not(.hidden)){grid-template-columns:clamp(200px,17vw,280px) minmax(0,1fr);gap:16px}
+body.abv-interface .page-content .settings-layout:has(.management-settings-index:not(.hidden)):not(:has(#tab-overview.is-active)){grid-template-columns:230px minmax(0,1fr)}
+body.abv-interface .page-content .settings-layout .settings-back{grid-column:1/-1}
+body.abv-interface .page-content .settings-main .settings-card{margin-bottom:16px}
+}
+@media(max-width:900px){
+body.abv-interface .page-content :is(.library-layout,.settings-layout,.geo-map-layout,.player-appearance-grid,.share-layout){grid-template-columns:minmax(0,1fr)!important;gap:12px}
+body.abv-interface .page-content :is(.page-header,.analytics-header,.platform-heading,.dropzone-actions,.page-actions,.processing-filters,.upload-destination-button){flex-wrap:wrap;gap:8px}
+body.abv-interface .page-content :is(input,select,textarea,.btn,.form-group,.filter-bar>*){max-width:100%;min-width:0;box-sizing:border-box}
+body.abv-interface .page-content :is(.platform-toolbar,.processing-filters,.v3-audit-filters){grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))!important}
+body.abv-interface .page-content .management-settings-index{position:static;max-height:220px;overflow:auto}
+body.abv-interface .page-content .analytics-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+body.abv-interface .page-content :is(.data-table,.platform-table){min-width:660px}
+}
+body.login-body .login-page{display:flex!important;flex-direction:column!important;justify-content:center;align-items:stretch;gap:20px;width:min(440px,96vw)!important;box-sizing:border-box;padding:14px!important}
+body.login-body .login-page :is(.login-card,.login-intro,.login-form){width:100%!important;max-width:100%!important;min-width:0;box-sizing:border-box}
+body.login-body .login-intro{text-align:center;border:0;padding:0}
+body.login-body .login-brand{justify-content:center}
+body.abv-interface[data-page=upload] .upload-layout .upload-main,body.abv-interface[data-page=upload] #dropzone-section,body.abv-interface[data-page=upload] #dropzone{grid-template-columns:minmax(0,1fr)!important;width:100%!important;max-width:none!important;box-sizing:border-box}
+body.abv-interface[data-page=upload] #dropzone-section{display:block!important}
+body.abv-interface[data-page=upload] #dropzone-section.hidden{display:none!important}
+body.abv-interface #sticky-save-bar:not(.is-visible){display:none!important} body.abv-interface #sticky-save-bar.is-visible{transform:none!important;display:flex!important;height:auto;min-height:56px;flex-wrap:wrap;gap:6px;padding:8px 14px;box-sizing:border-box}

@@ -351,6 +351,13 @@ async def _run_one_cycle(package_threshold_minutes: int, transcode_threshold_min
             await cleanup_expired_user_sessions(db, batch_size=250)
             await prune_playback_analytics(db)
             await db.commit()
+        try:
+            from app.services.monitoring import check
+            async with get_db_context() as db:
+                await check(db)
+        except Exception as exc:
+            # Monitoring must never interrupt recovery or expose webhook credentials.
+            logger.warning("[MONITORING] Check failed: %s", type(exc).__name__)
         return recovered, abandoned
     finally:
         await close_db_connections()
@@ -372,10 +379,21 @@ class ReconcilerService:
         logger.info(
             f"=== ABOODVIDEO Reconciliation Service Started (Interval: {self.interval_seconds}s) ==="
         )
+        import subprocess
+        storage_process = None
+        def ensure_storage_worker():
+            nonlocal storage_process
+            if storage_process is None or storage_process.poll() is not None:
+                storage_process = subprocess.Popen([sys.executable, "-m", "app.workers.storage_worker"])
         while self.running:
+            ensure_storage_worker()
             try:
                 recovered, abandoned = asyncio.run(_run_one_cycle(5, 10))
                 publish_reconciler_heartbeat()
+                try:
+                    prune_visual_matches()
+                except Exception as exc:
+                    logger.warning("Review cleanup failed (%s)", type(exc).__name__)
                 if recovered > 0 or abandoned > 0:
                     logger.info(
                         f"[RECONCILER] Cycle complete: {recovered} stalled packages recovered, "
@@ -385,11 +403,20 @@ class ReconcilerService:
                 logger.error(f"[RECONCILER] Error in reconciliation loop: {e}", exc_info=True)
 
             # Sleep in 1-second ticks for responsive shutdown
-            for _ in range(self.interval_seconds):
+            for tick in range(self.interval_seconds):
                 if not self.running:
                     break
+                if tick and tick % 10 == 0:
+                    ensure_storage_worker()
                 time.sleep(1)
 
+        if storage_process is not None and storage_process.poll() is None:
+            storage_process.terminate()
+            try:
+                storage_process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                storage_process.kill()
+                storage_process.wait()
         logger.info("=== ABOODVIDEO Reconciliation Service Stopped Gracefully ===")
 
 
@@ -458,6 +485,22 @@ async def reconcile_failed_package_video_states(db) -> int:
         )
     return len(videos)
 
+
+
+def prune_visual_matches():
+    """One bounded batch per cycle. Keep the full RQ result lifetime plus two days."""
+    from sqlalchemy import text
+    from app.core.database import SyncSessionLocal
+    with SyncSessionLocal() as db:
+        result = db.execute(text("""
+            DELETE FROM visual_review_matches WHERE ctid IN (
+                SELECT ctid FROM visual_review_matches
+                WHERE created_at < now() - interval '32 days'
+                ORDER BY created_at LIMIT 1000 FOR UPDATE SKIP LOCKED
+            )
+        """))
+        db.commit()
+        return result.rowcount
 
 
 def publish_reconciler_heartbeat() -> None:

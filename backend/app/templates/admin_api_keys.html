@@ -1,7 +1,7 @@
 {% extends 'admin_base.html' %}
 {% block title %}مفاتيح API{% endblock %}
 {% block topbar_title %}مفاتيح API{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_api_keys.css?v=m6-admin-platform-20261016-fix2"><link rel="stylesheet" href="/static/css/system/layout-admin-operations.css?v=m6-admin-platform-20261016-fix2">
+{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_api_keys.css?v=api-connection-1"><link rel="stylesheet" href="/static/css/system/layout-admin-operations.css?v=m6-admin-platform-20261016-fix2">
 {% endblock %}
 
 {% block content %}
@@ -24,6 +24,16 @@
     </div>
 </div>
 
+<section class="admin-panel api-connection-panel" aria-labelledby="api-connection-title">
+    <h2 id="api-connection-title" class="panel-title">عنوان الربط للبرامج</h2>
+    <p class="page-desc">استخدم عنوان API هذا في Studio أو البرامج المتصلة، وأدخل المفتاح في خانة المفتاح المنفصلة.</p>
+    <div class="api-connection-row">
+        <input id="api-base-url" class="input" type="text" dir="ltr" readonly aria-label="عنوان API للربط">
+        <button id="copy-api-base-url" class="btn btn-secondary" type="button">نسخ رابط الربط</button>
+    </div>
+    <p class="page-desc">صلاحيات رفع Studio المطلوبة هي packages:create و packages:write و packages:publish.</p>
+</section>
+
 <!-- ═══════════════════════════════════════════════════════════
      REGISTERED KEYS TABLE
      ═══════════════════════════════════════════════════════════ -->
@@ -39,7 +49,11 @@
         </div>
     </div>
 
-    <div class="table-wrap">
+    <div class="key-tools">
+ <input id="filter-key-search" type="search" class="input" placeholder="بحث بالاسم أو البادئة" aria-label="بحث في المفاتيح">
+ <select class="input" id="filter-key-status" aria-label="حالة المفتاح"><option value="">كل المفاتيح</option><option value="active">غير ملغاة</option><option value="revoked">ملغاة</option></select>
+ <label><input id="toggle-test-keys" type="checkbox"> إظهار مفاتيح الاختبار</label>
+</div><div class="table-wrap">
         <table class="data-table" id="apiKeysTable">
             <thead>
                 <tr>
@@ -47,9 +61,9 @@
                     <th>الاسم</th>
                     <th>البادئة</th>
                     <th>الصلاحيات</th>
+                    <th>الحالة</th>
                     <th>الإنشاء</th>
                     <th>آخر استخدام</th>
-                    <th>الحالة</th>
                     <th>إجراءات</th>
                 </tr>
             </thead>
@@ -66,7 +80,7 @@
                 </tr>
             </tbody>
         </table>
-    </div>
+    </div><nav class="key-pages"><button class="btn btn-secondary" type="button" id="btn-key-prev" disabled>السابق</button><span id="key-page-info"></span><button class="btn btn-secondary" type="button" id="btn-key-next" disabled>التالي</button></nav>
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════
@@ -219,6 +233,23 @@
                                 <span class="scope-name">packages:publish</span>
                                 <span class="scope-desc">نشر الحزم الجاهزة</span>
                             </span>
+                        </label>
+
+                        <label class="scope-item">
+                            <input type="checkbox" class="scope-checkbox key-scope" value="backups:read" id="scope_backups_read">
+                            <span class="scope-label">
+                                <span class="scope-name">backups:read</span>
+                                <span class="scope-desc">النسخ الاحتياطي المحلي</span>
+                            </span>
+                        </label>
+
+                        <label class="scope-item">
+                            <input type="checkbox" class="scope-checkbox key-scope" value="media-backup:read" id="scope_media_backup_read">
+                            <span class="scope-label"><span class="scope-name">media-backup:read</span><span class="scope-desc">نسخ الفيديوهات ومفاتيح HLS</span></span>
+                        </label>
+                        <label class="scope-item">
+                            <input type="checkbox" class="scope-checkbox key-scope" value="catalog:link" id="scope_catalog_link">
+                            <span class="scope-label"><span class="scope-name">catalog:link</span><span class="scope-desc">ربط فهرس موقع العرض</span></span>
                         </label>
 
                         <label class="scope-item">
@@ -387,4 +418,4 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}<script src="/static/js/admin_api_keys.js?v=github-readiness-20261019-i18n-110"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_api_keys.js?v=site-link-3"></script>{% endblock %}

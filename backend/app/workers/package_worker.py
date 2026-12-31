@@ -34,6 +34,30 @@ from app.models.package import (
 from app.services.subtitles import SubtitleService
 from app.services.package_service import PackageStorageCleanup
 from app.services.transcoder import derive_rfc6381_codecs, generate_master_playlist
+from app.services.video_fingerprints import segment_bundle_fingerprint
+
+
+def _extract_queued_archive(session_id: uuid.UUID, key_id: uuid.UUID) -> None:
+    """Extract in the RQ process, independently of the HTTP client connection."""
+    import asyncio
+    from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+    from sqlalchemy.pool import NullPool
+    from app.models.api_key import ApiKey
+    from app.services.package_service import PackageService
+
+    async def extract():
+        # RQ may execute in a fork or a process with a different event loop.
+        engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+        try:
+            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                key = await db.get(ApiKey, key_id)
+                if not key:
+                    raise ValueError("The package's API key no longer exists.")
+                await PackageService.extract_package_archive(db, session_id, key)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(extract())
 
 
 def calculate_rendition_size_bytes(rendition_dir: Path) -> int:
@@ -51,11 +75,40 @@ def verify_and_promote_package(session_id: str) -> None:
 
     with SyncSessionLocal() as db:
         # 1. Fetch Session and Files
-        stmt = select(PackageUploadSession).where(PackageUploadSession.id == s_uuid)
+        stmt = select(PackageUploadSession).where(PackageUploadSession.id == s_uuid).with_for_update()
         session = db.execute(stmt).scalar_one_or_none()
         if not session:
             logger.error(f"Package session {session_id} not found in database.")
             return
+
+        if session.status in (
+            PackageSessionStatus.READY.value, PackageSessionStatus.CANCELLED.value,
+            PackageSessionStatus.EXPIRED.value, PackageSessionStatus.FAILED.value,
+            PackageSessionStatus.VERIFYING.value, PackageSessionStatus.PROMOTING.value,
+        ):
+            logger.info("Skipping terminal package %s (%s)", session_id, session.status)
+            return
+
+        # Claim the session before extraction so repeated dispatch cannot run
+        # two workers against the same staging directory.
+        session.status = PackageSessionStatus.VERIFYING.value
+        session.verification_started_at = datetime.now(timezone.utc)
+        db.commit()
+
+        # Archive uploads are extracted here. Older file-by-file uploads
+        # already have their files in staging and do not need this step.
+        staging = Path(session.staging_path).resolve()
+        if (staging / ".archive-upload.json").exists() or (staging / ".package.tar.part").exists():
+            try:
+                if not session.created_by_key_id:
+                    raise ValueError("Package API key is missing.")
+                logger.info("Extracting uploaded archive for package %s", session_id)
+                _extract_queued_archive(s_uuid, session.created_by_key_id)
+                db.expire_all()
+            except Exception as exc:
+                logger.exception("Archive extraction failed for package %s", session_id)
+                _fail_package_verification(db, s_uuid, f"Archive extraction failed: {exc}")
+                return
 
         session.status = PackageSessionStatus.VERIFYING.value
         session.verification_started_at = datetime.now(timezone.utc)
@@ -389,6 +442,9 @@ def verify_and_promote_package(session_id: str) -> None:
             # Activate Video
             video.active_generation_id = session.target_generation_id
             video.status = VideoStatus.READY.value
+            bundle_hash = segment_bundle_fingerprint((f.relative_path, f.expected_sha256) for f in pkg_files)
+            video.source_sha256 = bundle_hash
+            video.source_fingerprint_kind = "segment_bundle_sha256" if bundle_hash else None
             video.source_duration_seconds = manifest["video"]["duration_seconds"]
             video.master_playlist_path = f"generations/{session.target_generation_id}/master.m3u8"
 

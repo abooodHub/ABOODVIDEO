@@ -1,3 +1,4 @@
+// Generated from Platform/ui-src/admin_shares by tools/build_ui.cjs
 window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((out, part, i) => out + part + (i < values.length ? values[i] : ''), '')};
 /**
  * admin_shares.js – ABOODVIDEO Admin V2
@@ -18,6 +19,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
   let sortBy       = 'created_at';
   let sortDirection = 'desc';
   let searchTimer  = null;
+  let deleteRecord = false;
   let pendingId    = null; // share ID queued for revoke
   let modalReturnFocus = null;
 
@@ -38,6 +40,11 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
   const pageStatus     = document.getElementById('sharesPageStatus');
   const prevButton     = document.getElementById('sharesPrev');
   const nextButton     = document.getElementById('sharesNext');
+  const editor = document.getElementById('shareEditor');
+  const editorForm = document.getElementById('shareEditorForm');
+  const el = id => document.getElementById('shareEditor' + id);
+  let editingShare = null;
+  let editorTrigger = null;
 
   /* ── Helpers ────────────────────────────────────────────────── */
 
@@ -45,7 +52,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
    * Show a toast notification.
    * Falls back gracefully if the global showToast is unavailable.
    */
-  function showToast(message, type = 'info') {
+
+function showToast(message, type = 'info') {
     if (typeof window.showToast === 'function') {
       window.showToast(message, type);
       return;
@@ -120,7 +128,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
   /* ── Render ─────────────────────────────────────────────────── */
 
-  function renderTable(shares) {
+function renderTable(shares) {
     // Remove all rows except the empty-state row
     Array.from(tableBody.querySelectorAll('tr:not(#sharesEmptyRow)')).forEach(r => r.remove());
 
@@ -139,7 +147,6 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
       const url      = share.share_url || share.url || share.link || '';
       const created  = formatDate(share.created_at);
       const expires  = formatDate(share.expires_at);
-      const views = share.views ?? share.view_count ?? '—';
 
       const tr = document.createElement('tr');
       tr.dataset.status = status;
@@ -153,12 +160,14 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
           </div>
         </td>
         <td><span class="status-badge ${status}">${escHtml(STATUS_LABELS[status] || status)}</span></td>
-        <td><span class="share-link-value" dir="ltr" title="${escAttr(url)}">${escHtml(url || '—')}</span></td>
+        <td>${share.password_required ? 'كلمة مرور' : 'بالرابط'}</td>
         <td>${escHtml(created)}</td>
         <td>${escHtml(expires)}</td>
-        <td>${escHtml(String(views))}</td>
+        <td>${share.allow_download ? 'مسموح' : 'للمشاهدة فقط'}</td>
         <td>
           <div class="shares-actions">
+            <button class="btn btn-secondary edit-share-btn" type="button"
+              data-id="${escAttr(String(share.id))}">إدارة الرابط</button>
             <button
               class="icon-btn copy-btn"
               title="نسخ الرابط"
@@ -168,15 +177,20 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             ><svg class="av-icon" aria-hidden="true"><use href="/static/icons.svg#shares"></use></svg></button>
             <button
               class="icon-btn danger revoke-btn"
-              title="إلغاء الرابط"
-              aria-label="إلغاء الرابط"
-              data-id="${escAttr(String(share.token || share.id || ''))}"
-              ${status === 'revoked' ? 'disabled' : ''}
+              title="${status === 'revoked' ? 'حذف سجل الرابط' : 'إلغاء الرابط'}"
+              aria-label="${status === 'revoked' ? 'حذف سجل الرابط' : 'إلغاء الرابط'}"
+              data-delete-record="${status === 'revoked'}"
+              data-id="${escAttr(String(status === 'revoked' ? share.id : (share.token || share.id || '')))}"
+              
             ><svg class="av-icon" aria-hidden="true"><use href="/static/icons.svg#trash"></use></svg></button>
           </div>
         </td>
       `;
 
+      const headings = document.querySelectorAll('#sharesTable thead th');
+      tr.querySelectorAll('td').forEach((cell, index) => {
+        cell.dataset.label = headings[index]?.textContent.trim() || '';
+      });
       tableBody.appendChild(tr);
     });
 
@@ -206,7 +220,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
   /* ── Stat Counts ─────────────────────────────────────────────── */
 
-  function updateStats(counts) {
+function updateStats(counts) {
     if (counts) {
       statActive.textContent = counts.active ?? 0;
       statExpired.textContent = counts.expired ?? 0;
@@ -286,7 +300,13 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
   /* ── Row Events (copy + revoke) ──────────────────────────────── */
 
-  function bindRowEvents() {
+function bindRowEvents() {
+    tableBody.querySelectorAll('.edit-share-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const share = allShares.find(s => s.id === btn.dataset.id);
+        if (share) openEditor(share, btn);
+      });
+    });
     // Copy link buttons
     tableBody.querySelectorAll('.copy-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -305,18 +325,137 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     tableBody.querySelectorAll('.revoke-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         pendingId = btn.dataset.id;
+        deleteRecord = btn.dataset.deleteRecord === "true";
         openRevokeModal();
       });
     });
   }
 
+  function syncAccess() {
+    const protectedLink = editorForm.elements.access.value === 'password';
+    el('PasswordWrap').hidden = !protectedLink;
+    el('Password').required = protectedLink && !editingShare?.password_required;
+    if (!protectedLink) el('Password').value = '';
+    el('PasswordHint').textContent = editingShare?.password_required
+      ? 'اتركه فارغًا للإبقاء على كلمة المرور الحالية.' : 'أدخل كلمة مرور للرابط.';
+  }
+
+function openEditor(share, trigger) {
+    editingShare = share;
+    editorTrigger = trigger || document.activeElement;
+    const state = resolveStatus(share);
+    el('Name').textContent = share.target_name || 'محتوى مشترك';
+    el('Type').textContent = typeLabel(share.target_type);
+    el('Status').textContent = STATUS_LABELS[state];
+    el('Status').className = 'status-badge ' + state;
+    el('Created').textContent = 'أُنشئ في ' + formatDate(share.created_at);
+    const poster = el('Poster');
+    poster.hidden = share.target_type !== 'video';
+    if (!poster.hidden) {
+      poster.src = '/api/v1/admin/videos/' + encodeURIComponent(share.target_id) + '/poster?thumbnail=true';
+      poster.onerror = () => { poster.hidden = true; };
+    } else { poster.removeAttribute('src'); }
+    editorForm.elements.access.value = share.password_required ? 'password' : 'link';
+    el('Password').value = '';
+    el('Download').checked = !!share.allow_download;
+    el('Expiry').value = 'keep';
+    el('ExpiryHint').textContent = share.expires_at ? 'الموعد الحالي: ' + formatDate(share.expires_at) : 'الرابط الحالي دون انتهاء.';
+    const url = new URL(share.share_url, location.origin);
+    const valid = url.origin === location.origin && url.pathname.startsWith('/preview/share/');
+    el('Url').value = valid ? url.href : '';
+    el('Open').href = valid ? url.href : '#';
+    el('Open').hidden = !valid || state !== 'active';
+    el('Copy').disabled = !valid || state !== 'active';
+    el('More').hidden = state === 'revoked';
+    el('More').open = false;
+    el('Rotate').disabled = state !== 'active';
+    el('Save').disabled = state === 'revoked';
+    editorForm.querySelectorAll('input:not([readonly]), select').forEach(input => input.disabled = state === 'revoked');
+    el('Message').textContent = '';
+    syncAccess();
+    editor.showModal();
+    el('Close').focus();
+  }
+
+  function closeEditor() { if (editor.open) editor.close(); }
+  editor.addEventListener('close', () => {
+    el('Password').value = '';
+    editingShare = null;
+    if (editorTrigger?.isConnected) editorTrigger.focus();
+    editorTrigger = null;
+  });
+  el('Close').addEventListener('click', closeEditor);
+  el('Cancel').addEventListener('click', closeEditor);
+  editor.addEventListener('click', e => { if (e.target === editor) closeEditor(); });
+  editorForm.querySelectorAll('[name="access"]').forEach(input => input.addEventListener('change', syncAccess));
+
+  async function editorRequest(path, method, body) {
+    const response = await fetch(path, {
+      method, credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({}));
+      throw new Error(typeof detail.detail === 'string' ? detail.detail : 'تعذر تنفيذ الطلب');
+    }
+    return response.json();
+  }
+  editorForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!editingShare) return;
+    const payload = { allow_download: el('Download').checked, password_action: 'keep' };
+    if (editorForm.elements.access.value === 'link' && editingShare.password_required) payload.password_action = 'remove';
+    if (editorForm.elements.access.value === 'password' && el('Password').value) {
+      payload.password_action = 'set';
+      payload.password = el('Password').value;
+    }
+    const expiry = el('Expiry').value;
+    if (expiry !== 'keep') payload.expires_days = expiry === 'never' ? null : Number(expiry);
+    el('Save').disabled = true;
+    try {
+      await editorRequest('/api/v1/drive/shares/' + editingShare.id, 'PATCH', payload);
+      closeEditor();
+      await fetchShares();
+      showToast('تم حفظ إعدادات الرابط', 'success');
+    } catch (error) { el('Message').textContent = error.message; }
+    finally { el('Save').disabled = false; }
+  });
+  el('Copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(el('Url').value); showToast('تم نسخ الرابط', 'success'); }
+    catch (_) { el('Url').select(); el('Message').textContent = 'حدد الرابط وانسخه يدويًا.'; }
+  });
+  el('Rotate').addEventListener('click', async () => {
+    if (!editingShare || !confirm('سيعمل الرابط الجديد وسيتوقف الرابط القديم. هل تريد التجديد؟')) return;
+    el('Rotate').disabled = true;
+    try {
+      const result = await editorRequest('/api/v1/drive/shares/' + editingShare.id + '/rotate', 'POST');
+      editingShare.share_url = result.share_url;
+      el('Url').value = new URL(result.share_url, location.origin).href;
+      el('Open').href = el('Url').value;
+      el('Message').textContent = 'تم تجديد الرابط. انسخ الرابط الجديد لمشاركته.';
+      await fetchShares();
+    } catch (error) { el('Message').textContent = error.message; }
+    finally { el('Rotate').disabled = false; }
+  });
+  el('Revoke').addEventListener('click', () => {
+    if (!editingShare) return;
+    const id = editingShare.id;
+    closeEditor();
+    pendingId = id;
+    deleteRecord = false;
+    openRevokeModal();
+  });
+
   /* ── Revoke Modal ────────────────────────────────────────────── */
 
-  function openRevokeModal() {
+function openRevokeModal() {
     modalReturnFocus = document.activeElement;
     revokeModal.removeAttribute('hidden');
     revokeConfirm.disabled = false;
-    revokeConfirm.textContent = window.AVi18n.t('تأكيد الإلغاء');
+    document.getElementById('revokeModalTitle').textContent = window.AVi18n.t(deleteRecord ? 'حذف سجل الرابط' : 'تأكيد الإلغاء');
+    revokeModal.querySelector('.modal-body p').textContent = window.AVi18n.t(deleteRecord ? 'سيُحذف سجل المشاركة الملغاة نهائيًا. سيبقى الفيديو الأصلي محفوظًا.' : 'هل أنت متأكد أنك تريد إلغاء هذا الرابط؟ لن يتمكن أحد من الوصول إليه بعد الآن.');
+    revokeConfirm.textContent = window.AVi18n.t(deleteRecord ? 'تأكيد الحذف' : 'تأكيد الإلغاء');
     document.addEventListener('keydown', onEscClose);
     revokeClose.focus();
   }
@@ -365,11 +504,11 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     if (!pendingId) return;
 
     revokeConfirm.disabled = true;
-    revokeConfirm.textContent = window.AVi18n.t('جاري الإلغاء…');
+    revokeConfirm.textContent = window.AVi18n.t(deleteRecord ? 'جارٍ الحذف…' : 'جاري الإلغاء…');
 
     try {
-      const res = await fetch(`/api/v1/drive/shares/${pendingId}/revoke`, {
-        method: 'PATCH',
+      const res = await fetch(`/api/v1/drive/shares/${pendingId}/${deleteRecord ? "record" : "revoke"}`, {
+        method: deleteRecord ? 'DELETE' : 'PATCH',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
         credentials: 'same-origin',
       });
@@ -377,11 +516,11 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
       await fetchShares();
-      showToast(window.AVi18n.t('تم إلغاء الرابط بنجاح'), 'success');
+      showToast(window.AVi18n.t(deleteRecord ? 'تم حذف سجل الرابط' : 'تم إلغاء الرابط بنجاح'), 'success');
       closeRevokeModal();
     } catch (err) {
       console.error('[admin_shares] revoke error:', err);
-      showToast(window.AVi18n.t('فشل إلغاء الرابط، حاول مجدداً'), 'error');
+      showToast(window.AVi18n.t(deleteRecord ? 'تعذر حذف سجل الرابط' : 'فشل إلغاء الرابط، حاول مجدداً'), 'error');
       revokeConfirm.disabled = false;
       revokeConfirm.textContent = window.AVi18n.t('تأكيد الإلغاء');
     }
@@ -389,7 +528,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
   /* ── Data Fetch ──────────────────────────────────────────────── */
 
-  async function fetchShares() {
+async function fetchShares() {
     try {
       const params = new URLSearchParams({ page: String(currentPage), limit: String(pageSize), sort: sortBy, direction: sortDirection });
       if (activeTab !== 'all') params.set('status', activeTab);
@@ -425,4 +564,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
   /* ── Init ────────────────────────────────────────────────────── */
   fetchShares();
 
+
+
 })();
+

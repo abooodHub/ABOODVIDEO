@@ -4,6 +4,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const grid = document.getElementById('series-grid');
     const loading = document.getElementById('series-loading');
     const feedback = document.getElementById('series-feedback');
+    const search = document.getElementById('series-index-search');
+    const status = document.getElementById('series-index-status');
+    let all = [];
+    function filter() {
+        const term = search.value.trim().toLocaleLowerCase();
+        const items = all.filter(s => s.name.toLocaleLowerCase().includes(term)
+            && (!status.value || (status.value === 'ready' ? s.ready_count > 0 : s.processing_count > 0)));
+        const visible = new Set(items.map(s => s.name));
+        document.getElementById('series-index-count').textContent = items.length + ' من ' + all.length;
+        [...grid.querySelectorAll('.series-card')].forEach(card => {
+            card.hidden = !visible.has(card.dataset.name);
+        });
+    }
+    search.addEventListener('input', filter); status.addEventListener('change', filter);
 
     const fmtBytes = (bytes) => {
         if (!bytes) return '0 B';
@@ -32,8 +46,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 grid.classList.remove('hidden');
                 return;
             }
+            all = series;
             grid.replaceChildren(...series.map(s => {
                 const card = el('a', '', ['series-card']);
+                card.dataset.name = s.name;
                 card.href = '/admin/series/detail?s=' + encodeURIComponent(s.name);
                 const head = el('div', '', ['series-card-header']);
                 head.append(
@@ -55,6 +71,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return card;
             }));
             grid.classList.remove('hidden');
+            filter();
         } catch (_) {
             loading.classList.add('hidden');
             feedback.textContent = window.AVi18n.t('تعذر تحميل المسلسلات — أعد المحاولة.');

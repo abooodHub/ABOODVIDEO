@@ -366,6 +366,8 @@ async def _register_archive(
             source_resolution_height=inspection.height,
             source_codec=inspection.video_codec,
             source_path=media_prefix + inspection.entrypoint,
+            source_sha256=inspection.sha256,
+            source_fingerprint_kind="hls_bundle_sha256" if inspection.media_type == "hls" else "file_sha256",
             visibility=VideoVisibility.PRIVATE,
             share_id=share_id,
             share_revoked=False,
@@ -738,6 +740,7 @@ async def _register_mkv(source: Path, request: Request, current_user: User, db: 
         id=video_id, user_id=current_user.id, title=Path(filename).stem[:255] or "MKV archive",
         status=VideoStatus.READY, source_filename=Path(filename).name, source_size_bytes=target.stat().st_size,
         source_path=media_prefix + safe_name, visibility=VideoVisibility.PRIVATE, share_id=None,
+        source_sha256=sha, source_fingerprint_kind="file_sha256",
         share_revoked=False, active_generation_id=generation_id, transcode_progress_percent=100.0,
         is_test_content=False,
     )
@@ -769,6 +772,9 @@ async def download_ready_file(
     video = await db.scalar(select(Video).where(Video.id == video_id, Video.status == VideoStatus.READY))
     if not video or (video.user_id != current_user.id and current_user.role not in (UserRole.OWNER, UserRole.ADMIN)):
         raise HTTPException(404, "Ready file not found")
+    from app.services.drive_service import DriveService
+    if not await DriveService.get_effective_download_policy(db, video):
+        raise HTTPException(403, "Download disabled by policy")
     if not video.source_path.lower().endswith(".mkv"):
         raise HTTPException(404, "This video does not have an MKV download")
     base = Path(settings.STORAGE_VIDEOS_PATH).resolve(strict=True)

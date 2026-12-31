@@ -1,0 +1,28 @@
+            <section class="series-quality-panel" aria-labelledby="series-quality-title">
+              <div><h2 id="series-quality-title">جودات المشاهدة للعمل</h2>
+              <p>عطّل جودة في جميع حلقات العمل. تبقى الملفات محفوظة ويمكن إعادة تفعيلها لاحقًا.</p></div>
+              <form id="series-quality-form">
+                <div id="series-quality-options" class="series-quality-options"></div>
+                <div class="series-quality-estimate" aria-live="polite">
+                  <span>حجم ملفات الجودات المحددة</span><strong id="series-quality-total">—</strong>
+                  <small id="series-quality-estimate-note">التعطيل وحده لا يحرر مساحة. هذا تقدير للمساحة المحتملة عند حذف الملفات.</small>
+                </div>
+                <p id="series-quality-status" role="status" aria-live="polite"></p>
+                <div class="series-quality-actions">
+                  <button class="btn btn-primary" type="submit" id="series-quality-save" disabled>حفظ التعطيل</button>
+                  <button class="btn btn-danger" type="button" id="series-quality-delete" disabled>حذف ملفات الجودات المحددة</button>
+                </div>
+              </form>
+            </section>
+            <dialog class="quality-confirm-dialog" id="qualityConfirmDialog" aria-labelledby="qualityConfirmTitle">
+              <form method="dialog">
+                <h2 id="qualityConfirmTitle">تأكيد حذف ملفات الجودة</h2>
+                <p id="qualityConfirmSummary"></p>
+                <p>الحذف نهائي. لاستكمال العملية اكتب «حذف».</p>
+                <label>تأكيد الحذف <input class="input" id="qualityConfirmInput" autocomplete="off"></label>
+                <div class="series-quality-actions">
+                  <button type="button" class="btn btn-danger" id="qualityConfirmSubmit" disabled>حذف الملفات نهائيًا</button>
+                  <button class="btn btn-secondary" value="cancel">إلغاء</button>
+                </div>
+              </form>
+            </dialog>

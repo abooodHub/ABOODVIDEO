@@ -3,11 +3,12 @@
 {% block topbar_title %}التحليلات والترافيك{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="/static/css/admin_analytics.css?v=metrics-3">
+<link rel="stylesheet" href="/static/css/admin_analytics.css?v=map5">
 <link rel="stylesheet" href="/static/vendor/jsvectormap/jsvectormap.min.css?v=m6-admin-platform-20261016-fix2">
 {% endblock %}
 
 {% block content %}
+
 <div class="analytics-header">
     <div>
         <h1 class="page-title">التحليلات والمراقبة المباشرة</h1>
@@ -29,16 +30,7 @@
 </div>
 
 <!-- KPI Cards Grid -->
-<section class="pulse-panel">
-    <div class="panel-header"><h2 class="panel-title">المراقبة المباشرة</h2><span id="live-state" role="status">—</span></div>
-    <div class="pulse-values">
-        <div><span>جلسات نشطة</span><strong id="live-sessions">—</strong><small>آخر 45 ثانية</small></div>
-        <div><span>زوار نشطون تقريبًا</span><strong id="live-visitors">—</strong><small>آخر 45 ثانية</small></div>
-        <div><span>معدل نقل البث</span><strong id="live-rate" dir="ltr">—</strong><small>متوسط 30 ثانية</small></div>
-        <div><span>متوسط وقت المشاهدة</span><strong id="avg-time" dir="ltr">—</strong><small>حسب الفترة</small></div>
-    </div>
-</section>
-<div class="analytics-kpi-grid">
+<div class="v3-section-workspace" data-v3-tabs><div class="v3-section-nav" role="tablist" aria-label="أقسام التحليلات"><button type="button" role="tab" id="analytics-tab-overview" aria-controls="analytics-pane-overview" aria-selected="true" data-v3-tab="overview">نظرة عامة</button><button type="button" role="tab" id="analytics-tab-quality" aria-controls="analytics-pane-quality" aria-selected="false" data-v3-tab="quality">جودة التشغيل</button><button type="button" role="tab" id="analytics-tab-audience" aria-controls="analytics-pane-audience" aria-selected="false" data-v3-tab="audience">الجمهور والشبكة</button><button type="button" role="tab" id="analytics-tab-content" aria-controls="analytics-pane-content" aria-selected="false" data-v3-tab="content">أداء المحتوى</button></div><div class="v3-section-body"><div id="analytics-pane-overview" role="tabpanel" aria-labelledby="analytics-tab-overview" data-v3-pane="overview"><div class="analytics-kpi-grid">
     <div class="kpi-card">
         <div class="kpi-icon kpi-icon-views">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -84,6 +76,30 @@
     </div>
 </div>
 
+<section class="analytics-panel-card geo-analytics-card" aria-labelledby="geo-map-title">
+    <div class="panel-header">
+        <div>
+            <h2 class="panel-title" id="geo-map-title">خريطة المشاهدات والحجب الجغرافي</h2>
+            <p class="panel-desc">الموقع التقريبي حسب الدولة من ترويسة Cloudflare الموثوقة. لا تُحفظ عناوين IP.</p>
+        </div>
+        <span class="panel-badge" id="geo-map-count">جارٍ التحميل</span>
+    </div>
+    <div id="country-bars"></div>
+    <div class="geo-map-layout">
+        <div id="geo-world-map" role="img" aria-label="خريطة عالمية لتوزيع المشاهدات حسب الدولة"></div>
+        <p class="geo-map-caption">تُدار سياسة حجب الدول من الإعدادات والحماية.</p>
+    </div>
+    <p class="geo-no-data hidden" id="geo-map-empty">لا توجد بيانات دول مسجلة لهذه الفترة بعد. ستبدأ الإحصاءات الجديدة بعد تفعيل تمرير CF-IPCountry عبر Nginx.</p>
+</section>
+<section class="pulse-panel">
+    <div class="panel-header"><h2 class="panel-title">المراقبة المباشرة</h2><span id="live-state" role="status">—</span></div>
+    <div class="pulse-values">
+        <div><span>جلسات نشطة</span><strong id="live-sessions">—</strong><small>آخر 45 ثانية</small></div>
+        <div><span>زوار نشطون تقريبًا</span><strong id="live-visitors">—</strong><small>آخر 45 ثانية</small></div>
+        <div><span>معدل نقل البث</span><strong id="live-rate" dir="ltr">—</strong><small>متوسط 30 ثانية</small></div>
+        <div><span>متوسط وقت المشاهدة</span><strong id="avg-time" dir="ltr">—</strong><small>حسب الفترة</small></div>
+    </div>
+</section>
 <div class="analytics-panels-row trend-row">
     <section class="analytics-panel-card">
         <div class="panel-header"><h2 class="panel-title">تطور المشاهدات والنقل</h2>
@@ -96,10 +112,44 @@
     </section>
     <section class="analytics-panel-card">
         <h2 class="panel-title">الأكثر مشاهدة الآن</h2><div id="live-videos"></div>
-        <h2 class="panel-title">أجهزة المشاهدة</h2><div id="device-bars"></div>
+        
     </section>
 </div>
-<!-- Visual Breakdowns: Qualities & External Embedding Sites -->
+
+</div><div id="analytics-pane-quality" role="tabpanel" aria-labelledby="analytics-tab-quality" data-v3-pane="quality"><section class="analytics-panel-card full-width" aria-labelledby="playback-insights-title">
+    <h2 class="panel-title" id="playback-insights-title">مؤشرات تجربة المشاهدة</h2>
+    <p class="panel-desc">قياسات المتصفح التقريبية خلال آخر 30 يومًا كحد أقصى. لا تستخدم للفوترة.</p>
+    <div class="pulse-values">
+        <div><span>متوسط بدء التشغيل</span><strong id="insight-start">—</strong></div>
+        <div><span>متوسط تبديل الجودة</span><strong id="insight-switch">—</strong></div>
+        <div><span>نسبة التقطيع</span><strong id="insight-stall">—</strong></div>
+        <div><span>أخطاء التشغيل</span><strong id="insight-errors">—</strong></div>
+    </div>
+    <h3>نقل البيانات حسب الجودة</h3><div id="insight-quality-bytes"></div>
+    <p id="insight-status" role="status"></p>
+</section><section class="pulse-panel" id="monitor-panel">
+    <div class="panel-header"><h2 class="panel-title">جودة التشغيل · آخر 24 ساعة</h2><span id="monitor-state" role="status">—</span></div>
+    <div class="pulse-values">
+        <div><span>متوسط بدء التشغيل</span><strong id="monitor-start">—</strong></div>
+        <div><span>نسبة التقطيع</span><strong id="monitor-stall">—</strong></div>
+        <div><span>أخطاء التشغيل</span><strong id="monitor-errors">—</strong></div>
+    </div>
+    <p id="monitor-issues"></p>
+    <details><summary>الفيديوهات والمناطق المتأثرة خلال 24 ساعة</summary><div id="monitor-rank"></div></details>
+    <details><summary>إعدادات التنبيهات والتقارير</summary>
+        <form id="monitor-form">
+            <p><label><input type="checkbox" name="enabled"> تفعيل إرسال التنبيهات والتقارير اليومية والأسبوعية</label></p>
+            <p><label>حد امتلاء التخزين % <input name="disk_percent" type="number" min="50" max="99" required></label></p>
+            <p><label>حد التقطيع % <input name="stall_percent" type="number" min="1" max="100" required></label></p>
+            <p><label>الحد الأدنى للعينات <input name="min_samples" type="number" min="1" max="1000" required></label></p>
+            <p><label>رمز بوت Telegram <input name="telegram_token" type="password" autocomplete="new-password" placeholder="اتركه فارغًا للاحتفاظ"></label></p>
+            <p><label>معرف محادثة Telegram <input name="telegram_chat" autocomplete="off"></label></p>
+            <p><label>رابط Discord Webhook <input name="discord_url" type="password" autocomplete="new-password" placeholder="اتركه فارغًا للاحتفاظ"></label></p>
+            <button class="btn btn-secondary" type="submit">حفظ</button>
+            <button class="btn btn-secondary" type="button" id="monitor-test">إرسال اختبار بالإعدادات المحفوظة</button>
+        </form>
+    </details>
+</section><!-- Visual Breakdowns: Qualities & External Embedding Sites -->
 <div class="analytics-panels-row">
     <!-- Quality Distribution Card -->
     <div class="analytics-panel-card">
@@ -130,23 +180,48 @@
     </div>
 </div>
 
-<section class="analytics-panel-card geo-analytics-card" aria-labelledby="geo-map-title">
-    <div class="panel-header">
-        <div>
-            <h2 class="panel-title" id="geo-map-title">خريطة المشاهدات والحجب الجغرافي</h2>
-            <p class="panel-desc">الموقع التقريبي حسب الدولة من ترويسة Cloudflare الموثوقة. لا تُحفظ عناوين IP.</p>
-        </div>
-        <span class="panel-badge" id="geo-map-count">جارٍ التحميل</span>
+</div><div id="analytics-pane-audience" role="tabpanel" aria-labelledby="analytics-tab-audience" data-v3-pane="audience">
+<section class="analytics-panel-card"><h2 class="panel-title">أجهزة المشاهدة</h2><p class="panel-desc">الجلسات حسب نوع الجهاز خلال الفترة المحددة.</p><div id="device-bars"></div></section>
+<section class="analytics-panel-card full-width" aria-labelledby="dimensions-title">
+    <h2 class="panel-title" id="dimensions-title">تقرير البلد والجهاز والجودة</h2>
+    <p class="panel-desc">الجلسات والمشاهدات ونقل البيانات حسب آخر جودة مسجلة لكل جلسة.</p>
+    <div class="analytics-series-filters">
+      <label>رمز البلد <input id="dimensions-country" class="input" maxlength="2" dir="ltr" placeholder="SA"></label>
+      <label>نوع الجهاز <select id="dimensions-device" class="input"><option value="">كل الأجهزة</option>
+        {% for value, label in [('desktop','حاسوب'),('mobile','جوال'),('tablet','جهاز لوحي'),('tv','تلفاز'),('other','أخرى')] %}<option value="{{ value }}">{{ _(label) }}</option>{% endfor %}</select></label>
+      <label>الجودة <select id="dimensions-quality" class="input"><option value="">كل الجودات</option>
+        {% for q in ['360p','480p','720p','1080p','1440p','2160p'] %}<option value="{{ q }}">{{ q }}</option>{% endfor %}</select></label>
+      <button type="button" id="dimensions-refresh" class="btn btn-secondary">تحديث التقرير</button>
     </div>
-    <div id="country-bars"></div>
-    <div class="geo-map-layout">
-        <div id="geo-world-map" role="img" aria-label="خريطة عالمية لتوزيع المشاهدات حسب الدولة"></div>
-        <p class="geo-map-caption">تُدار سياسة حجب الدول من الإعدادات والحماية.</p>
-    </div>
-    <p class="geo-no-data hidden" id="geo-map-empty">لا توجد بيانات دول مسجلة لهذه الفترة بعد. ستبدأ الإحصاءات الجديدة بعد تفعيل تمرير CF-IPCountry عبر Nginx.</p>
+    <div class="table-responsive"><table class="data-table"><thead><tr><th>البلد</th><th>الجهاز</th><th>الجودة</th><th>الجلسات</th><th>المشاهدات</th><th>الزوار</th><th>نقل البيانات</th></tr></thead>
+    <tbody id="dimensions-body"></tbody></table></div>
+    <div class="panel-header"><button type="button" class="btn btn-secondary" id="dimensions-prev" disabled>السابق</button>
+      <span id="dimensions-status" role="status"></span><button type="button" class="btn btn-secondary" id="dimensions-next" disabled>التالي</button></div>
 </section>
 
-<!-- Videos & Episodes Detailed Table -->
+</div><div id="analytics-pane-content" role="tabpanel" aria-labelledby="analytics-tab-content" data-v3-pane="content"><!-- Videos & Episodes Detailed Table -->
+<section class="analytics-panel-card full-width" aria-labelledby="series-analytics-title">
+    <div class="panel-header">
+        <h2 class="panel-title" id="series-analytics-title">إحصائيات المسلسلات</h2>
+        <select id="series-ranking" class="form-select" aria-label="ترتيب المسلسلات">
+            <option value="views">المشاهدات</option><option value="traffic">حجم النقل</option><option value="visitors">الزوار</option>
+        </select>
+    </div>
+    <p class="panel-desc">حسب الفترة المحددة. توزيع الجودة مبني على آخر جودة مسجلة لكل جلسة.</p>
+    <div class="analytics-series-filters">
+      <label>بحث المسلسل <input id="series-analytics-search" class="input" type="search" maxlength="100" placeholder="اسم المسلسل"></label>
+      <label>الجودة <select id="series-analytics-quality" class="input"><option value="">كل الجودات</option>
+        {% for q in ['360p','480p','720p','1080p','1440p','2160p'] %}<option value="{{ q }}">{{ q }}</option>{% endfor %}
+      </select></label>
+    </div>
+    <div class="table-responsive"><table class="data-table">
+        <thead><tr><th>المسلسل</th><th>المشاهدات</th><th>الزوار</th><th>حجم النقل</th><th>الجودات المسجلة</th></tr></thead>
+        <tbody id="analytics-series-body"><tr><td colspan="5">جارٍ التحميل…</td></tr></tbody>
+    </table></div>
+    <div class="panel-header"><button type="button" class="btn btn-secondary" id="series-prev" disabled>السابق</button>
+        <span id="series-page" aria-live="polite"></span>
+        <button type="button" class="btn btn-secondary" id="series-next" disabled>التالي</button></div>
+</section>
 <div class="analytics-panel-card full-width">
     <div class="panel-header">
         <h2 class="panel-title">أعلى 15 فيديو خلال الفترة</h2>
@@ -175,12 +250,17 @@
     </div>
 </div>
 
+</div></div></div>
 <!-- Toast for Quick Copy -->
 <div id="analytics-toast" class="toast-popup hidden">تم نسخ كود التضمين بنجاح!</div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/admin_analytics.js?v=metrics-2"></script>
+<script src="/static/js/analytics-dimensions.js?v=1" defer></script>
+<script src="/static/js/admin_monitoring.js?v=2"></script>
+<script src="/static/js/admin_analytics_core.js?v=1"></script>
+<script src="/static/js/admin_analytics.js?v=series-filters-2"></script>
 <script src="/static/vendor/jsvectormap/jsvectormap.min.js?v=m6-admin-platform-20261016-fix2"></script>
 <script src="/static/vendor/jsvectormap/world.js?v=m6-admin-platform-20261016-fix2"></script>
 {% endblock %}
+

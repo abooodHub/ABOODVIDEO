@@ -1,0 +1,4 @@
+<nav class="abv-library-tabs" aria-label="مكتبة المحتوى">
+<a href="/admin/videos" id="library-files" {% if page_id == 'content' %}aria-current="page"{% endif %}>مكتبة المحتوى</a>
+{% if page_id == 'content' %}<button type="button" id="btnQuickTrash">سلة المحذوفات <span class="is-hidden" id="trashCountBadge"></span></button>{% else %}<a href="/admin/videos?filter=trash">سلة المحذوفات</a>{% endif %}
+</nav>

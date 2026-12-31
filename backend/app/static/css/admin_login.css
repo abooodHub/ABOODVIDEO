@@ -278,3 +278,5 @@ body.login-body {
   color: var(--text-muted);
   margin-top: 8px;
 }
+
+#factor-group[hidden] { display: none !important; }

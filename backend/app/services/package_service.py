@@ -14,6 +14,8 @@ from sqlalchemy import select, update, func, case
 from sqlalchemy.ext.asyncio import AsyncSession
 from redis import Redis
 from rq import Queue
+from rq.job import Job
+from rq.exceptions import NoSuchJobError
 
 from app.core.config import settings
 from app.core.exceptions import AboodVideoException, StorageException
@@ -39,6 +41,7 @@ from app.schemas.package import (
 )
 from app.utils.file_io import file_io, is_storage_capacity_error
 from app.utils.disk import check_package_storage_admission
+from app.services.archive_safety import BoundedTarInfo
 
 ALLOWED_EXTENSIONS = {
     ".m3u8",
@@ -130,6 +133,36 @@ class PackageStorageCleanup:
 
 class PackageService:
     @staticmethod
+    async def ensure_verification_job(session_id: uuid.UUID) -> None:
+        """Retry dispatch safely when the database was committed before Redis failed."""
+        job_id = f"pkg_verify_{session_id}"
+
+        def dispatch():
+            connection = Redis.from_url(settings.REDIS_QUEUE_URL)
+            with connection.lock(f"dispatch:{job_id}", timeout=30, blocking_timeout=3):
+                try:
+                    existing = Job.fetch(job_id, connection=connection)
+                    state = existing.get_status()
+                    if getattr(state, "value", state) in {"queued", "started", "deferred", "scheduled"}:
+                        return
+                except NoSuchJobError:
+                    pass
+                Queue("transcode", connection=connection).enqueue(
+                    "app.workers.package_worker.verify_and_promote_package",
+                    str(session_id), job_id=job_id, job_timeout=3600, result_ttl=86400,
+                )
+
+        try:
+            await file_io(dispatch)
+        except Exception as exc:
+            logger.exception("Failed to dispatch verification job %s", job_id)
+            raise AboodVideoException(
+                message="Failed to dispatch verification worker queue. Retry finalize.",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                details={"session_id": str(session_id), "job_id": job_id, "retry_after_seconds": 5},
+            ) from exc
+
+    @staticmethod
     def validate_archive_member(name: str, *, is_regular_file: bool, size: int) -> str:
         """Return a normalized safe tar path or reject links, traversal and oversized metadata."""
         from pathlib import PurePosixPath
@@ -193,6 +226,8 @@ class PackageService:
         session = (await db.execute(select(PackageUploadSession).where(PackageUploadSession.id == session_id).with_for_update())).scalar_one_or_none()
         if not session or session.created_by_key_id != api_key.id:
             raise AboodVideoException("Package session not found or access denied.", status_code=status.HTTP_404_NOT_FOUND)
+        if session.status not in (PackageSessionStatus.INITIALIZED.value, PackageSessionStatus.UPLOADING.value):
+            raise AboodVideoException("Package session no longer accepts archive chunks.", status_code=status.HTTP_409_CONFLICT)
         sidecar = cls._archive_sidecar(session)
         if not sidecar.is_file():
             raise AboodVideoException("Initialize the archive before sending chunks.", status_code=status.HTTP_409_CONFLICT)
@@ -226,8 +261,48 @@ class PackageService:
 
     @classmethod
     async def finalize_package_archive(cls, db: AsyncSession, session_id: uuid.UUID, api_key: ApiKey) -> Dict[str, Any]:
+        """Queue archive extraction and verification without holding an HTTP request open."""
+        import json
+        session = (await db.execute(
+            select(PackageUploadSession).where(PackageUploadSession.id == session_id).with_for_update()
+        )).scalar_one_or_none()
+        if not session or session.created_by_key_id != api_key.id:
+            raise AboodVideoException("Package session not found or access denied.", status_code=status.HTTP_404_NOT_FOUND)
+        if session.status in (
+            PackageSessionStatus.UPLOADED.value,
+            PackageSessionStatus.QUEUED_FOR_VERIFICATION.value,
+            PackageSessionStatus.VERIFYING.value,
+            PackageSessionStatus.PROMOTING.value,
+            PackageSessionStatus.READY.value,
+        ):
+            if session.status == PackageSessionStatus.QUEUED_FOR_VERIFICATION.value and session.verification_started_at is None:
+                await cls.ensure_verification_job(session_id)
+            return {"status": session.status, "idempotent": True}
+        if session.status not in (PackageSessionStatus.INITIALIZED.value, PackageSessionStatus.UPLOADING.value):
+            raise AboodVideoException("Package session cannot be finalized.", status_code=status.HTTP_409_CONFLICT)
+        sidecar = cls._archive_sidecar(session)
+        archive = Path(session.staging_path) / ".package.tar.part"
+        if not sidecar.is_file() or not archive.is_file():
+            raise AboodVideoException("Archive upload is incomplete.", status_code=status.HTTP_409_CONFLICT)
+        metadata = json.loads(sidecar.read_text("utf-8"))
+        if archive.stat().st_size != int(metadata["size"]):
+            raise AboodVideoException("Archive byte count is incomplete.", status_code=status.HTTP_409_CONFLICT)
+        job_id = f"pkg_verify_{session.id}"
+        session.status = PackageSessionStatus.QUEUED_FOR_VERIFICATION.value
+        session.verification_job_id = job_id
+        session.verification_enqueued_at = utc_now()
+        session.finalize_attempts += 1
+        await db.commit()
+        await cls.ensure_verification_job(session_id)
+        # HTTP 200 is required by older Studio clients. They then call /finalize
+        # and poll the same session until READY.
+        return {"status": PackageSessionStatus.QUEUED_FOR_VERIFICATION.value, "job_id": job_id}
+
+    @classmethod
+    async def extract_package_archive(cls, db: AsyncSession, session_id: uuid.UUID, api_key: ApiKey) -> Dict[str, Any]:
+        """Run only in the background worker. Keep HTTP finalization lock-free."""
         import json, tarfile, tempfile
-        session = (await db.execute(select(PackageUploadSession).where(PackageUploadSession.id == session_id).with_for_update())).scalar_one_or_none()
+        session = (await db.execute(select(PackageUploadSession).where(PackageUploadSession.id == session_id))).scalar_one_or_none()
         if not session or session.created_by_key_id != api_key.id:
             raise AboodVideoException("Package session not found or access denied.", status_code=status.HTTP_404_NOT_FOUND)
         if session.status == PackageSessionStatus.UPLOADED.value:
@@ -252,13 +327,12 @@ class PackageService:
             extract = Path(tempfile.mkdtemp(prefix=".extract-", dir=staging))
             seen = set()
             try:
-                with tarfile.open(archive, mode="r:") as tar:
-                    members = tar.getmembers()
-                    if len(members) > settings.MAX_PACKAGE_FILES + 2:
-                        raise AboodVideoException("Archive contains too many entries.", status_code=status.HTTP_400_BAD_REQUEST)
+                with tarfile.open(archive, mode="r:", tarinfo=BoundedTarInfo) as tar:
                     total_size = 0
-                    for member in members:
-                        rel = cls.validate_archive_member(member.name, is_regular_file=member.isfile(), size=member.size)
+                    for member in tar:
+                        if len(seen) >= settings.MAX_PACKAGE_FILES + 2:
+                            raise AboodVideoException("Archive contains too many entries.", status_code=status.HTTP_400_BAD_REQUEST)
+                        rel = cls.validate_archive_member(member.name, is_regular_file=member.isfile() and member.sparse is None, size=member.size)
                         if rel in seen:
                             raise AboodVideoException("Archive contains an unsafe or duplicate path.", status_code=status.HTTP_400_BAD_REQUEST)
                         seen.add(rel)
@@ -314,7 +388,8 @@ class PackageService:
             pkg_file.received_bytes = pkg_file.expected_size
             pkg_file.verified_at = utc_now()
         session.completed_bytes = session.total_bytes
-        session.status = PackageSessionStatus.UPLOADED.value
+        # The worker owns the session while extracting and verifying.
+        session.status = PackageSessionStatus.VERIFYING.value
         await db.commit()
         await file_io(archive.unlink, missing_ok=True)
         await file_io(sidecar.unlink, missing_ok=True)
@@ -914,6 +989,8 @@ class PackageService:
             PackageSessionStatus.PROMOTING.value,
             PackageSessionStatus.READY.value,
         ):
+            if session.status == PackageSessionStatus.QUEUED_FOR_VERIFICATION.value and session.verification_started_at is None:
+                await cls.ensure_verification_job(session_id)
             return PackageFinalizeResponse(
                 package_id=session.id,
                 status=session.status,
@@ -944,28 +1021,7 @@ class PackageService:
         session.finalize_attempts += 1
         await db.commit()
 
-        # Enqueue verification in RQ worker
-        try:
-            import warnings
-            with warnings.catch_warnings():
-                warnings.filterwarnings("ignore", category=DeprecationWarning)
-                redis_conn = Redis.from_url(settings.REDIS_QUEUE_URL)
-                q = Queue("transcode", connection=redis_conn)
-                q.enqueue(
-                    "app.workers.package_worker.verify_and_promote_package",
-                    str(session.id),
-                    job_id=job_id,
-                    job_timeout=3600,
-                    result_ttl=86400,
-                )
-            logger.info(f"Enqueued package verification job {job_id} for package {session.id}")
-        except Exception as e:
-            logger.critical(f"Failed to enqueue RQ verification job {job_id}: {e}")
-            raise AboodVideoException(
-                message="Failed to dispatch verification worker queue. Package state preserved; please retry finalize.",
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                details={"session_id": str(session.id), "job_id": job_id, "retry_after_seconds": 5},
-            )
+        await cls.ensure_verification_job(session_id)
 
         return PackageFinalizeResponse(
             package_id=session.id,

@@ -2,7 +2,7 @@
 from typing import Literal
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, File, Form
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -121,17 +121,26 @@ async def read_playback_quality(response: Response, db: AsyncSession = Depends(g
     """Quality visibility policy enforced on every HLS playlist and asset request."""
     response.headers["Cache-Control"] = "no-store"
     row = await db.get(SystemSetting, PLAYBACK_SETTING_KEY)
-    try:
-        configured = json.loads(row.value) if row else list(QUALITY_ORDER)
-        enabled = [q for q in QUALITY_ORDER if q in configured]
-        if not enabled:
-            enabled = list(QUALITY_ORDER)
-    except (TypeError, ValueError):
-        enabled = list(QUALITY_ORDER)
-    if not settings.ENABLE_4K_TRANSCODING:
-        enabled = [q for q in enabled if q != "2160p"]
-    available = [q for q in QUALITY_ORDER if settings.ENABLE_4K_TRANSCODING or q != "2160p"]
-    return {"enabled_qualities": enabled, "available_qualities": available}
+    from app.api.v1.playback import _parse_viewer_quality_policy
+    configured = _parse_viewer_quality_policy(row.value if row else None)
+    return {"enabled_qualities": [q for q in QUALITY_ORDER if q in configured],
+            "available_qualities": list(QUALITY_ORDER)}
+
+
+@router.get("/playback/conflicts")
+async def playback_policy_conflicts(response: Response, db: AsyncSession = Depends(get_db)):
+    """Report active plan qualities blocked by the global playback policy."""
+    from sqlalchemy import select
+    from app.models.subscription import SubscriptionPlan
+    from app.api.v1.playback import _parse_viewer_quality_policy
+    response.headers["Cache-Control"] = "no-store"
+    row = await db.get(SystemSetting, PLAYBACK_SETTING_KEY)
+    allowed = _parse_viewer_quality_policy(row.value if row else None)
+    plans = (await db.scalars(select(SubscriptionPlan).where(SubscriptionPlan.is_active.is_(True)))).all()
+    conflicts = [{"plan": plan.code, "qualities": [q for q in QUALITY_ORDER
+                  if q in (plan.allowed_qualities or []) and q not in allowed]}
+                 for plan in plans]
+    return {"conflicts": [item for item in conflicts if item["qualities"]]}
 
 
 @router.put("/playback")
@@ -141,8 +150,6 @@ async def update_playback_quality(payload: PlaybackQualityPayload, response: Res
     response.headers["Cache-Control"] = "no-store"
     if len(payload.enabled_qualities) != len(set(payload.enabled_qualities)):
         raise HTTPException(status_code=422, detail="Duplicate rendition")
-    if "2160p" in payload.enabled_qualities and not settings.ENABLE_4K_TRANSCODING:
-        raise HTTPException(status_code=422, detail="4K is disabled by deployment policy")
     value = json.dumps([q for q in QUALITY_ORDER if q in payload.enabled_qualities])
     row = await db.get(SystemSetting, PLAYBACK_SETTING_KEY)
     if row is None:
@@ -154,3 +161,351 @@ async def update_playback_quality(payload: PlaybackQualityPayload, response: Res
     await db.commit()
     await invalidate_all_playback_authz(redis_conn)
     return {"enabled_qualities": json.loads(value)}
+
+# Per-series viewer policy. Rendition files remain available for restoration.
+from fastapi import Query
+from sqlalchemy import select, func
+from app.models.video import Video, VideoRendition
+from app.services.series_quality import series_quality_key, parse_disabled
+
+class SeriesQualityPayload(BaseModel):
+    disabled_qualities: list[Quality]
+
+async def series_quality_info(db, name):
+    count = await db.scalar(select(func.count(Video.id)).where(
+        Video.series_name == name, Video.trashed_at.is_(None)))
+    if not count:
+        raise HTTPException(404, "Series not found")
+    rows = (await db.execute(select(VideoRendition.quality_label, VideoRendition.size_bytes,
+            VideoRendition.playlist_path, Video.id, Video.active_generation_id, Video.source_fingerprint_kind)
+        .join(Video, Video.id == VideoRendition.video_id)
+        .where(Video.series_name == name, Video.trashed_at.is_(None),
+               VideoRendition.is_ready.is_(True)))).all()
+    counts, sizes, unknown = {}, {}, {}
+    for quality, size, path, video_id, generation, fingerprint in rows:
+        if quality not in QUALITY_ORDER:
+            continue
+        counts[quality] = counts.get(quality, 0) + 1
+        # Imported HLS can store the entire bundle size on every rendition.
+        # Only count separately recorded sizes for a dedicated active quality directory.
+        expected = f"generations/{generation}/{quality}/index.m3u8"
+        normalized = (path or "").replace("\\", "/").lstrip("/")
+        dedicated = normalized in (expected, f"videos/{video_id}/{expected}")
+        if generation and dedicated and fingerprint != "hls_bundle_sha256" and size and size > 0:
+            sizes[quality] = sizes.get(quality, 0) + int(size)
+        else:
+            unknown[quality] = unknown.get(quality, 0) + 1
+    row = await db.get(SystemSetting, series_quality_key(name))
+    disabled = parse_disabled(row.value if row else None)
+    return {"episode_count": count, "disabled_qualities": [q for q in QUALITY_ORDER if q in disabled],
+            "available_qualities": list(QUALITY_ORDER), "ready_counts": counts,
+            "size_bytes": sizes, "unknown_size_counts": unknown}
+
+@router.get("/series")
+async def read_series_quality(response: Response, name: str = Query(min_length=1, max_length=150),
+                              db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    return await series_quality_info(db, name)
+
+@router.put("/series")
+async def update_series_quality(payload: SeriesQualityPayload, response: Response,
+                                 name: str = Query(min_length=1, max_length=150),
+                                 db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    info = await series_quality_info(db, name)
+    disabled = set(payload.disabled_qualities)
+    if len(disabled) != len(payload.disabled_qualities):
+        raise HTTPException(422, "Duplicate quality")
+    present = set(info["ready_counts"]) & set(QUALITY_ORDER)
+    if present and not present - disabled:
+        raise HTTPException(422, "Keep at least one available quality enabled")
+    key = series_quality_key(name)
+    row = await db.get(SystemSetting, key)
+    value = json.dumps([q for q in QUALITY_ORDER if q in disabled])
+    if row is None:
+        db.add(SystemSetting(key=key, value=value, description="Disabled viewer qualities for a series"))
+    else:
+        row.value = value
+    await db.commit()
+    return await series_quality_info(db, name)
+
+class SeriesDeletePayload(BaseModel):
+    qualities: list[Quality] = Field(min_length=1, max_length=6)
+    confirm: Literal["DELETE"] | None = None
+
+@router.post("/series/delete")
+async def delete_series_qualities(payload: SeriesDeletePayload, response: Response,
+                                  name: str = Query(min_length=1, max_length=150),
+                                  db: AsyncSession = Depends(get_db), actor=Depends(require_owner_or_admin)):
+    from app.services.series_quality_delete import build_plan, remove_plan
+    response.headers["Cache-Control"] = "no-store"
+    if len(set(payload.qualities)) != len(payload.qualities):
+        raise HTTPException(422, "Duplicate quality")
+    plan, skipped = await build_plan(db, name, set(payload.qualities), lock=payload.confirm is not None)
+    result = {"eligible_count": len(plan), "skipped_count": skipped,
+              "size_bytes": sum(size for _, _, size in plan)}
+    if payload.confirm is None:
+        return result
+    if not plan:
+        raise HTTPException(409, "No eligible quality files")
+    removed, pending = await remove_plan(db, plan, actor=actor)
+    return {**result, "removed_bytes": removed, "pending_cleanup_count": pending}
+
+
+from uuid import UUID
+
+@router.post("/video/{video_id}/delete")
+async def delete_video_qualities(video_id: UUID, payload: SeriesDeletePayload, response: Response,
+                                 db: AsyncSession = Depends(get_db), actor=Depends(require_owner_or_admin)):
+    from app.services.series_quality_delete import build_plan, remove_plan
+    response.headers["Cache-Control"] = "no-store"
+    if len(set(payload.qualities)) != len(payload.qualities):
+        raise HTTPException(422, "Duplicate quality")
+    plan, skipped = await build_plan(db, None, set(payload.qualities),
+                                     lock=payload.confirm is not None, video_id=video_id)
+    result = {"eligible_count": len(plan), "skipped_count": skipped,
+              "size_bytes": sum(size for _, _, size in plan)}
+    if payload.confirm is None:
+        return result
+    if not plan:
+        raise HTTPException(409, "No eligible quality files")
+    removed, pending = await remove_plan(db, plan, actor=actor)
+    return {**result, "removed_bytes": removed, "pending_cleanup_count": pending}
+
+@router.get("/video/{video_id}/qualities")
+async def read_video_qualities(video_id: UUID, response: Response, db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    video = await db.scalar(select(Video).where(Video.id == video_id, Video.trashed_at.is_(None)))
+    if not video:
+        raise HTTPException(404, "Video not found")
+    rows = (await db.scalars(select(VideoRendition).where(VideoRendition.video_id == video_id,
+        VideoRendition.is_ready.is_(True)))).all()
+    counts, sizes, unknown = {}, {}, {}
+    from app.services.series_quality_delete import inspect_directory
+    import asyncio
+    for row in rows:
+        q = row.quality_label
+        if q not in QUALITY_ORDER:
+            continue
+        counts[q] = 1
+        try:
+            result = await asyncio.to_thread(inspect_directory, video.id, video.active_generation_id,
+                q, row.playlist_path, video.source_fingerprint_kind)
+        except OSError:
+            result = None
+        if result:
+            sizes[q] = result[1]
+        else:
+            unknown[q] = 1
+    return {"episode_count": 1, "disabled_qualities": [], "available_qualities": list(QUALITY_ORDER),
+            "ready_counts": counts, "size_bytes": sizes, "unknown_size_counts": unknown}
+
+
+async def restore_candidate(db, video_id, quality, *, lock=False):
+    from app.models.video import VideoStatus, TranscodeJob, TranscodeJobStatus
+    from app.models.storage import StorageReplica, StorageJob
+    from app.models.package import PackageUploadSession, PackageSessionStatus
+    from app.models.upload import UploadSession, UploadSessionStatus
+    from app.services.quality_restore import generation_directory, master_variant
+
+    stmt = select(Video).where(Video.id == video_id, Video.trashed_at.is_(None))
+    video = await db.scalar(stmt.with_for_update() if lock else stmt)
+    if not video or video.status != VideoStatus.READY or not video.active_generation_id:
+        raise ValueError("الحلقة غير جاهزة للاستعادة")
+    if not video.source_duration_seconds:
+        raise ValueError("مدة الحلقة الأصلية غير متاحة للتحقق")
+    rows = (await db.scalars(select(VideoRendition).where(
+        VideoRendition.video_id == video_id, VideoRendition.quality_label == quality
+    ))).all()
+    if len(rows) != 1 or rows[0].is_ready:
+        raise ValueError("الجودة ليست محذوفة أو أن بياناتها الأصلية غير متاحة")
+    row = rows[0]
+    for model in (StorageReplica, StorageJob):
+        if await db.scalar(select(model.id).where(model.video_id == video_id).limit(1)):
+            raise ValueError("الحلقة مرتبطة بتخزين خارجي")
+    if await db.scalar(select(TranscodeJob.id).where(TranscodeJob.video_id == video_id,
+        TranscodeJob.status.in_([TranscodeJobStatus.QUEUED, TranscodeJobStatus.PROBING,
+                                 TranscodeJobStatus.PROCESSING, TranscodeJobStatus.VERIFYING])).limit(1)):
+        raise ValueError("توجد مهمة تحويل نشطة")
+    if await db.scalar(select(UploadSession.id).where(UploadSession.video_id == video_id,
+        UploadSession.status.in_([UploadSessionStatus.INITIATED, UploadSessionStatus.UPLOADING,
+                                  UploadSessionStatus.PAUSED])).limit(1)):
+        raise ValueError("توجد عملية رفع نشطة")
+    if await db.scalar(select(PackageUploadSession.id).where(PackageUploadSession.video_id == video_id,
+        PackageUploadSession.status.in_([s.value for s in (
+            PackageSessionStatus.INITIALIZED, PackageSessionStatus.UPLOADING, PackageSessionStatus.UPLOADED,
+            PackageSessionStatus.QUEUED_FOR_VERIFICATION, PackageSessionStatus.VERIFYING,
+            PackageSessionStatus.PROMOTING)])).limit(1)):
+        raise ValueError("توجد حزمة قيد المعالجة")
+    directory = generation_directory(video.id, video.active_generation_id)
+    target = directory / quality
+    if target.exists() or target.is_symlink():
+        raise ValueError("مجلد الجودة موجود بالفعل ويحتاج إلى مراجعة")
+    master = master_variant(directory, quality)
+    return video, row, directory, master
+
+
+@router.get("/video/{video_id}/restorable")
+async def restorable_qualities(video_id: UUID, response: Response, db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    missing = (await db.scalars(select(VideoRendition.quality_label).where(
+        VideoRendition.video_id == video_id, VideoRendition.is_ready.is_(False)
+    ))).all()
+    available = []
+    for quality in QUALITY_ORDER:
+        if quality not in missing:
+            continue
+        try:
+            await restore_candidate(db, video_id, quality)
+            available.append(quality)
+        except (ValueError, OSError):
+            continue
+    return {"qualities": available}
+
+
+@router.get("/restore-catalog")
+async def restore_catalog(response: Response, db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    from app.models.video import VideoStatus
+    names = (await db.scalars(select(Video.series_name).where(
+        Video.series_name.is_not(None), Video.trashed_at.is_(None),
+        Video.status == VideoStatus.READY
+    ).distinct().order_by(Video.series_name))).all()
+    return {"series": [name for name in names if name]}
+
+
+@router.get("/restore-catalog/episodes")
+async def restore_catalog_episodes(response: Response, name: str = Query(min_length=1, max_length=150),
+                                   db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    from app.models.video import VideoStatus
+    videos = (await db.scalars(select(Video).where(Video.series_name == name,
+        Video.trashed_at.is_(None), Video.status == VideoStatus.READY
+    ).order_by(Video.season_number, Video.episode_number, Video.id).limit(5001))).all()
+    if len(videos) > 5000:
+        raise HTTPException(409, "عدد الحلقات يتجاوز حد المعاينة")
+    missing = {}
+    if videos:
+        rows = (await db.execute(select(VideoRendition.video_id, VideoRendition.quality_label).where(
+            VideoRendition.video_id.in_([v.id for v in videos]), VideoRendition.is_ready.is_(False)
+        ))).all()
+        for video_id, quality in rows:
+            if quality in QUALITY_ORDER:
+                missing.setdefault(video_id, set()).add(quality)
+    return {"episodes": [
+        {"id": str(v.id), "title": v.title, "season": v.season_number, "episode": v.episode_number,
+         "missing": [q for q in QUALITY_ORDER if q in missing.get(v.id, set())]}
+        for v in videos
+    ]}
+
+
+@router.post("/video/{video_id}/restore")
+async def restore_quality(video_id: UUID, quality: Quality, response: Response,
+                          confirmed: bool = Form(False), file: UploadFile = File(...),
+                          db: AsyncSession = Depends(get_db),
+                          redis_conn: aioredis.Redis = Depends(get_redis),
+                          actor=Depends(require_owner_or_admin)):
+    import asyncio
+    import shutil
+    import subprocess
+    import uuid
+    import zipfile
+    from app.services.quality_restore import MAX_BYTES, unpack_variant, encrypt_segments
+    from app.services import hls_crypto
+    from app.security.playback_session import invalidate_playback_authz_video
+    from app.core.logging import get_logger
+
+    response.headers["Cache-Control"] = "no-store"
+    if not confirmed:
+        raise HTTPException(422, "أكد أن الملفات تخص الحلقة نفسها")
+    stage = None
+    journal = None
+    try:
+        video, row, directory, master = await restore_candidate(db, video_id, quality, lock=True)
+        file.file.seek(0, 2)
+        if file.file.tell() > MAX_BYTES:
+            raise ValueError("حجم الملف يتجاوز الحد المسموح")
+        file.file.seek(0)
+        meta = directory / hls_crypto.ENCRYPTION_META_FILENAME
+        key = hls_crypto.get_generation_key(video.id, video.active_generation_id) if meta.exists() else None
+        if meta.exists() and key is None:
+            raise ValueError("مفتاح تشفير الجيل الأصلي غير متاح")
+        stage = directory / (".restore-" + str(uuid.uuid4()))
+        def prepare():
+            segments = unpack_variant(file.file, stage, duration=video.source_duration_seconds,
+                width=row.resolution_width, height=row.resolution_height, master=master)
+            if key:
+                encrypt_segments(stage, segments, key)
+            return sum(p.stat().st_size for p in stage.iterdir())
+        size = await asyncio.to_thread(prepare)
+        target = directory / quality
+        if target.exists() or target.is_symlink():
+            raise ValueError("مجلد الجودة موجود بالفعل")
+        from app.services.restore_recovery import begin, finish
+        journal = await asyncio.to_thread(begin, video.id, video.active_generation_id, quality, stage, size, actor.id)
+        await asyncio.to_thread(stage.rename, target)
+        stage = None
+        row.playlist_path = f"generations/{video.active_generation_id}/{quality}/index.m3u8"
+        row.size_bytes = size
+        row.is_ready = True
+        from app.security.auth import record_audit_log
+        await record_audit_log(db, "VIDEO_QUALITY_RESTORED", user_id=actor.id,
+            target_entity="video", target_id=str(video_id),
+            metadata_json={"quality": quality, "size_bytes": size, "result": "success",
+                           "generation_id": str(video.active_generation_id), "rendition_id": str(row.id)})
+        await db.commit()
+        await asyncio.to_thread(finish, journal, target)
+        journal = None
+    except (ValueError, zipfile.BadZipFile, UnicodeError) as exc:
+        await db.rollback()
+        raise HTTPException(422, str(exc) if isinstance(exc, ValueError) else "ملف ZIP غير صالح") from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        await db.rollback()
+        raise HTTPException(500, "تعذر تجهيز الجودة. راجع التخزين وملفات المقاطع") from exc
+    finally:
+        if stage is not None and stage.exists():
+            if journal:
+                await asyncio.to_thread(finish, journal, stage)
+            await asyncio.to_thread(shutil.rmtree, stage, True)
+        await file.close()
+    try:
+        await invalidate_playback_authz_video(redis_conn, str(video_id))
+    except Exception:
+        get_logger("quality_restore").warning("Playback cache invalidation deferred for %s", video_id)
+    return {"quality": quality, "size_bytes": size, "restored": True}
+
+class QualitySelectionItem(BaseModel):
+    type: Literal["video", "folder", "series", "season"]
+    id: UUID
+
+class QualitySelectionPayload(SeriesDeletePayload):
+    items: list[QualitySelectionItem] = Field(min_length=1, max_length=500)
+    preview_digest: str | None = Field(default=None, min_length=64, max_length=64)
+
+@router.post("/selection/delete")
+async def delete_selected_qualities(payload: QualitySelectionPayload, response: Response,
+                                    db: AsyncSession = Depends(get_db), actor=Depends(require_owner_or_admin)):
+    from app.services.series_quality_delete import build_plan, remove_plan, resolve_selection, plan_digest
+    response.headers["Cache-Control"] = "no-store"
+    if len(set(payload.qualities)) != len(payload.qualities):
+        raise HTTPException(422, "Duplicate quality")
+    try:
+        ids = await resolve_selection(db, payload.items)
+    except ValueError:
+        raise HTTPException(409, "Selection changed")
+    plan, skipped = await build_plan(db, None, set(payload.qualities),
+                                     lock=payload.confirm is not None, video_ids=ids)
+    digest = plan_digest(plan)
+    quality_sizes = {q: 0 for q in payload.qualities}
+    for rendition, _, size in plan:
+        quality_sizes[rendition.quality_label] += size
+    result = {"video_count": len(ids), "eligible_count": len(plan), "skipped_count": skipped,
+              "size_bytes": sum(size for _, _, size in plan), "quality_sizes": quality_sizes,
+              "preview_digest": digest}
+    if payload.confirm is None:
+        return result
+    if not plan or payload.preview_digest != digest:
+        raise HTTPException(409, "Selection changed. Preview again.")
+    removed, pending = await remove_plan(db, plan, actor=actor)
+    return {**result, "removed_bytes": removed, "pending_cleanup_count": pending}
+

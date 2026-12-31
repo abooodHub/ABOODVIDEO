@@ -1,3 +1,4 @@
+// Generated from Platform/ui-src/admin_upload by tools/build_ui.cjs
 window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((out, part, i) => out + part + (i < values.length ? values[i] : ''), '')};
 /**
  * ABOODVIDEO Admin — Professional Multi-Video Uploader
@@ -24,7 +25,8 @@ window.initializeAdminUpload = function initializeAdminUpload() {
     }
 
     // --- Format Helpers ---
-    function formatBytes(bytes) {
+
+function formatBytes(bytes) {
         if (!bytes || bytes <= 0) return '0 B';
         const k = 1024;
         const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -80,7 +82,8 @@ window.initializeAdminUpload = function initializeAdminUpload() {
         return null;
     }
 
-    // --- Supported Video Extensions ---
+
+// --- Supported Video Extensions ---
     const SUPPORTED_EXTS = new Set(['mkv', 'mp4', 'mov', 'ts', 'webm', 'm4v', 'avi', 'flv']);
 
     function isVideoFile(file) {
@@ -181,7 +184,7 @@ window.initializeAdminUpload = function initializeAdminUpload() {
     const processingFeedback = document.getElementById('upload-processing-feedback');
     const uploadProfiles = { fast: { preset: 'veryfast', video_bitrate_percent: 100 }, balanced: { preset: 'medium', video_bitrate_percent: 100 }, compact: { preset: 'slow', video_bitrate_percent: 75 } };
 
-    function currentProcessingChoice() {
+function currentProcessingChoice() {
         if (!uploadEncoderDefaults) return null;
         const policy = encoderProfile.value === 'saved' ? uploadEncoderDefaults : uploadProfiles[encoderProfile.value];
         const enabled = Array.from(outputOptions.querySelectorAll('input')).filter(input => input.checked && !input.disabled).map(input => input.value);
@@ -230,8 +233,7 @@ window.initializeAdminUpload = function initializeAdminUpload() {
     encoderProfile.addEventListener('change', updateProcessingChoice);
     outputOptions.addEventListener('change', updateProcessingChoice);
 
-
-    function destinationFromData(data, id, type) {
+function destinationFromData(data, id, type) {
         const scope = data.current_scope;
         if (!scope || !['root', 'folder', 'series', 'season'].includes(scope.type) || (type !== 'root' && (scope.id !== id || scope.type !== type)) || (type !== 'root' && !scope.name)) {
             throw new Error(window.AVi18n.t('وجهة الرفع غير متاحة. اختر وجهة أخرى.'));
@@ -437,7 +439,7 @@ window.initializeAdminUpload = function initializeAdminUpload() {
         }
     });
 
-    async function scanFileSystemEntry(entry) {
+async function scanFileSystemEntry(entry) {
         if (entry.isFile) {
             return new Promise(resolve => {
                 entry.file(file => resolve([file]), () => resolve([]));
@@ -518,7 +520,7 @@ window.initializeAdminUpload = function initializeAdminUpload() {
         }
     }
 
-    function renderQueue() {
+function renderQueue() {
         queueList.innerHTML = '';
         queue.forEach(item => {
             const el = createItemElement(item);
@@ -735,7 +737,7 @@ window.initializeAdminUpload = function initializeAdminUpload() {
         });
     }
 
-    function handleItemAction(item, action) {
+function handleItemAction(item, action) {
         switch (action) {
             case 'remove':
                 queue = queue.filter(q => q.id !== item.id);
@@ -862,7 +864,7 @@ window.initializeAdminUpload = function initializeAdminUpload() {
         modalConfirmBatch.classList.remove('is-open');
     });
 
-    async function startBatch() {
+async function startBatch() {
         await destinationReady;
         if (destinationError || isBatchRunning) return;
         await loadUploadEncoder();
@@ -931,7 +933,8 @@ window.initializeAdminUpload = function initializeAdminUpload() {
     }
 
     // --- Individual Resumable Upload Engine ---
-    async function processItemUpload(item) {
+
+async function processItemUpload(item) {
         await transferPolicyReady;
         item.startTime = Date.now();
         item.lastTime = item.startTime;
@@ -1006,32 +1009,16 @@ window.initializeAdminUpload = function initializeAdminUpload() {
                 let chunkUploaded = false;
                 let chunkError = null;
 
+                const chunkStarted = performance.now();
                 for (let attempt = 1; attempt <= 3; attempt++) {
                     if (item.isCancelled) return;
-
-                    // Pace each official browser upload before sending its next
-                    // chunk. This is per file; parallel files each get the cap.
-                    if (uploadLimitKbps > 0) {
-                        const waitMs = Math.ceil(((end - start) * 8 / (uploadLimitKbps * 1000)) * 1000);
-                        const until = Date.now() + waitMs;
-                        while (Date.now() < until && !item.isCancelled) {
-                            if (item.isPaused) { await new Promise(r => setTimeout(r, 300)); continue; }
-                            await new Promise(r => setTimeout(r, Math.min(500, until - Date.now())));
-                        }
-                        if (item.isCancelled) return;
-                    }
 
                     const formData = new FormData();
                     formData.append('chunk_index', i);
                     formData.append('chunk_file', chunkBlob, `part.${i}`);
 
                     try {
-                        const chunkRes = await fetch(`/api/v1/uploads/${item.uploadId}/chunk`, {
-                            method: 'POST',
-                            credentials: 'include',
-                            headers: { 'X-CSRF-Token': getCsrfToken() },
-                            body: formData
-                        });
+                        const chunkRes = await window.abvUploadChunk(`/api/v1/uploads/${item.uploadId}/chunk`, formData, getCsrfToken(), item.file.name);
 
                         if (chunkRes.ok) {
                             chunkUploaded = true;
@@ -1049,6 +1036,13 @@ window.initializeAdminUpload = function initializeAdminUpload() {
                     }
                 }
 
+                if (chunkUploaded && uploadLimitKbps > 0) {
+                    const targetMs = ((end - start) * 8 / (uploadLimitKbps * 1000)) * 1000;
+                    const until = chunkStarted + targetMs;
+                    while (performance.now() < until && !item.isCancelled) {
+                        await new Promise(r => setTimeout(r, Math.min(500, Math.max(1, until - performance.now()))));
+                    }
+                }
                 if (!chunkUploaded) {
                     throw chunkError || new Error(window.AVi18n.tpl`تعذر رفع الجزء ${i + 1} بعد 3 محاولات`);
                 }
@@ -1122,7 +1116,8 @@ window.initializeAdminUpload = function initializeAdminUpload() {
     }
 
     // --- Batch Telemetry & Progress Display ---
-    function updateBatchProgress() {
+
+function updateBatchProgress() {
         // A reload would discard selected File objects and interrupt browser uploads.
         const languageLocked = queue.some(item => !['COMPLETED', 'CANCELLED'].includes(item.status));
         const documents = [document];
@@ -1187,6 +1182,8 @@ window.initializeAdminUpload = function initializeAdminUpload() {
             }, 300);
         }
     });
+
+
 };
 
 if (document.readyState === 'loading') {

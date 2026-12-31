@@ -1,0 +1,8 @@
+.work-library-active .library-workspace,.work-library-active .abv-library-tabs{display:none!important}
+#work-library[hidden],#work-library-open[hidden]{display:none!important}
+#work-library-frame{display:block;width:100%;height:calc(100dvh - 170px);min-height:550px;border:1px solid #2b4053;border-radius:14px;background:#101923;margin-top:12px}
+
+body.work-library-active .page-content{padding:12px 18px!important}
+#work-library-frame{border:0;margin:8px 0 0;min-height:0;height:calc(100dvh - 150px);background:transparent}
+#work-library-back{background:transparent;border:0;color:#83decf}
+@media(max-width:700px){body.work-library-active .page-content{padding:6px!important}#work-library-frame{height:calc(100dvh - 130px)}}

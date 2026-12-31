@@ -1,3 +1,4 @@
+// Generated from Platform/ui-src/admin_ready_import by tools/build_ui.cjs
 window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((out, part, i) => out + part + (i < values.length ? values[i] : ''), '')};
 (() => {
   const byId = (id) => document.getElementById(id);
@@ -36,7 +37,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
   const escaped = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const formatBytes = bytes => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
-  function drawQueue() {
+function drawQueue() {
     queueNode.replaceChildren();
     for (const [index, item] of queue.entries()) {
       const row = document.createElement('div');
@@ -74,7 +75,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     setStatus(window.AVi18n.tpl`${Math.round(overall)}% إجمالي · ${formatBytes(done + bytes)} من ${formatBytes(queue.reduce((sum, candidate) => sum + candidate.file.size, 0))} · ${speed ? `${(speed / 1024 / 1024).toFixed(2)} MB/s` : window.AVi18n.t('جارٍ حساب السرعة')} · ${remaining === null ? window.AVi18n.t('جارٍ حساب الوقت المتبقي') : window.AVi18n.tpl`متبقي ${Math.floor(remaining / 60)}د ${remaining % 60}ث`}`);
   }
 
-  function sendChunk(id, offset, blob, item, startedAt) {
+function sendChunk(id, offset, blob, item, startedAt) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest(); request = xhr;
       xhr.open('PUT', `/api/v1/admin/videos/direct-import/resumable/${id}?offset=${offset}`);
@@ -131,7 +132,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     return imported;
   }
 
-  async function runQueue(items = queue) {
+async function runQueue(items = queue) {
     if (active || !items.length) return;
     if (items !== queue) { queue = items; queueCursor = 0; }
     active = true; paused = false; stopRequested = false;
@@ -209,13 +210,16 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     setStatus(queue.length>1?window.AVi18n.tpl`طابور جاهز: ${queue.length} فيديوهات. كل ملف يُسجل مستقلًا.`:queue.length?window.AVi18n.t('الملف جاهز للرفع.'):window.AVi18n.t('لم يتم اختيار ملف.'));
   });
 
-  function crcTable(){const table=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);table[n]=c>>>0;}return table;}
+function crcTable(){const table=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);table[n]=c>>>0;}return table;}
   const CRC_TABLE=crcTable();
   async function fileCrc(file,onRead){let crc=0xffffffff;const reader=file.stream().getReader();let read=0;while(true){const {done,value}=await reader.read();if(done)break;for(const byte of value)crc=CRC_TABLE[(crc^byte)&255]^(crc>>>8);read+=value.length;onRead(read);}return (crc^0xffffffff)>>>0;}
   function zipLocalHeader(name,crc,size){const n=new TextEncoder().encode(name),b=new Uint8Array(30+n.length),v=new DataView(b.buffer);v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x800,true);v.setUint16(8,0,true);v.setUint16(10,0,true);v.setUint16(12,33,true);v.setUint32(14,crc,true);v.setUint32(18,size,true);v.setUint32(22,size,true);v.setUint16(26,n.length,true);v.setUint16(28,0,true);b.set(n,30);return b;}
   function zipCentralHeader(name,crc,size,offset){const n=new TextEncoder().encode(name),b=new Uint8Array(46+n.length),v=new DataView(b.buffer);v.setUint32(0,0x02014b50,true);v.setUint16(4,0x0314,true);v.setUint16(6,20,true);v.setUint16(8,0x800,true);v.setUint16(10,0,true);v.setUint16(12,0,true);v.setUint16(14,33,true);v.setUint32(16,crc,true);v.setUint32(20,size,true);v.setUint32(24,size,true);v.setUint16(28,n.length,true);v.setUint16(30,0,true);v.setUint16(32,0,true);v.setUint16(34,0,true);v.setUint16(36,0,true);v.setUint32(38,0,true);v.setUint32(42,offset,true);b.set(n,46);return b;}
   function zipEnd(count,size,offset){const b=new Uint8Array(22),v=new DataView(b.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(4,0,true);v.setUint16(6,0,true);v.setUint16(8,count,true);v.setUint16(10,count,true);v.setUint32(12,size,true);v.setUint32(16,offset,true);v.setUint16(20,0,true);return b;}
-  async function makeFolderPackage(files,folderName){
+
+
+
+async function makeFolderPackage(files,folderName){
     if(!files.length||files.length>MAX_FILES)throw new Error(window.AVi18n.tpl`عدد الملفات يجب أن يكون بين 1 و${MAX_FILES}.`);
     const prefix=files[0].webkitRelativePath.split('/')[0];
     const entries=[];const seen=new Set();let total=0;
@@ -263,4 +267,6 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     if(!serverSelect.value)return;serverStart.disabled=true;serverStatus.textContent=window.AVi18n.t('جارٍ التحقق من المسارات والبصمات والتسجيل…');serverResult.replaceChildren();
     try{const imported=await api('/api/v1/admin/videos/direct-import/server',{method:'POST',body:JSON.stringify({name:serverSelect.value}),headers:{'Content-Type':'application/json'}});serverStatus.textContent=window.AVi18n.tpl`تم الاستيراد والتحقق · READY · ${imported.media_type.toUpperCase()} · بدون تحويل`;const link=document.createElement('a');link.className='btn btn-primary';link.href=imported.playback_path;link.textContent=window.AVi18n.t('فتح الفيديو في ABOODVIDEO');serverResult.append(link);}catch(error){serverStatus.textContent=window.AVi18n.tpl`تعذر الاستيراد: ${window.AVi18n.t(error.message)}`;}finally{serverStart.disabled=!serverSelect.value;}
   });
+
+
 })();

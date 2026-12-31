@@ -1,0 +1,16 @@
+<a class="settings-back" href="#overview">← العودة إلى مركز الإعدادات</a>
+<div class="settings-tabs-bar management-settings-index" role="tablist" aria-label="أقسام الإعدادات" aria-orientation="horizontal">
+  <button class="settings-tab-btn is-active" id="settings-tab-overview" role="tab" aria-selected="true" aria-controls="tab-overview" data-tab="overview" type="button"><span>نظرة عامة</span></button>
+  {% for title, items in [
+    ('المنصة', [('branding','هوية المنصة')]),
+    ('المشاهدة والمشغل', [('playback','جودة التشغيل'),('player','مظهر المشغل'),('banner','بانر التوقف')]),
+    ('الحماية والاتصال', [('protection','الحماية والنطاقات'),('network','الشبكة والرفع')])
+  ] %}
+  <div class="management-index-group" role="presentation">
+    <span class="management-index-label">{{ _(title) }}</span>
+    {% for key, label in items %}
+    <button class="settings-tab-btn" id="settings-tab-{{ key }}" role="tab" aria-selected="false" aria-controls="tab-{{ key }}" data-tab="{{ key }}" data-section="{{ key }}" type="button"><span>{{ _(label) }}</span></button>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>

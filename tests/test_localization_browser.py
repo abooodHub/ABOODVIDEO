@@ -46,12 +46,13 @@ def test_language_switch_persists_and_runtime_preserves_values():
                 selected = parse_qs(urlsplit(request_route.request.url).query).get('lang',[cookie])[0]
                 with use_language(selected):
                     html = env.get_template('admin_login.html').render()
-                request_route.fulfill(status=200,content_type='text/html',body=html)
+                request_route.fulfill(status=200,content_type='text/html',body=html, headers={'set-cookie': 'av_language=' + selected + '; Path=/; SameSite=Lax'})
 
         page.route('**/*',route)
         page.goto('http://127.0.0.1:18898/admin/login')
         assert page.locator('html').get_attribute('dir')=='rtl'
-        page.locator('[data-language-select]').select_option('en')
+        assert page.locator('[data-language-select]').count() == 0
+        page.goto('http://127.0.0.1:18898/admin/login?lang=en')
         page.wait_for_url('**?lang=en')
         expect(page.locator('html')).to_have_attribute('dir','ltr')
         assert page.evaluate("window.AVi18n.t('إضافة محتوى')")=='Add content'
@@ -66,7 +67,7 @@ def test_language_switch_persists_and_runtime_preserves_values():
         assert page.evaluate("AVi18n.t('2/5 مفقود')")=='2/5 missing'
         page.goto('http://127.0.0.1:18898/admin/login')
         expect(page.locator('html')).to_have_attribute('lang','en')
-        page.locator('[data-language-select]').select_option('ar')
+        page.goto('http://127.0.0.1:18898/admin/login?lang=ar')
         page.wait_for_url('**?lang=ar')
         expect(page.locator('html')).to_have_attribute('dir','rtl')
         assert page.evaluate('AVi18n.deleteWord')=='حذف'

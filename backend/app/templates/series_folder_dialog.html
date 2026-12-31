@@ -1,0 +1,12 @@
+        <dialog id="series-folder-dialog" class="series-folder-dialog" aria-labelledby="series-folder-title">
+          <form id="series-folder-form">
+            <header><h2 id="series-folder-title">إنشاء مسلسل من مجلد</h2><button type="button" id="close-series-folder" class="btn btn-ghost" aria-label="إغلاق">×</button></header>
+            <p>اختر المجلد وراجع أرقام الحلقات قبل إنشاء المسلسل. تبقى ملفات الفيديو في مكانها.</p>
+            <label>المجلد <select id="series-folder-select" class="input" required><option value="">اختر مجلدًا</option></select></label>
+            <label>اسم المسلسل <input id="series-folder-name" class="input" maxlength="150" required></label>
+            <div id="series-folder-preview" class="series-folder-preview" hidden></div>
+            <p id="series-folder-status" role="status" aria-live="polite"></p>
+            <footer><button type="submit" id="series-folder-check" class="btn btn-secondary">معاينة الحلقات</button>
+            <button type="button" id="series-folder-apply" class="btn btn-primary" disabled>تأكيد إنشاء المسلسل</button></footer>
+          </form>
+        </dialog>

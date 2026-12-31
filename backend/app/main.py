@@ -1,5 +1,6 @@
 """ABOODVIDEO FastAPI Application Factory, Lifespan, and Middleware."""
 from pathlib import Path
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,7 +36,37 @@ async def lifespan(app: FastAPI):
     logger.info(f"Configured Uvicorn Concurrency: {settings.WEB_CONCURRENCY}")
     logger.info(f"Storage base directory: {settings.STORAGE_BASE_PATH}")
 
-    yield
+    maintenance_task = None
+    quality_task = None
+    operations_task = None
+    if settings.ENVIRONMENT != "test":
+        from app.services.quality_monitor import run as quality_monitor
+        quality_task = asyncio.create_task(quality_monitor())
+        from app.services.local_backup import maintenance
+        maintenance_task = asyncio.create_task(maintenance())
+        from app.services.operations_monitor import run as operations_monitor
+        operations_task = asyncio.create_task(operations_monitor())
+    try:
+        yield
+    finally:
+        if operations_task:
+            operations_task.cancel()
+            try:
+                await operations_task
+            except asyncio.CancelledError:
+                pass
+        if maintenance_task:
+            maintenance_task.cancel()
+            try:
+                await maintenance_task
+            except asyncio.CancelledError:
+                pass
+        if quality_task:
+            quality_task.cancel()
+            try:
+                await quality_task
+            except asyncio.CancelledError:
+                pass
 
     logger.info("=== Initiating Graceful Application Shutdown ===")
     await close_db_connections()
@@ -62,6 +93,15 @@ def create_application() -> FastAPI:
     #     the API exception handlers that run first for /api/ prefixes.
     from fastapi import Request as _Request
     from fastapi.responses import JSONResponse as _JSONResponse
+    from fastapi.exceptions import RequestValidationError
+    from fastapi.exception_handlers import request_validation_exception_handler
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_handler(request, exc):
+        if request.url.path.startswith("/api/v1/admin/object-storage"):
+            return _JSONResponse(status_code=422, content={"detail": "Invalid storage configuration"})
+        return await request_validation_exception_handler(request, exc)
+
 
     @app.exception_handler(404)
     async def global_not_found_handler(_req: _Request, _exc):

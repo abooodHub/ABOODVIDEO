@@ -16,6 +16,19 @@ import pytest
 from app.security.playback_jwt import issue_playback_jwt, verify_playback_jwt
 from app.security.playback_session import session_allows_quality
 from app.api.v1.playback import _filter_master_variants, _codec_allowed, _direct_source_allowed
+from app.api.v1.playback import _effective_quality_policy
+
+
+def test_admin_preview_can_inspect_existing_4k_without_changing_viewer_policy():
+    viewer_policy = {"720p", "1080p"}
+    assert "2160p" in _effective_quality_policy(
+        {"authorization_type": "admin", "plan": "platform_admin"}, viewer_policy
+    )
+    for session in ({"authorization_type": "public", "plan": "platform_admin"},
+                    {"authorization_type": "admin", "plan": "free"},
+                    {"authorization_type": "share", "plan": "vip"}):
+        assert _effective_quality_policy(session, viewer_policy) == viewer_policy
+    assert "2160p" not in viewer_policy
 
 
 @pytest.mark.parametrize("codec,family", [
@@ -323,3 +336,14 @@ async def test_redis_outage_returns_controlled_fail_closed_response():
     assert unavailable.value.status_code == 503
     assert unavailable.value.headers["Retry-After"] == "2"
     assert unavailable.value.detail == "Playback authorization is temporarily unavailable"
+
+
+def test_global_playback_policy_is_independent_of_encoder_and_fails_closed(monkeypatch):
+    from app.api.v1.playback import _parse_viewer_quality_policy
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "ENABLE_4K_TRANSCODING", False)
+    assert "2160p" in _parse_viewer_quality_policy('["1080p", "2160p"]')
+    assert _parse_viewer_quality_policy("not-json") == set()
+    assert _parse_viewer_quality_policy("[]") == set()
+    assert _parse_viewer_quality_policy('{"2160p": true}') == set()
+    assert _parse_viewer_quality_policy('["1080p", "unknown"]') == {"1080p"}

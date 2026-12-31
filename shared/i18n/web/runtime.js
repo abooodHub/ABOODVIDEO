@@ -1,7 +1,7 @@
 /* Shared UI-only localization. Values interpolated by callers are never translated. */
 (() => {
   'use strict';
-  const catalog = window.AV_I18N_CATALOG || {};
+  const catalog = window.AV_MESSAGES || window.AV_I18N_CATALOG || {};
   const supported = new Set(['ar', 'en']);
   const cookie = document.cookie.split(';').map(p => p.trim()).find(p => p.startsWith('av_language='));
   const query = new URLSearchParams(location.search).get('lang');

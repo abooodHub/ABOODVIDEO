@@ -124,3 +124,113 @@ button,input,select{font-family:inherit}button:focus-visible,summary:focus-visib
 .sidebar .nav-item.active{box-shadow:inset -3px 0 var(--accent)}
 html[dir=ltr] .sidebar .nav-item.active{box-shadow:inset 3px 0 var(--accent)}
 @media(max-width:1050px){.studio-mark{width:36px;height:36px}.brand strong{font-size:14px}}
+
+/* Queue controls follow the reading order: status, commands, filters, recovery. */
+.desktop-command-bar{
+  display:grid;grid-template-columns:minmax(180px,1fr) auto;align-items:center;
+  gap:8px 20px;padding:14px 16px;
+}
+.queue-command-status{display:grid;gap:4px;min-width:0}
+.queue-command-status #batch-time-estimate{color:#a9c9c8;font-size:12px;font-weight:600}
+.queue-command-status .active-job{min-height:0;line-height:1.6}
+.desktop-command-bar .queue-command-actions{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:0;justify-content:flex-start}
+.desktop-command-bar .upload-action-note{grid-column:1/-1;margin:0;padding-top:8px;border-top:1px solid #29414d;color:#91adb7;font-size:11px;line-height:1.7}
+.queue-command-actions .selection-count{color:#90aab5;font-size:11px}
+.queue-status-filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.queue-recovery:not(.hidden){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 16px;margin:0 0 12px;padding:12px 16px;border-color:#294653;background:#13262f;border-radius:9px}
+.queue-recovery-info{min-width:0}
+.queue-recovery h3{font-size:14px;font-weight:600;margin:0 0 4px;color:#e3f2ef}
+.queue-recovery #queue-recovery-summary{margin:0;font-size:11px;line-height:1.7;color:#a1bdc5}
+.queue-recovery .toolbar{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start;margin:0}
+.queue-recovery .toolbar .button{font-size:11px;min-height:30px;padding:5px 10px}
+.queue-recovery .queue-recovery-note{grid-column:1/-1;margin:0;color:#91adb7;font-size:11px;line-height:1.7}
+@media(max-width:1250px){
+  .desktop-command-bar,.queue-recovery:not(.hidden){grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+  .desktop-command-bar,.queue-recovery:not(.hidden){padding:12px}
+  .queue-status-filters{gap:5px}
+  .queue-status-filter{flex:1 1 auto}
+}
+
+/* Keep selection actions separate from processing commands. */
+.desktop-command-bar .queue-command-actions,.queue-start-actions,.queue-selection-actions{
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px
+}
+.queue-start-actions{gap:6px}
+.queue-selection-actions{grid-column:1/-1;justify-content:flex-start;border-top:1px solid #29414d;padding-top:8px}
+.queue-selection-actions.hidden{display:none}
+.queue-selection-actions .selection-count{color:#a1bdc5;font-size:12px}
+.queue-more-actions summary{background:#1b303a;border-color:#354e59;color:#c1d8dc;min-height:32px;display:flex;align-items:center;gap:8px}
+.queue-more-actions[open]>div{inset-inline-start:0;left:auto;right:auto;background:#182c35;border-color:#354e59}
+.queue-more-actions[open] .button{white-space:nowrap}
+.queue-recovery:not(.hidden){grid-template-columns:minmax(0,1fr)}
+@media(max-width:600px){
+  .desktop-command-bar .queue-command-actions{width:100%}
+  .queue-more-actions[open]>div{position:static;margin-top:5px}
+}
+
+/* Visible processing and control buttons */
+.desktop-command-bar{
+  grid-template-columns:minmax(0,1fr);gap:12px;padding:16px 18px
+}
+.desktop-command-bar .queue-command-status{
+  display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap
+}
+.desktop-command-bar .queue-command-actions{
+  display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;justify-content:flex-start
+}
+.queue-start-actions,.queue-control-actions{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap
+}
+.queue-control-actions{
+  padding-inline-start:16px;border-inline-start:1px solid #35505b
+}
+.desktop-command-bar .command-button{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:42px;padding:9px 15px;border-radius:9px;
+  font-size:13px;font-weight:700;line-height:1.3;white-space:nowrap;
+  transition:background .15s,border-color .15s,box-shadow .15s
+}
+.command-icon{
+  width:18px;height:18px;flex:none;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round
+}
+.desktop-command-bar .command-button.primary{
+  background:#087c78;border:1px solid #19c9b6;color:#fff;
+  box-shadow:0 2px 10px #0b9e8b25
+}
+.desktop-command-bar .command-button.secondary{
+  background:#203641;border:1px solid #41606e;color:#e0eff2
+}
+.desktop-command-bar .command-button.danger-quiet{
+  background:#382630;border:1px solid #824653;color:#ffb5bb
+}
+.desktop-command-bar .command-button:hover:not(:disabled){
+  border-color:#67dacc;box-shadow:0 0 0 2px #42c9b624
+}
+.desktop-command-bar .command-button:focus-visible{
+  outline:2px solid #6ce4d5;outline-offset:3px
+}
+.desktop-command-bar .command-button:disabled{opacity:.55;cursor:wait}
+@media(max-width:760px){
+  .queue-control-actions{padding-inline-start:0;border-inline-start:0}
+  .desktop-command-bar .queue-command-actions{gap:9px}
+  .desktop-command-bar .command-button{min-height:40px;padding:8px 12px}
+}
+
+.episode-preset-badge{
+  display:inline-block;padding:2px 6px;border-radius:5px;border:1px solid #41606c;
+  background:#203640;color:#c5dce2;font-size:10px;white-space:nowrap;line-height:1.4
+}
+.episode-preset-badge.economy{background:#173b38;border-color:#287c71;color:#8ee6d3}
+.episode-preset-badge.quality{background:#342c48;border-color:#665281;color:#d6c0ff}
+.episode-preset-badge.unknown{color:#a4b6bd}
+.conversion-settings-help{font-size:12px;line-height:1.7;color:#a9c1c8;margin:6px 0 0}
+
+.batch-navigation{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.batch-navigation .queue-workspace-tabs{margin:0;max-width:100%;min-width:0;flex-wrap:wrap}
+.batch-navigation .queue-control-actions{border:0;padding:0}
+.batch-navigation .command-button{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:8px 12px;border-radius:8px}
+#encoding-count{font-size:11px;color:#a4e9de}
+.upload-actions #upload-ready{order:-1}

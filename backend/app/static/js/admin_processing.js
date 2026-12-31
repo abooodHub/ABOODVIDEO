@@ -1,3 +1,4 @@
+// Generated from Platform/ui-src/admin_processing by tools/build_ui.cjs
 window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((out, part, i) => out + part + (i < values.length ? values[i] : ''), '')};
 /* ============================================================
    ABOODVIDEO Admin UI V3 — Processing Queue Logic (Phase F)
@@ -86,7 +87,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     /* ------------------------------------------------------------
        2. Worker Health Telemetry
        ------------------------------------------------------------ */
-    async function fetchWorkerStatus() {
+
+async function fetchWorkerStatus() {
         if (workerRequestInFlight) return;
         workerRequestInFlight = true;
         try {
@@ -189,7 +191,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         }
     }
 
-    function updateTabBadge(tabName, count) {
+function updateTabBadge(tabName, count) {
         const badge = document.getElementById(`tab-badge-${tabName}`);
         if (badge) badge.textContent = count;
     }
@@ -238,7 +240,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         }
     }
 
-    function showDevices(kind, devices) {
+function showDevices(kind, devices) {
         const status = document.getElementById(kind + '-live');
         const root = document.getElementById(kind + '-metrics');
         const online = devices.length > 0;
@@ -296,7 +298,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         }
     }
 
-    async function fetchLocalStudioProcessing() {
+async function fetchLocalStudioProcessing() {
         if (localStudioRequestInFlight) return;
         localStudioRequestInFlight = true;
         const body = document.getElementById('local-studio-tbody');
@@ -368,7 +370,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             }).join('');
     }
 
-    function filterJobs(tab, jobs) {
+function filterJobs(tab, jobs) {
         let result = jobs;
 
         if (tab === 'active') result = result.filter(j => ['PROCESSING', 'VERIFYING'].includes(j.status));
@@ -418,7 +420,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     /* ------------------------------------------------------------
        5. Render Individual Job Row (Table V3)
        ------------------------------------------------------------ */
-    function renderJobRow(job) {
+
+function renderJobRow(job) {
         const status = (job.status || 'UNKNOWN').toUpperCase();
         const progress = Number(job.progress_percent) || 0;
         const boundedProgress = Math.max(0, Math.min(100, Math.round(progress)));
@@ -538,7 +541,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     /* ------------------------------------------------------------
        6. Context-Sensitive Action Menu Generator
        ------------------------------------------------------------ */
-    function renderContextMenu(job) {
+
+function renderContextMenu(job) {
         const status = (job.status || '').toUpperCase();
         let itemsHtml = '';
 
@@ -613,7 +617,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     /* ------------------------------------------------------------
        7. Job Actions: Cancel & Retry
        ------------------------------------------------------------ */
-    async function changePriority(jobId, current) {
+
+async function changePriority(jobId, current) {
         const value = window.prompt(window.AVi18n.t('أدخل أولوية المهمة من 0 إلى 10'), current);
         if (value === null) return;
         if (!/^\d+$/.test(value.trim()) || Number(value) > 10) {
@@ -682,7 +687,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     /* ------------------------------------------------------------
        8. Technical Diagnostics Modal (Structured View)
        ------------------------------------------------------------ */
-    async function viewDiag(jobId) {
+
+async function viewDiag(jobId) {
         try {
             const res = await fetch(`/api/v1/admin/transcodes/${jobId}`, {
                 headers: { 'X-CSRF-Token': csrfToken }
@@ -940,5 +946,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     window.cancelJob = cancelJob;
     window.retryJob = retryJob;
     window.closeModal = closeModal;
+
+
 
 })();

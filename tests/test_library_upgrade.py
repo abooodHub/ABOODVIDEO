@@ -60,7 +60,7 @@ def test_upload_accepts_metadata_only_organization():
 
 def test_watch_template_escapes_title_and_subtitle_json():
     response = render_watch_template(
-        title="<script>alert(1)</script>", share_id="sample",
+        title="<script>alert(1)</script>", share_id="sample", is_admin_preview=True,
         playback_token="sample", subtitles=[{
             "id": "sample", "label": "<img src=x>", "is_playable": True,
         }], library_meta="<b>Category</b>",
@@ -133,3 +133,15 @@ def test_real_2160p_ffmpeg_rendition_is_encoded(tmp_path: Path, monkeypatch):
         "-of", "csv=p=0", str(segment),
     ], capture_output=True, text=True, check=True, timeout=20)
     assert {line for line in result.stdout.splitlines() if line} == {"3840,2160"}
+
+
+def test_public_watch_uses_player_only_layout():
+    response = render_watch_template(
+        title="Private filename", share_id="sample", playback_token="sample",
+        library_meta="Internal category", is_admin_preview=False,
+    )
+    body = response.body.decode("utf-8")
+    assert 'class="watch-page-wrapper watch-player-only"' in body
+    assert 'class="watch-details-container"' not in body
+    assert 'id="viewer-header"' not in body
+    assert 'id="player-container"' in body

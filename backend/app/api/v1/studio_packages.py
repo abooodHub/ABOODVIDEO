@@ -62,6 +62,27 @@ async def package_archive_init(
         raise HTTPException(status_code=400, detail="Archive size or SHA-256 is invalid.") from exc
 
 
+async def read_archive_chunk(request: Request) -> bytes:
+    raw_length = request.headers.get("content-length")
+    if raw_length is None:
+        raise HTTPException(status_code=411, detail="Content-Length is required.")
+    try:
+        content_length = int(raw_length)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid Content-Length.") from exc
+    limit = 32 * 1024 * 1024
+    if content_length < 1 or content_length > limit:
+        raise HTTPException(status_code=413, detail="Archive chunks must be between 1 byte and 32 MiB.")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > content_length:
+            raise HTTPException(status_code=413, detail="Archive chunk exceeds its declared length.")
+        body.extend(chunk)
+    if len(body) != content_length:
+        raise HTTPException(status_code=400, detail="Incomplete archive chunk.")
+    return bytes(body)
+
+
 @router.put("/{session_id}/archive/chunk")
 async def package_archive_chunk(
     session_id: uuid.UUID,
@@ -70,10 +91,7 @@ async def package_archive_chunk(
     api_key: ApiKey = Depends(require_api_key_scope("packages:write")),
     db: AsyncSession = Depends(get_db),
 ):
-    content_length = int(request.headers.get("content-length", "0"))
-    if content_length < 1 or content_length > 32 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Archive chunks must be between 1 byte and 32 MiB.")
-    return await PackageService.append_package_archive(db, session_id, api_key, offset, await request.body())
+    return await PackageService.append_package_archive(db, session_id, api_key, offset, await read_archive_chunk(request))
 
 
 @router.post("/{session_id}/archive/finalize")
@@ -291,10 +309,15 @@ async def cancel_package_session(
     if session.created_by_key_id != api_key.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied: Not authorized for this package session.")
 
-    if session.status in (PackageSessionStatus.PROMOTING.value, PackageSessionStatus.READY.value):
+    if session.status in (
+        PackageSessionStatus.QUEUED_FOR_VERIFICATION.value,
+        PackageSessionStatus.VERIFYING.value,
+        PackageSessionStatus.PROMOTING.value,
+        PackageSessionStatus.READY.value,
+    ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Cannot cancel a package that is currently promoting or ready.",
+            detail="Cannot cancel a package after verification has been queued.",
         )
 
     session.status = PackageSessionStatus.CANCELLED.value

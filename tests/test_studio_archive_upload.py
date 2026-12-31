@@ -21,8 +21,10 @@ def test_default_verification_wait_covers_full_length_worker_queue():
 
 
 @pytest.mark.parametrize("interrupt_percent", [1, 50, 95])
-def test_archive_upload_resumes_at_confirmed_offset_without_new_session(tmp_path, monkeypatch, interrupt_percent):
+@pytest.mark.parametrize("persistent_outage", [False, True])
+def test_archive_upload_resumes_at_confirmed_offset_without_new_session(tmp_path, monkeypatch, interrupt_percent, persistent_outage):
     monkeypatch.setenv("ABOODVIDEO_UPLOAD_CHUNK_BYTES", "16384")
+    monkeypatch.setattr("studio.core.uploader._wait_upload_retry", lambda *args: None)
     package_dir = tmp_path / "package"
     (package_dir / "hls").mkdir(parents=True)
     payload = b"x" * 1_627_648
@@ -41,9 +43,18 @@ def test_archive_upload_resumes_at_confirmed_offset_without_new_session(tmp_path
     }
     (package_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     (package_dir / "studio_package_identity.json").write_text("{}", encoding="utf-8")
-    state = {"archive": bytearray(), "metadata": None, "chunks": 0, "drop_done": False, "ready": False, "init_calls": 0}
+    if interrupt_percent == 1 and not persistent_outage:
+        segment = package_dir / "hls/segment.ts"
+        segment.write_bytes(b"y" * len(payload))
+        with httpx.Client(transport=httpx.MockTransport(lambda req: pytest.fail("unexpected request"))) as offline:
+            with pytest.raises(ValueError, match="checksum"):
+                upload_and_verify_package("http://local.test/api/v1", "test-key", package_dir, manifest, http_client=offline)
+        segment.write_bytes(payload)
+    state = {"archive": bytearray(), "metadata": None, "chunks": 0, "drop_done": False, "ready": False, "init_calls": 0, "offline": False}
 
     def handle(request: httpx.Request) -> httpx.Response:
+        if state["offline"]:
+            raise httpx.ConnectError("synthetic sustained outage", request=request)
         path = request.url.path
         if path.endswith("/studio/packages/init"):
             state["init_calls"] += 1
@@ -78,6 +89,7 @@ def test_archive_upload_resumes_at_confirmed_offset_without_new_session(tmp_path
             target = max(1, math.ceil(math.ceil(archive_size / 16384) * interrupt_percent / 100))
             if not state["drop_done"] and state["chunks"] == target:
                 state["drop_done"] = True
+                state["offline"] = persistent_outage
                 raise httpx.ReadTimeout("synthetic connection loss")
             return httpx.Response(200, json={"offset": len(state["archive"])})
         if path.endswith("/archive/finalize"):
@@ -97,17 +109,21 @@ def test_archive_upload_resumes_at_confirmed_offset_without_new_session(tmp_path
     client = httpx.Client(transport=httpx.MockTransport(handle))
     session_ids = set()
     try:
-        with pytest.raises(httpx.ReadTimeout):
-            upload_and_verify_package(
+        def upload(**kwargs):
+            return upload_and_verify_package(
                 "http://local.test/api/v1", "test-key", package_dir, manifest,
                 progress_callback=lambda data: session_ids.add(data["session_id"]) if data.get("session_id") else None,
-                http_client=client, poll_timeout_seconds=0.1,
+                http_client=client, poll_timeout_seconds=0.1, **kwargs,
             )
+        if persistent_outage:
+            with pytest.raises(RuntimeError, match="بعد محاولات الاستئناف"):
+                upload()
+            assert session_ids == {"session-1"}
+            state["offline"] = False
+            resumed = upload(video_id="video-1", session_id="session-1")
+        else:
+            resumed = upload()
         assert session_ids == {"session-1"}
-        resumed = upload_and_verify_package(
-            "http://local.test/api/v1", "test-key", package_dir, manifest,
-            video_id="video-1", session_id="session-1", http_client=client, poll_timeout_seconds=0.1,
-        )
         assert resumed["success"] and resumed["status"] == "READY"
         assert state["ready"] and state["drop_done"]
         assert state["init_calls"] == 1

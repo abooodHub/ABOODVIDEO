@@ -10,6 +10,7 @@ from app.core.database import get_db
 from app.models.setting import SystemSetting
 from app.security.auth import require_owner_or_admin
 from app.security.csrf import check_csrf_protection
+from app.services.download_settings import downloads_enabled, set_downloads_enabled
 
 router = APIRouter(
     prefix="/admin/transfer-settings",
@@ -33,6 +34,23 @@ class TransferPolicyPayload(BaseModel):
     playback_kbps: int = Field(default=0, ge=0, le=1_000_000)
     upload_kbps: int = Field(default=0, ge=0, le=1_000_000)
     concurrent_uploads: int = Field(default=2, ge=1, le=8)
+
+
+class DownloadGatePayload(BaseModel):
+    enabled: bool
+
+
+@router.get("/downloads")
+async def read_download_gate(response: Response, db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    return {"enabled": await downloads_enabled(db)}
+
+
+@router.put("/downloads")
+async def update_download_gate(payload: DownloadGatePayload, response: Response, db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    await set_downloads_enabled(db, payload.enabled)
+    return {"enabled": payload.enabled}
 
 
 async def get_transfer_policy(db: AsyncSession) -> dict:

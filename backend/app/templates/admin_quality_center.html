@@ -1,0 +1,28 @@
+{% extends 'admin_base.html' %}
+{% block title %}إدارة الجودات{% endblock %}
+{% block content %}
+<section class="quality-workspace">
+  <header class="studio-page-heading">
+    <div><span class="studio-kicker">الإنتاج والمعالجة</span><h1>إدارة الجودات</h1>
+    <p>راجع الجودات المتاحة للعمل، وعطّل عرضها أو احذف ملفاتها بعد معاينة المساحة.</p></div>
+    <a class="btn btn-secondary" href="/admin/settings#playback">سياسة المشاهدة العامة</a>
+  </header>
+  <section class="studio-surface quality-scope">
+    <div><h2>اختيار العمل</h2><p>تُطبق إجراءات هذا المركز على حلقات العمل المحدد.</p></div>
+    <label>المسلسل <select class="input" id="quality-center-series"><option value="">اختر المسلسل</option></select></label>
+    <p id="quality-center-status" role="status" aria-live="polite"></p>
+  </section>
+  <div id="quality-series-tools" hidden>
+    <p id="quality-series-note" role="status"></p>
+    {% include 'series_quality_panel.html' %}
+  </div>
+  <section class="studio-surface quality-next">
+    <div><h2>استعادة جودة محذوفة</h2><p>طابق ملفات الجودات المحلية مع حلقاتها وراجعها قبل الاستعادة.</p></div>
+    <a class="btn btn-secondary" href="/admin/videos#bulk-restore">فتح الاستعادة الجماعية</a>
+  </section>
+</section>
+{% endblock %}
+{% block extra_js %}
+<script src="/static/js/series_quality.js?v=5"></script>
+<script src="/static/js/quality_center.js?v=2" defer></script>
+{% endblock %}

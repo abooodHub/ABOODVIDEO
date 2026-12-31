@@ -3,7 +3,7 @@ import enum
 import uuid
 from datetime import datetime
 from typing import Optional, List
-from sqlalchemy import String, Boolean, Enum, DateTime
+from sqlalchemy import String, Boolean, Enum, DateTime, Text, BigInteger, JSON
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base, TimestampMixin
@@ -56,6 +56,10 @@ class User(Base, TimestampMixin):
         DateTime(timezone=True),
         nullable=True,
     )
+
+    totp_secret: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    totp_counter: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    totp_recovery_hashes: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
 
     # Relationships
     sessions: Mapped[List["UserSession"]] = relationship(

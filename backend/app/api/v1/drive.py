@@ -2,7 +2,8 @@
 import os
 import uuid
 import mimetypes
-from datetime import datetime, timezone
+import secrets
+from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, StreamingResponse
@@ -23,6 +24,9 @@ from app.models.share import Share
 from app.security.auth import require_owner_or_admin
 from app.security.csrf import check_csrf_protection
 from app.services.drive_service import DriveService
+from app.services.video_fingerprints import duplicate_groups
+from starlette.concurrency import run_in_threadpool
+from redis.exceptions import RedisError
 from app.core.logging import get_logger
 
 logger = get_logger("drive_api")
@@ -44,6 +48,25 @@ async def get_current_drive_manager(
 def drive_owner_scope(current_user: User) -> uuid.UUID | None:
     """Admins retain their existing cross-owner Drive management scope."""
     return None if current_user.role == UserRole.ADMIN else current_user.id
+
+
+@router.get("/visual-review")
+async def get_visual_review(page: int = Query(default=1, ge=1, le=100000),
+                            current_user: User = Depends(get_current_drive_manager)):
+    from app.services.visual_review_jobs import review_status
+    try:
+        return await run_in_threadpool(review_status, current_user.id, current_user.role.value, page)
+    except RedisError:
+        raise HTTPException(status_code=503, detail="Visual review temporarily unavailable")
+
+
+@router.post("/visual-review", status_code=202)
+async def start_visual_review(current_user: User = Depends(get_current_drive_manager)):
+    from app.services.visual_review_jobs import enqueue_review
+    try:
+        return await run_in_threadpool(enqueue_review, current_user.id, current_user.role.value)
+    except (RedisError, TimeoutError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Visual review temporarily unavailable")
 
 
 # ==========================================
@@ -111,6 +134,13 @@ class SharePasswordPayload(BaseModel):
     password: str = Field(..., min_length=1, max_length=1024)
 
 
+class UpdateSharePayload(BaseModel):
+    allow_download: Optional[bool] = None
+    expires_days: Optional[int] = Field(None, ge=1, le=3650)
+    password_action: Literal["keep", "set", "remove"] = "keep"
+    password: Optional[str] = Field(None, min_length=1, max_length=1024)
+
+
 class DetectMediaPayload(BaseModel):
     video_ids: Optional[List[str]] = None
     scope_id: Optional[str] = None
@@ -145,6 +175,16 @@ class RestoreItemsPayload(BaseModel):
 # ==========================================
 # ENDPOINTS
 # ==========================================
+@router.get("/duplicates")
+async def get_duplicate_groups(
+    page: int = Query(1, ge=1),
+    limit: int = Query(25, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_drive_manager),
+):
+    return await duplicate_groups(db, drive_owner_scope(current_user), page, limit)
+
+
 @router.get("/tree")
 async def get_drive_tree(
     db: AsyncSession = Depends(get_db),
@@ -166,6 +206,10 @@ async def get_scope_contents(
     q: Optional[str] = Query(None, description="Search query filter"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    paged: bool = Query(False),
+    scope_q: Optional[str] = Query(None, max_length=255),
+    sort: str = Query("name", pattern="^(name|date|size|type)$"),
+    direction: str = Query("asc", pattern="^(asc|desc)$"),
     trash_type: Optional[str] = Query(None, pattern='^(folder|series|season|video)$'),
     trash_sort: str = Query('trashed_at', pattern='^(trashed_at|name|type)$'),
     trash_direction: str = Query('desc', pattern='^(asc|desc)$'),
@@ -188,6 +232,10 @@ async def get_scope_contents(
             content_filter=effective_filter,
             page=page,
             limit=limit,
+            paged=paged,
+            scope_query=scope_q,
+            sort_key=sort,
+            sort_direction=direction,
             trash_type=trash_type,
             trash_sort=trash_sort,
             trash_direction=trash_direction,
@@ -409,7 +457,7 @@ async def delete_folder(
     """Legacy delete alias: normal folder deletion always means Trash."""
     try:
         count, summary = await DriveService.trash_items(
-            db, [{"id": str(folder_id), "type": "folder"}], drive_owner_scope(current_user)
+            db, [{"id": str(folder_id), "type": "folder"}], drive_owner_scope(current_user), actor_id=current_user.id
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -428,7 +476,7 @@ async def trash_items(
     """Soft-delete items by setting trashed_at timestamp."""
     raw_items = [{"id": item.id, "type": item.type} for item in payload.items]
     try:
-        count, summary = await DriveService.trash_items(db, raw_items, drive_owner_scope(current_user))
+        count, summary = await DriveService.trash_items(db, raw_items, drive_owner_scope(current_user), actor_id=current_user.id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"success": True, "count": count, "summary": summary}
@@ -443,7 +491,7 @@ async def restore_items(
     """Restore soft-deleted items back to their original hierarchy."""
     raw_items = [{"id": item.id, "type": item.type} for item in payload.items]
     try:
-        count = await DriveService.restore_items(db, raw_items, drive_owner_scope(current_user))
+        count = await DriveService.restore_items(db, raw_items, drive_owner_scope(current_user), actor_id=current_user.id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"success": True, "count": count}
@@ -455,10 +503,10 @@ async def permanent_delete_items(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_drive_manager),
 ):
-    """Permanently delete records from the DB. Physical media files remain untouched."""
+    """Permanently delete trash records and their local media."""
     raw_items = [{"id": item.id, "type": item.type} for item in payload.items]
     try:
-        count = await DriveService.permanent_delete_items(db, raw_items, drive_owner_scope(current_user))
+        count = await DriveService.permanent_delete_items(db, raw_items, drive_owner_scope(current_user), actor_id=current_user.id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"success": True, "count": count}
@@ -604,7 +652,7 @@ async def list_user_shares(
         (and_(Share.expires_at.is_not(None), Share.expires_at < now), "expired"),
         else_="active",
     )
-    stmt = select(Share).where(Share.owner_id == current_user.id)
+    stmt = select(Share).where(Share.owner_id == current_user.id, Share.target_type != 'selection')
     if status_filter:
         if status_filter not in {"active", "expired", "revoked"}:
             raise HTTPException(status_code=422, detail="Invalid share status")
@@ -729,6 +777,53 @@ async def list_user_shares(
     }
 
 
+async def _owned_share_for_update(db: AsyncSession, share_id: uuid.UUID, user: User) -> Share:
+    share = (await db.execute(select(Share).where(
+        Share.id == share_id, Share.owner_id == user.id
+    ).with_for_update())).scalar_one_or_none()
+    if not share:
+        raise HTTPException(status_code=404, detail="الرابط غير موجود")
+    if share.revoked_at is not None:
+        raise HTTPException(status_code=409, detail="الرابط ملغى")
+    return share
+
+
+@router.patch("/shares/{share_id}")
+async def update_share_settings(
+    share_id: uuid.UUID, payload: UpdateSharePayload,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_drive_manager),
+):
+    if payload.password_action == "set" and not payload.password:
+        raise HTTPException(status_code=422, detail="أدخل كلمة مرور")
+    share = await _owned_share_for_update(db, share_id, current_user)
+    if payload.allow_download is not None:
+        share.allow_download = payload.allow_download
+        share.permission = "VIEW_AND_DOWNLOAD" if payload.allow_download else "VIEW_ONLY"
+    if "expires_days" in payload.model_fields_set:
+        share.expires_at = (datetime.now(timezone.utc) + timedelta(days=payload.expires_days)
+                            if payload.expires_days else None)
+    if payload.password_action == "set":
+        share.password_hash = hash_password(payload.password)
+    elif payload.password_action == "remove":
+        share.password_hash = None
+    await db.commit()
+    return {"success": True}
+
+
+@router.post("/shares/{share_id}/rotate")
+async def rotate_share_link(
+    share_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_drive_manager),
+):
+    share = await _owned_share_for_update(db, share_id, current_user)
+    if not share.is_active:
+        raise HTTPException(status_code=409, detail="الرابط منتهي الصلاحية")
+    share.token = secrets.token_urlsafe(24)
+    await db.commit()
+    return {"success": True, "share_url": f"/preview/share/{share.token}"}
+
+
 @router.delete("/shares/{identifier}")
 @router.patch("/shares/{identifier}/revoke")
 async def revoke_share(
@@ -759,6 +854,26 @@ async def revoke_share(
     share.revoked_at = datetime.now(timezone.utc)
     await db.commit()
     return {"success": True, "message": "تم تعطيل الرابط بنجاح"}
+
+
+@router.delete("/shares/{share_id}/record")
+async def delete_revoked_share_record(
+    share_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_drive_manager),
+):
+    stmt = select(Share).where(Share.id == share_id).with_for_update()
+    owner_scope = drive_owner_scope(current_user)
+    if owner_scope is not None:
+        stmt = stmt.where(Share.owner_id == owner_scope)
+    share = (await db.execute(stmt)).scalar_one_or_none()
+    if not share:
+        raise HTTPException(status_code=404, detail="الرابط غير موجود")
+    if share.revoked_at is None:
+        raise HTTPException(status_code=409, detail="ألغ الرابط قبل حذف سجله")
+    await db.delete(share)
+    await db.commit()
+    return {"success": True}
 
 
 @router.get("/shares/{token}/info")

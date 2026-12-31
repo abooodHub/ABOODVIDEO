@@ -12,10 +12,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const errorAlert = find('inspector-error-alert');
     let videoId = null, running = false, inspected = false, revision = 0;
     btnRun.addEventListener('click', runInspection);
-    root.addEventListener('toggle', () => {if (root.open && !inspected) runInspection();});
+    const active = () => !document.getElementById('tab-inspection').hidden;
+    document.addEventListener('abv-detail-tab', event => {if (event.detail === 'inspection' && !inspected) runInspection();});
     document.addEventListener('abv-video-loaded', event => {
-        videoId = String(window.AVi18n.t(event.detail).id); btnRun.disabled = false;
-        if (root.open) runInspection();
+        videoId = String(event.detail.id); btnRun.disabled = false;
+        if (active()) runInspection();
     });
     document.addEventListener('abv-video-subtitles-changed', () => {
         revision++; inspected = false; resultsContainer.classList.add('hidden');
@@ -74,13 +75,14 @@ document.addEventListener('DOMContentLoaded', () => {
         // Status banner
         const statusVal = find('stat-overall-status');
         if (statusVal) {
-            statusVal.textContent = data.status === 'READY' ? window.AVi18n.t('جاهز للبث (READY)') : (data.status === 'WARN' ? window.AVi18n.t('تحذير (WARNING)') : window.AVi18n.t('غير جاهز (FAILED)'));
-            statusVal.className = 'summary-stat-value ' + (data.status === 'READY' ? 'status-pass' : (data.status === 'WARN' ? 'status-warn' : 'status-fail'));
+            const availablePassed = data.summary && data.summary.total > 0 && data.summary.passed === data.summary.total;
+            statusVal.textContent = availablePassed ? window.AVi18n.t('نجحت الفحوص المتاحة') : data.status === 'READY' ? window.AVi18n.t('جاهز للبث') : (data.status === 'WARN' ? window.AVi18n.t('يحتاج مراجعة') : window.AVi18n.t('غير جاهز'));
+            statusVal.className = 'summary-stat-value ' + (availablePassed || data.status === 'READY' ? 'status-pass' : (data.status === 'WARN' ? 'status-warn' : 'status-fail'));
         }
 
         const scoreVal = find('stat-score-pct');
         if (scoreVal && data.summary) {
-            scoreVal.textContent = `${data.summary.score_pct}% (${data.summary.passed}/${data.summary.total})`;
+            scoreVal.textContent = `${data.summary.passed} / ${data.summary.total}`;
         }
 
         const durationVal = find('stat-duration-ms');
@@ -92,6 +94,45 @@ document.addEventListener('DOMContentLoaded', () => {
         if (inspectedAtVal && data.inspected_at) {
             const dt = new Date(data.inspected_at);
             inspectedAtVal.textContent = dt.toLocaleTimeString((document.documentElement.lang === 'en' ? 'en-US' : 'ar-SA'), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        const attention = find('attention');
+        if (attention) {
+            attention.replaceChildren();
+            const checks = data.checks || [];
+            const issues = checks.filter(check => ['FAIL', 'WARN'].includes(check.status))
+                .sort((a, b) => Number(b.status === 'FAIL') - Number(a.status === 'FAIL'));
+            const heading = document.createElement('strong');
+            heading.textContent = window.AVi18n.t(issues.length ? 'تحتاج إلى مراجعة' : 'لا توجد ملاحظات');
+            attention.appendChild(heading);
+            issues.forEach(check => {
+                const row = document.createElement('div');
+                row.className = 'inspection-issue ' + (check.status === 'WARN' ? 'is-warning' : 'is-failure');
+                const guidance = {
+                    subtitles_availability: ['راجع ملف الترجمة', 'افتح الترجمات وتحقق من توفر الملف.', 'subtitles'],
+                    admin_framing_protection: ['حماية لوحة الإدارة', 'راجع إعدادات حماية الإطارات على الخادم.', ''],
+                    watch_framing_protection: ['حماية صفحة المشاهدة', 'راجع سياسة التضمين في إعدادات الخادم.', ''],
+                    hls_master_playlist: ['ملفات البث غير مكتملة', 'راجع ملفات الفيديو وسجل المعالجة.', 'processing'],
+                    hls_segment_integrity: ['مقاطع البث تحتاج مراجعة', 'راجع سجل المعالجة قبل إعادة التحويل.', 'processing']
+                }[check.id];
+                const title = document.createElement('strong'); title.textContent = window.AVi18n.t(guidance ? guidance[0] : check.title);
+                const message = document.createElement('span'); message.textContent = window.AVi18n.t(guidance ? guidance[1] : check.message);
+                row.append(title, message);
+                if (guidance && guidance[2]) {
+                    const action = document.createElement('button'); action.type = 'button'; action.className = 'inspection-action';
+                    action.textContent = window.AVi18n.t('فتح القسم');
+                    action.addEventListener('click', () => document.getElementById('tab-btn-' + guidance[2])?.click());
+                    row.appendChild(action);
+                }
+                attention.appendChild(row);
+            });
+            const skipped = checks.filter(check => check.status === 'SKIP').length;
+            if (skipped) {
+                const note = document.createElement('small');
+                note.className = 'inspection-skipped';
+                note.textContent = window.AVi18n.t('بعض الفحوص لم تُنفّذ. افتح معاينة المشغل لتجربة التشغيل والشاشات.') + ` (${skipped})`;
+                attention.appendChild(note);
+            }
         }
 
         // Video info
@@ -118,14 +159,14 @@ document.addEventListener('DOMContentLoaded', () => {
             tbody.innerHTML = '';
             data.checks.forEach(c => {
                 const tr = document.createElement('tr');
-                const pillClass = c.status === 'PASS' ? 'pill-pass' : (c.status === 'WARN' ? 'pill-warn' : 'pill-fail');
-                const pillLabel = c.status === 'PASS' ? window.AVi18n.t('ناجح') : (c.status === 'WARN' ? window.AVi18n.t('تنبيه') : window.AVi18n.t('فشل'));
+                const pillClass = c.status === 'PASS' ? 'pill-pass' : c.status === 'SKIP' ? 'pill-skip' : (c.status === 'WARN' ? 'pill-warn' : 'pill-fail');
+                const pillLabel = c.status === 'PASS' ? window.AVi18n.t('ناجح') : c.status === 'SKIP' ? window.AVi18n.t('لم يُفحص') : (c.status === 'WARN' ? window.AVi18n.t('تنبيه') : window.AVi18n.t('فشل'));
                 const latencyText = c.latency_ms ? `<span class="latency-meter">${c.latency_ms} ms</span>` : '—';
 
                 tr.innerHTML = `
                     <td><strong>${escapeHtml(c.title)}</strong></td>
                     <td><span class="status-pill ${pillClass}">${pillLabel}</span></td>
-                    <td>${escapeHtml(window.AVi18n.t(c.message) || '')}</td>
+                    <td>${escapeHtml(window.AVi18n.t(c.status === 'SKIP' ? c.detail : c.message) || '')}</td>
                     <td><small class="text-muted">${escapeHtml(window.AVi18n.t(c.detail) || '')}</small></td>
                     <td>${latencyText}</td>
                 `;
@@ -175,10 +216,16 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        // Interactive Preview Frame
+        // Load the simulator only when explicitly opened.
+        const simulator = find('simulator');
         const previewIframe = find('inspector-preview-iframe');
-        if (previewIframe && data.video && data.video.share_id) {
-            previewIframe.src = `/embed/${encodeURIComponent(data.video.share_id)}`;
+        const shareId = data.video && data.video.share_id;
+        if (simulator && previewIframe) {
+            const url = shareId ? `/embed/${encodeURIComponent(shareId)}` : '';
+            simulator.ontoggle = () => {
+                if (simulator.open && url && previewIframe.getAttribute('src') !== url) previewIframe.src = url;
+            };
+            if (simulator.open) simulator.ontoggle();
         }
     }
 

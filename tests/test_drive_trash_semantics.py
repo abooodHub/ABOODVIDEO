@@ -15,6 +15,9 @@ from app.services.drive_service import DriveService
 
 @pytest.fixture
 async def trash_tree(tmp_path):
+    from pathlib import Path
+    from app.core.config import settings
+    Path(settings.STORAGE_VIDEOS_PATH).mkdir(parents=True, exist_ok=True)
     async with AsyncSessionLocal() as db:
         owner = User(id=uuid.uuid4(), email=f"trash_{uuid.uuid4().hex}@test.local", username=f"trash_{uuid.uuid4().hex}", hashed_password=hash_password("TrashTestPassword2026!"), role=UserRole.OWNER, is_active=True)
         folder = Folder(id=uuid.uuid4(), user_id=owner.id, name="Trash root")
@@ -68,13 +71,15 @@ async def test_legacy_video_label_and_invalid_bulk_are_atomic(trash_tree):
 
 
 @pytest.mark.asyncio
-async def test_permanent_delete_requires_trash_and_never_removes_media(trash_tree):
+async def test_permanent_delete_rejects_unowned_source(trash_tree):
     async with AsyncSessionLocal() as db:
         standalone = trash_tree["standalone"]
         with pytest.raises(ValueError):
             await DriveService.permanent_delete_items(db, [{"id": str(standalone), "type": "video"}])
         await DriveService.trash_items(db, [{"id": str(standalone), "type": "حلقة"}])
-        assert await DriveService.permanent_delete_items(db, [{"id": str(standalone), "type": "video"}]) == 1
+        with pytest.raises(ValueError, match="not owned"):
+            await DriveService.permanent_delete_items(db, [{"id": str(standalone), "type": "video"}])
+        assert await db.get(Video, standalone) is not None
         assert trash_tree["path"].read_bytes() == b"media-must-remain"
 
 

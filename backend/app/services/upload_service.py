@@ -528,6 +528,8 @@ class UploadService:
             video.source_bitrate = probe_result["bitrate"]
             video.source_codec = probe_result["codec"]
             video.source_path = str(target_file)
+            video.source_sha256 = final_sha256
+            video.source_fingerprint_kind = "file_sha256"
             video.source_size_bytes = probe_result["size_bytes"]
             video.upload_progress_percent = 100.0
 

@@ -58,3 +58,7 @@ __all__ = [
     "UserSubscription",
     "ExternalIdentityLink",
 ]
+
+from app.models.storage import StorageNode, StorageReplica, StorageObject, StorageJob, StorageTraffic, StorageBackup
+
+from app.models.viewing_insights import ViewerProgress, VisualFingerprintRecord, VisualReviewMatch

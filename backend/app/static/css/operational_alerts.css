@@ -1,0 +1,7 @@
+.console-alerts { position:relative; color:#ffd38a; font-size:.85rem; z-index:20; }
+.console-alerts[hidden] { display:none; }
+.console-alerts summary { cursor:pointer; white-space:nowrap; }
+.console-alerts > div { position:absolute; inset-inline-end:0; top:2rem; width:min(21rem,75vw); padding:1rem;
+  border:1px solid #3b5269; border-radius:.75rem; background:#152333; color:#e6edf6; box-shadow:0 8px 28px #0006; }
+.console-alerts ul { padding-inline-start:1.25rem; margin:0 0 .75rem; }
+.console-alerts a { color:#5be5ce; }

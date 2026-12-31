@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import re
 
-from studio.core.episode_scanner import SUPPORTED_VIDEO_EXTENSIONS, natural_sort_key, parse_episode_number
+from studio.core.episode_scanner import SUPPORTED_VIDEO_EXTENSIONS, media_suffix, natural_sort_key, parse_episode_number
 from studio.core.output_paths import safe_path_component
 
 
@@ -21,7 +21,7 @@ def season_number(name):
 def source_context(path, kind):
     source = Path(path).resolve(strict=True)
     if kind == "file":
-        if not source.is_file() or source.suffix.lower() not in SUPPORTED_VIDEO_EXTENSIONS:
+        if not source.is_file() or media_suffix(source.name) not in SUPPORTED_VIDEO_EXTENSIONS:
             raise ValueError("اختر ملف فيديو مدعوماً.")
         parent = source.parent
     else:
@@ -57,7 +57,7 @@ def discover_import(path, kind, config=None):
                 item = Path(current) / name
                 if item.is_symlink():
                     errors.append({"path": str(item), "message": "تم تجاهل رابط رمزي لحماية نطاق المصدر"})
-                elif item.suffix.lower() in SUPPORTED_VIDEO_EXTENSIONS:
+                elif media_suffix(item.name) in SUPPORTED_VIDEO_EXTENSIONS:
                     files.append(item)
                 else:
                     ignored += 1
@@ -92,10 +92,33 @@ def discover_import(path, kind, config=None):
                             "source_bytes": size, "issues": issues})
         except (OSError, ValueError) as exc:
             errors.append({"path": str(item), "message": f"تعذر قراءة الملف: {type(exc).__name__}"})
+    # Equal sizes are only candidates. Hash candidates before flagging exact copies.
+    by_size = {}
+    for entry in entries:
+        by_size.setdefault(entry["source_bytes"], []).append(entry)
+    for candidates in by_size.values():
+        if len(candidates) < 2:
+            continue
+        by_hash = {}
+        for entry in candidates:
+            try:
+                digest = hashlib.sha256()
+                with Path(entry["source_path"]).open("rb") as source_file:
+                    for chunk in iter(lambda: source_file.read(4 * 1024 * 1024), b""):
+                        digest.update(chunk)
+                by_hash.setdefault(digest.hexdigest(), []).append(entry)
+            except OSError:
+                entry["issues"].append("تعذر التحقق من تطابق الملف؛ يحتاج مراجعة")
+        for matches in by_hash.values():
+            if len(matches) > 1:
+                for entry in matches:
+                    entry["issues"].append("ملف فيديو مطابق بالبايت لملف آخر؛ يحتاج مراجعة")
+                    entry["content_duplicate"] = True
     counts = Counter((e["season_number"], str(e["episode_number"])) for e in entries if e["episode_number"] is not None)
     for entry in entries:
-        entry["duplicate"] = entry["episode_number"] is not None and counts[(entry["season_number"], str(entry["episode_number"]))] > 1
-        if entry["duplicate"]:
+        number_duplicate = entry["episode_number"] is not None and counts[(entry["season_number"], str(entry["episode_number"]))] > 1
+        entry["duplicate"] = bool(entry.get("content_duplicate") or number_duplicate)
+        if number_duplicate:
             entry["issues"].append("رقم حلقة مكرر داخل الموسم؛ احتُفظ بالملفين للمراجعة")
     def sort_key(entry):
         number = entry["episode_number"]

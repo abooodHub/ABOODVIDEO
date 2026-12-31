@@ -44,7 +44,7 @@ def test_studio_import_and_bulk_queue_delete_in_browser(kind):
                 imports.append(request.post_data_json)
                 if len(imports) == 1:
                     page.evaluate("() => {renderSelection();window.auditButtonDisabled=document.querySelector('#queue-selection').disabled;void queueSelection();}")
-                rows.append({"id": "audit-episode", "filename": "01.mkv", "source_path": episode_path, "state": "PENDING", "episode_number": 1, "order_index": 1, "settings": {"series_name": "Audit", "season_number": "01"}})
+                rows.append({"id": "audit-episode", "batch_id":"audit-batch", "filename": "01.mkv", "source_path": episode_path, "state": "PENDING", "episode_number": 1, "order_index": 1, "settings": {"series_name": "Audit", "season_number": "01"}})
                 payload = {"ok": True, **batch(), "new_episode_count": 1}
             elif path == "/api/batch/episodes/delete-bulk":
                 deletions.append(request.post_data_json)
@@ -90,7 +90,6 @@ def test_studio_import_and_bulk_queue_delete_in_browser(kind):
         page.wait_for_function("() => document.querySelector('#upload-ready').textContent === 'رفع الجاهز الآن'")
         assert len(uploads) == 1
         page.locator("#processing-tab").click()
-        page.locator(".queue-more-actions summary").click()
         page.locator('[data-action="stop-after-current"]').click()
         page.wait_for_function('() => !document.querySelector("[data-action=stop-after-current]").disabled')
         assert actions == ["/api/batch/stop-after-current"]

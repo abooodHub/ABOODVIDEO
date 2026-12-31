@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="icon" href="/static/aboodvideo.svg" type="image/svg+xml">
   <title>ABOODVIDEO Studio</title>
-  <link rel="stylesheet" href="/static/css/studio_v3.css?v=studio-desktop-1">
+  <link rel="stylesheet" href="/static/css/studio_v3.css?v=recovery-1">
   <link rel="stylesheet" href="/static/css/studio_platform.css?v=studio-desktop-1">
   <link rel="stylesheet" href="/static/css/studio_import.css?v=desktop-1">
-  <link rel="stylesheet" href="/static/css/studio_desktop.css?v=lagoon-1">
+  <link rel="stylesheet" href="/static/css/studio_desktop.css?v=batch16">
 </head>
 <body data-application="studio">
   <div class="app-shell">
@@ -23,6 +23,7 @@
         <button class="nav-item" data-page="queue"><b aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z"/></svg></b><span class="nav-copy"><strong>التحويل والرفع</strong><small>تابع العمل خطوة بخطوة</small></span><em id="nav-queue-count">0</em></button>
         <button class="nav-item" data-page="history"><b aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></b><span class="nav-copy"><strong>سجل المهام</strong><small>النتائج وإعادة المحاولة</small></span><em id="nav-history-count">0</em></button>
         <button class="nav-item" data-page="library"><b aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></b><span class="nav-copy"><strong>المكتبة المحلية</strong><small>حلقاتك بعد التحويل</small></span></button>
+        <button class="nav-item" data-page="restore"><b aria-hidden="true">↥</b><span class="nav-copy"><strong>استعادة الجودات</strong><small>رفع الجودة الناقصة فقط</small></span></button>
         <button class="nav-item" data-page="settings"><b aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></svg></b><span class="nav-copy"><strong>الإعدادات</strong><small>خصّص البرنامج واتصاله</small></span></button>
       </nav>
       <div class="sidebar-foot">
@@ -74,6 +75,19 @@
         </div>
       </section>
 
+      <section class="page" id="page-restore">
+        <article class="panel settings-block">
+          <h2>استعادة الجودات من ملفات الجهاز</h2>
+          <p>اختر العمل ومجلد إخراج Studio. راجع مطابقة الحلقات ثم ابدأ رفع الجودات المحذوفة فقط.</p>
+          <label>العمل <select id="restore-series"><option value="">اختر العمل</option></select></label>
+          <div class="form-actions"><button type="button" class="button secondary" id="restore-load">تحميل الأعمال</button><button type="button" class="button secondary" id="restore-folder">اختيار المجلد وفحصه</button></div>
+          <div id="restore-groups"></div>
+          <label><input type="checkbox" id="restore-confirm"> راجعت مطابقة الملفات للحلقات</label>
+          <div class="form-actions"><button type="button" class="button primary" id="restore-start" disabled>بدء أو استئناف الاستعادة</button><button type="button" class="button secondary" id="restore-stop" disabled>إيقاف مؤقت</button></div>
+          <progress id="restore-progress" max="1" value="0"></progress>
+          <p id="restore-status" role="status" aria-live="polite"></p>
+        </article>
+      </section>
       <section class="page" id="page-queue">
         <details class="connection-bar connection-quick-settings">
           <summary class="connection-summary"><div class="connection-identity"><span class="status-chip" id="upload-server-chip">—</span><bdi id="server-url">—</bdi></div><span id="upload-server-copy">جارٍ فحص الاتصال…</span><span class="connection-toggle">إعداد الاتصال <span aria-hidden="true">⌄</span></span></summary>
@@ -82,32 +96,61 @@
             <div class="connection-form"><label>عنوان الخادم<input id="queue-server-url-input" dir="ltr" autocomplete="url"></label><label>مفتاح Studio API<input id="queue-api-key-input" type="password" dir="ltr" autocomplete="new-password" placeholder="اتركه فارغاً للإبقاء على المفتاح المحفوظ"></label><div class="form-actions"><button class="button secondary" id="queue-test-connection" type="button">اختبار الاتصال</button><button class="button primary" id="queue-save-connection" type="button">حفظ الاتصال</button></div><p class="form-note" id="queue-connection-result" role="status" aria-live="polite"></p></div>
           </div>
         </details>
+        <div class="batch-navigation">
         <div class="queue-workspace-tabs" role="tablist" aria-label="التحويل والرفع">
-          <button class="active" id="processing-tab" type="button" role="tab" aria-selected="true" aria-controls="processing-workspace" data-workspace-tab="processing">التحويل</button>
+          <button class="active" id="processing-tab" type="button" role="tab" aria-selected="true" aria-controls="processing-workspace" data-workspace-tab="processing">التحويل <span id="encoding-count"></span></button>
           <button id="upload-tab" type="button" role="tab" aria-selected="false" aria-controls="page-upload" data-workspace-tab="upload">الرفع <span id="upload-ready-count">0 جاهزة</span></button>
         </div>
+            <div class="queue-control-actions">
+              <button class="button secondary command-button" type="button" data-action="pause-all"><svg class="command-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5v14M16 5v14"/></svg><span>إيقاف الدفعة مؤقتًا</span></button>
+              <button class="button secondary command-button" type="button" data-action="resume-all"><svg class="command-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8 5 11 7-11 7z"/></svg><span>استئناف الدفعة</span></button>
+              <button class="button danger-quiet command-button" type="button" data-action="stop-after-current" title="إيقاف الدفعة بعد انتهاء المهمة الحالية"><svg class="command-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>إيقاف بعد الحالية</span></button>
+            </div>
+        </div>
         <div id="processing-workspace" role="tabpanel" aria-labelledby="processing-tab">
-        <div class="section-intro queue-header desktop-command-bar"><div><span id="active-job-card" class="active-job empty">لا توجد مهمة قيد المعالجة</span><p class="upload-action-note">لبدء التحويل: اضغط «بدء تحويل هذه الدفعة». هذا الزر يشغّل الدفعة الظاهرة في هذه الصفحة فقط؛ ابدأ حلقة منفردة من زر «بدء» بجانبها. الحزم القديمة تبقى في تبويب «الرفع».</p></div><div class="toolbar"><button class="button primary" data-action="start-all">بدء تحويل هذه الدفعة</button><button class="button secondary" data-action="pause-all">إيقاف مؤقت</button><button class="button secondary" data-action="resume-all">استئناف</button><button class="button danger-quiet" id="delete-selected-queue" disabled>حذف المحدد</button><span id="selected-queue-count" class="selection-count" aria-live="polite">لم يتم تحديد حلقات</span><details class="queue-more-actions"><summary>المزيد</summary><div><button class="button secondary" data-action="stop-after-current">إيقاف بعد الحالية</button><button class="button secondary" data-action="retry-failed">إعادة الفاشلة</button><button class="button danger-quiet" data-action="clear-completed">مسح المكتملة</button></div></details></div></div>
+        <div class="section-intro queue-header desktop-command-bar">
+          <div class="queue-command-status">
+            <small id="batch-time-estimate" aria-live="polite"></small>
+            <span id="active-job-card" class="active-job empty">لا توجد مهمة قيد المعالجة</span>
+          </div>
+          <div class="toolbar queue-command-actions" aria-label="أوامر التحويل">
+            <div class="queue-start-actions">
+              <button class="button primary command-button" type="button" data-action="start-all"><svg class="command-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8 5 11 7-11 7z"/></svg><span>بدء التحويل</span></button>
+              <button class="button secondary command-button" type="button" data-action="start-auto-pipeline" title="تحويل حلقات الدفعة ورفعها تلقائياً"><svg class="command-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8 5 11 7-11 7z"/></svg><span>تحويل ورفع تلقائي</span></button>
+            </div>
+          </div>
+          <div class="queue-selection-actions hidden" id="queue-selection-actions">
+            <span id="selected-queue-count" class="selection-count" aria-live="polite"></span>
+            <button class="button danger-quiet" type="button" id="delete-selected-queue" disabled>حذف المحدد</button>
+          </div>
+          <p class="upload-action-note">تنتقل كل حلقة مكتملة إلى تبويب الرفع. اختر «تحويل ورفع تلقائي» لإرسالها تلقائيًا مع استمرار التحويل.</p>
+        </div>
         <div class="queue-status-filters" id="queue-status-filters" role="tablist" aria-label="تصفية الحلقات حسب الحالة">
           <button class="queue-status-filter active" type="button" role="tab" aria-selected="true" data-queue-filter="all">كل الحلقات <b id="queue-filter-all-count">0</b></button>
           <button class="queue-status-filter" type="button" role="tab" aria-selected="false" data-queue-filter="active">قيد التنفيذ <b id="queue-filter-active-count">0</b></button>
           <button class="queue-status-filter" type="button" role="tab" aria-selected="false" data-queue-filter="waiting">بانتظار البدء <b id="queue-filter-waiting-count">0</b></button>
-          <button class="queue-status-filter ready-filter" type="button" role="tab" aria-selected="false" data-queue-filter="ready">جاهزة للرفع <b id="queue-filter-ready-count">0</b></button>
           <button class="queue-status-filter attention-filter" type="button" role="tab" aria-selected="false" data-queue-filter="attention">تحتاج إجراء <b id="queue-filter-attention-count">0</b></button>
         </div>
-        <article class="panel table-panel"><div class="table-wrap"><table class="queue-table"><colgroup><col style="width:27%"><col style="width:11%"><col style="width:12%"><col style="width:18%"><col style="width:11%"><col style="width:7%"><col style="width:7%"><col style="width:7%"></colgroup><thead><tr><th><label class="queue-select-all"><input id="select-all-queue" type="checkbox" aria-label="تحديد كل الحلقات القابلة للحذف"><span>تحديد الكل</span></label>الحلقة</th><th>الحالة</th><th>المرحلة والجودة</th><th>التقدم الكلي / الحالي</th><th>المشفّر</th><th>السرعة · FPS</th><th>الوقت / ETA</th><th>الإجراءات</th></tr></thead><tbody id="queue-body"></tbody></table></div><div id="queue-empty" class="empty-state"><b>قائمة الدفعة فارغة</b><span>أضف ملفاً من «إضافة محتوى»، ثم ارجع إلى هنا واضغط «بدء تحويل هذه الدفعة».</span><button class="button primary" data-go="import">إضافة وسائط</button></div><div id="queue-filter-empty" class="empty-state hidden"><b>لا توجد حلقات بهذه الحالة</b><span>اختر فئة أخرى من الأعلى لمشاهدة بقية الحلقات.</span></div></article>
+        <section id="queue-recovery" class="queue-recovery hidden" aria-labelledby="queue-recovery-title">
+          <div class="queue-recovery-info">
+            <h3 id="queue-recovery-title">استعادة المهام</h3>
+            <p id="queue-recovery-summary" aria-live="polite"></p>
+          </div>
+          <p class="queue-recovery-note">تظل المهام متوقفة حتى تبدأها يدويًا. الترميز غير المكتمل يبدأ من جديد، والرفع يستأنف من الحزمة الصالحة.</p>
+        </section>
+        <article class="panel table-panel"><div class="table-wrap"><table class="queue-table"><colgroup><col style="width:27%"><col style="width:11%"><col style="width:12%"><col style="width:18%"><col style="width:11%"><col style="width:7%"><col style="width:7%"><col style="width:7%"></colgroup><thead><tr><th><label class="queue-select-all"><input id="select-all-queue" type="checkbox" aria-label="تحديد كل الحلقات القابلة للحذف"><span>تحديد الكل</span></label>الحلقة</th><th>الحالة</th><th>المرحلة والجودة</th><th>التقدم الكلي / الحالي</th><th>المشفّر</th><th>السرعة · FPS</th><th>الوقت / ETA</th><th>الإجراءات</th></tr></thead><tbody id="queue-body"></tbody></table></div><div id="queue-empty" class="empty-state"><b>قائمة الدفعة فارغة</b><span>أضف ملفاً من «إضافة محتوى»، ثم اختر «تحويل ورفع تلقائي» أو «بدء التحويل».</span><button class="button primary" data-go="import">إضافة وسائط</button></div><div id="queue-filter-empty" class="empty-state hidden"><b>لا توجد حلقات بهذه الحالة</b><span>اختر فئة أخرى من الأعلى لمشاهدة بقية الحلقات.</span></div></article>
         </div>
         <section class="upload-workspace hidden" id="page-upload" role="tabpanel" aria-labelledby="upload-tab">
           <article class="panel upload-ready-panel">
-            <div class="upload-list-toolbar"><div><h3>الحلقات الجاهزة والرفع الجاري</h3><p>ارفع الحزم المحوّلة، وتابع سرعة النقل والتحقق هنا.</p></div><div class="upload-actions"><button class="button primary" id="upload-ready" disabled>رفع الجاهز الآن</button><button class="button secondary" data-action="start-auto-pipeline" title="يبدأ تحويل الحلقات المنتظرة، ثم يرفع كل حلقة بعد اكتمالها">التحويل والرفع تلقائياً</button></div></div>
+            <div class="upload-list-toolbar"><div><h3>الحلقات الجاهزة والرفع الجاري</h3><p>ارفع الحزم المحوّلة، وتابع سرعة النقل والتحقق هنا.</p><p id="upload-command-status" role="status" aria-live="polite"></p></div><div class="upload-actions"><button class="button secondary" id="retry-failed-uploads" data-action="retry-failed-uploads" disabled>إعادة رفع الفاشلة</button><button class="button primary" type="button" id="upload-ready" disabled>رفع الجاهز الآن</button></div></div>
             <div class="upload-table"><div class="upload-table-head" aria-hidden="true"><span>الحلقة / الملف</span><span>الحالة والتقدم</span><span>حجم الحزمة</span><span>التاريخ</span><span>الإجراءات</span></div><div id="upload-ready-list" aria-live="polite"></div></div>
-            <p class="upload-action-note">«رفع الجاهز» يرفع الحزم المكتملة فقط. «التحويل والرفع تلقائياً» يبدأ تحويل المهام المنتظرة أيضاً.</p>
+            <p class="upload-action-note">«رفع الجاهز الآن» يرفع الحزم المكتملة. لتفعيل الرفع التلقائي بعد التحويل، استخدم «تحويل ورفع تلقائي» في تبويب التحويل.</p>
           </article>
         </section>
       </section>
 
       <section class="page" id="page-history">
-        <div class="section-intro history-header"><div></div><button class="button secondary hidden" id="retry-failed-history" data-action="retry-failed">إعادة محاولة الفاشلة</button></div>
+        <div class="section-intro history-header"><div></div><button class="button danger-quiet" type="button" data-action="clear-completed">مسح سجلات المكتملة</button><button class="button secondary hidden" id="retry-failed-history" data-action="retry-failed">إعادة محاولة الفاشلة</button></div>
         <div class="history-command-bar"><label class="list-search">بحث في السجل<input id="history-search" type="search" placeholder="اسم الملف أو الحلقة"></label>
         <div class="history-filters" id="history-filters" role="tablist" aria-label="تصفية سجل المهام">
           <button class="history-filter active" type="button" role="tab" aria-selected="true" data-history-filter="all">الكل <em id="history-all-count">0</em></button>
@@ -134,7 +177,8 @@
           </section>
           <section class="settings-section" id="settings-conversion" data-settings-section="conversion" aria-labelledby="settings-conversion-title">
             <header class="settings-section-heading"><span>02</span><div><h2 id="settings-conversion-title">التحويل والأداء</h2><p>حدد المشفّر الافتراضي، عدد المهام المتزامنة، وتحقق من دعم الجهاز.</p></div></header>
-            <div class="settings-section-grid"><article class="panel settings-block" data-tab-panel="conversion"><h3>التحويل</h3><label>المشفّر الافتراضي<select id="default-encoder"><option value="auto">تلقائي</option><option value="gpu">بطاقة الرسوميات GPU</option><option value="cpu">المعالج CPU</option></select></label><label>ترميز الفيديو<select id="default-video-codec"><option value="h264">H.264 متوافق</option><option value="h265">H.265 موفر للمساحة</option></select></label><label>الإعداد المسبق<select id="default-preset"><option value="balanced" selected>متوازن</option><option value="quality">جودة عالية</option></select></label><div class="two-fields"><label>مهام CPU<input id="cpu-jobs" type="number" min="1" max="4"></label><label>مهام GPU<input id="gpu-jobs" type="number" min="1" max="4"></label></div></article>
+            <div class="settings-section-grid"><article class="panel settings-block" data-tab-panel="conversion"><h3>التحويل</h3><label>المشفّر الافتراضي<select id="default-encoder"><option value="auto">تلقائي</option><option value="gpu">بطاقة الرسوميات GPU</option><option value="cpu">المعالج CPU</option></select></label><label>ترميز الفيديو<select id="default-video-codec"><option value="h264">H.264 متوافق</option><option value="h265">H.265 موفر للمساحة</option></select></label><label>الإعداد المسبق<select id="default-preset"><option value="fast">سريع</option><option value="balanced" selected>متوازن</option><option value="quality">جودة عالية</option></select></label><div class="two-fields"><label>مهام CPU<input id="cpu-jobs" type="number" min="1" max="4"></label><label>مهام GPU<input id="gpu-jobs" type="number" min="1" max="4"></label></div>
+<p class="conversion-settings-help">ابدأ بمهمة GPU واحدة عند اختيار GPU. حد CPU يخص المهام التي تستخدم المعالج. جرّب مهمتين GPU وقارن إجمالي وقت التحويل قبل اعتمادها. يظهر الإعداد المسبق لكل حلقة في قائمة التحويل.</p></article>
 <article class="panel settings-block wide-panel" data-tab-panel="conversion"><div class="panel-head"><div><h3>المشفّرات المكتشفة</h3><p>لا يظهر كمُتاح إلا ما اجتاز اختبار FFmpeg الفعلي.</p></div><button class="button secondary" id="refresh-encoders">إعادة الفحص</button></div><div id="encoder-list" class="encoder-list"></div><div class="benchmark-row"><select id="benchmark-encoder"></select><button class="button primary" id="test-encoder">اختبار المشفّر</button><div id="benchmark-result">اختر مشفراً للاختبار.</div></div></article></div>
           </section>
           <section class="settings-section" id="settings-connection" data-settings-section="connection" aria-labelledby="settings-connection-title">
@@ -154,7 +198,8 @@
 
   <div class="modal" id="first-run-modal" aria-hidden="true"><div class="modal-card"><span class="modal-icon">⌂</span><p class="eyebrow">FIRST RUN</p><h2>اختر مجلد الإخراج الدائم</h2><p>سيحفظ Studio حزم HLS النهائية هنا. مجلد التطبيق المؤقت لن يُستخدم كوجهة نهائية.</p><button class="button primary wide" id="first-run-browse">اختيار المجلد</button></div></div>
   <div class="toast-stack" id="toasts" aria-live="polite"></div>
-  <script src="/static/js/studio_v3.js?v=studio-desktop-2" defer></script>
+  <script src="/static/js/studio_v3.js?v=batch16" defer></script>
+  <script src="/static/js/quality_restore.js?v=1" defer></script>
 </body>
 </html>
 

@@ -40,6 +40,9 @@ def test_playable_subtitle_cue_appears_and_archive_track_is_disabled(tmp_path: P
             path = urlsplit(route.request.url).path
             if path.endswith("player.js"):
                 route.fulfill(status=200, content_type="application/javascript", body=player_js)
+            elif path.endswith("player_core.js"):
+                route.fulfill(status=200, content_type="application/javascript",
+                              body=(app_root / "static/js/player_core.js").read_text(encoding="utf-8"))
             elif path.endswith("hls.min.js"):
                 route.fulfill(status=200, content_type="application/javascript", body="window.Hls={isSupported:()=>false};")
             elif path.endswith(".css"):
@@ -57,6 +60,7 @@ def test_playable_subtitle_cue_appears_and_archive_track_is_disabled(tmp_path: P
 
         page.route("**/*", route_request)
         page.goto("http://player-upgrade.test/admin/watch", wait_until="networkidle")
+        assert not errors, errors
         assert page.locator("#sub-opt-1").is_disabled()
         assert page.locator("#sub-opt-0").get_attribute("class").find("active") >= 0
         page.evaluate("() => { document.querySelector('#video-element').src='/sample.mp4'; }")

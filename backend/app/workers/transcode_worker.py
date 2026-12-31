@@ -302,6 +302,8 @@ def process_transcode_job(job_id_str: str) -> None:
             # Partial or unverifiable renditions are always re-encoded.
             try:
                 source_sha256 = compute_source_sha256(source_path)
+                video.source_sha256 = source_sha256
+                video.source_fingerprint_kind = "file_sha256"
             except Exception as e:
                 logger.warning(f"[{job.id}] Could not fingerprint source ({e}); checkpoints disabled for this run")
                 source_sha256 = None

@@ -1,6 +1,28 @@
+// Generated from Platform/ui-src/admin_settings by tools/build_ui.cjs
 window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((out, part, i) => out + part + (i < values.length ? values[i] : ''), '')};
 document.addEventListener('DOMContentLoaded', () => {
-    if (window.location.hash === '#quality') history.replaceState(null, '', '#encoder');
+    const legacyTarget = { '#storage': '/admin/storage', '#encoder': '/admin/processing/encoder', '#quality': '/admin/quality' }[window.location.hash];
+    if (legacyTarget) { window.location.replace(legacyTarget); return; }
+    const playbackTabs = [...document.querySelectorAll('[data-pb-tab]')];
+    function selectPlaybackTab(button) {
+        playbackTabs.forEach(tab => {
+            const active = tab === button;
+            tab.setAttribute('aria-selected', String(active));
+            tab.tabIndex = active ? 0 : -1;
+            document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+        });
+    }
+    playbackTabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => selectPlaybackTab(tab));
+        tab.addEventListener('keydown', event => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            const rtl = getComputedStyle(tab).direction === 'rtl';
+            const step = (event.key === 'ArrowRight' ? 1 : -1) * (rtl ? -1 : 1);
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? playbackTabs.length - 1 : (index + step + playbackTabs.length) % playbackTabs.length;
+            selectPlaybackTab(playbackTabs[next]); playbackTabs[next].focus();
+        });
+    });
     // --- CSRF Helper ---
     const csrf = () => document.cookie.split(';').map(part => part.trim().split('=')).find(([key]) => key === (document.body.dataset.csrfCookieName || 'aboodvideo_csrf'))?.[1] || '';
 
@@ -44,7 +66,8 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // --- Feedback Display Helper ---
-    function showFeedback(message, type = 'success') {
+
+function showFeedback(message, type = 'success') {
         if (!feedbackEl) return;
         feedbackEl.className = `alert alert-${type}`;
         feedbackEl.textContent = message;
@@ -56,11 +79,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Tab Switching Logic ---
     function switchTab(tabKey) {
-        if (stickySaveBar) stickySaveBar.hidden = tabKey === 'encoder';
+        if (stickySaveBar) stickySaveBar.hidden = false;
         document.querySelectorAll('.settings-tab-btn').forEach(btn => {
             const isActive = btn.dataset.tab === tabKey;
             btn.classList.toggle('is-active', isActive);
             btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            btn.tabIndex = isActive ? 0 : -1;
         });
 
         tabPanes.forEach(pane => {
@@ -83,15 +107,44 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     });
+    const settingsTabs = [...document.querySelectorAll('.settings-tab-btn')];
+    settingsTabs.forEach((btn, index) => btn.addEventListener('keydown', event => {
+        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? settingsTabs.length - 1 :
+            (index + ((event.key === 'ArrowDown' || event.key === (document.documentElement.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight')) ? 1 : -1) + settingsTabs.length) % settingsTabs.length;
+        settingsTabs[next].click();
+        settingsTabs[next].focus();
+    }));
+    document.querySelectorAll('[data-settings-jump]').forEach(button => button.addEventListener('click', () => {
+        const tab = settingsTabs.find(item => item.dataset.tab === button.dataset.settingsJump);
+        if (tab) {
+            tab.click();
+            const picker = document.querySelector('.settings-layout .v3-mobile-section-picker');
+            (tab.offsetWidth ? tab : picker)?.focus();
+        }
+    }));
+    const settingsSearch = document.getElementById('management-settings-search');
+    settingsSearch?.addEventListener('input', () => {
+        const query = settingsSearch.value.trim().toLocaleLowerCase();
+        let visible = 0;
+        document.querySelectorAll('[data-management-card]').forEach(card => {
+            const matches = card.textContent.toLocaleLowerCase().includes(query) || card.dataset.settingsJump?.includes(query) ||
+                [...card.querySelectorAll('[data-settings-jump]')].some(button => button.dataset.settingsJump.includes(query));
+            card.hidden = !matches;
+            if (matches) visible++;
+        });
+        document.getElementById('management-settings-empty').hidden = visible > 0;
+    });
 
     // Check initial hash
-    const currentHash = (window.location.hash || '').replace('#', '') || 'storage';
+    const currentHash = (window.location.hash || '').replace('#', '') || 'overview';
     if (document.getElementById(`tab-${currentHash}`)) {
         switchTab(currentHash);
     }
 
     window.addEventListener('hashchange', () => {
-        const hash = (window.location.hash || '').replace('#', '') || 'storage';
+        const hash = (window.location.hash || '').replace('#', '') || 'overview';
         if (document.getElementById(`tab-${hash}`)) switchTab(hash);
     });
 
@@ -132,7 +185,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // --- Dirty State Detection ---
-    function getEmbedFormState() {
+
+function getEmbedFormState() {
         return {
             allowed_domains_raw: allowedDomainsInput ? allowedDomainsInput.value.trim() : '',
             embed_only_mode: embedOnlyModeCb ? embedOnlyModeCb.checked : false,
@@ -151,6 +205,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function checkDirty() {
+        document.dispatchEvent(new Event('player-settings-sync'));
         if (!settingsBaselineReady) {
             stickySaveBar?.classList.remove('is-visible');
             return false;
@@ -176,6 +231,13 @@ document.addEventListener('DOMContentLoaded', () => {
         return isDirty;
     }
 
+    // Browsers provide the confirmation text when leaving with unsaved changes.
+    window.addEventListener('beforeunload', event => {
+        if (!checkDirty()) return;
+        event.preventDefault();
+        event.returnValue = '';
+    });
+
     // --- Reset Action ---
     if (btnReset) {
         btnReset.addEventListener('click', () => {
@@ -187,6 +249,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (embedDefaultColorPicker) embedDefaultColorPicker.value = initialEmbedState.default_color;
             if (embedDefaultWatermarkInput) embedDefaultWatermarkInput.value = initialEmbedState.default_watermark;
             if (embedDefaultSkipInput) embedDefaultSkipInput.value = initialEmbedState.default_skip_intro;
+            if (embedDefaultOutroInput) embedDefaultOutroInput.value = initialEmbedState.default_skip_outro;
             if (embedBannerEnabledCb) embedBannerEnabledCb.checked = initialEmbedState.pause_banner.enabled;
             if (embedBannerTitleInput) embedBannerTitleInput.value = initialEmbedState.pause_banner.title;
             if (embedBannerLinkInput) embedBannerLinkInput.value = initialEmbedState.pause_banner.link;
@@ -200,6 +263,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Save Action ---
     if (btnSave) {
         btnSave.addEventListener('click', async () => {
+            if (embedDefaultColorInput && !/^#[0-9a-f]{6}$/i.test(embedDefaultColorInput.value.trim())) {
+                showFeedback('أدخل لونًا بصيغة #RRGGBB قبل الحفظ.', 'error');
+                switchTab('player');
+                embedDefaultColorInput.focus();
+                return;
+            }
+            for (const field of [embedDefaultSkipInput, embedDefaultOutroInput]) {
+                if (field && !field.checkValidity()) {
+                    switchTab('player');
+                    field.reportValidity();
+                    return;
+                }
+            }
             btnSave.disabled = true;
             try {
                 // Save only settings that remain on the settings page.
@@ -242,47 +318,11 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- Storage Telemetry Loader ---
-    const fmtBytes = (bytes) => {
-        if (bytes === undefined || bytes === null) return '—';
-        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-        let v = bytes, i = 0;
-        while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-        return v.toFixed(v >= 100 || i === 0 ? 0 : 1) + ' ' + units[i];
-    };
 
-    const setStorageUnavailable = () => {
-        const status = document.getElementById('storage-status');
-        const values = ['storage-used', 'storage-free', 'storage-total'];
-        if (status) status.textContent = window.AVi18n.t('تعذر جلب الحالة');
-        values.forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.textContent = window.AVi18n.t('غير متاح');
-        });
-    };
-
-    fetch('/api/v1/health/storage', { credentials: 'include', cache: 'no-store' })
-        .then(r => {
-            if (!r.ok) throw new Error(`Storage health HTTP ${r.status}`);
-            return r.json();
-        })
-        .then(data => {
-            const d = data.details || data;
-            const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-            set('storage-status', data.status === 'healthy' ? window.AVi18n.t('سليم') : (data.status || window.AVi18n.t('غير معروف')));
-            set('storage-used', d.used_bytes == null ? window.AVi18n.t('غير متاح') : fmtBytes(d.used_bytes) + (d.used_percentage == null ? '' : ` (${d.used_percentage}٪)`));
-            set('storage-free', fmtBytes(d.free_bytes));
-            set('storage-total', fmtBytes(d.total_bytes));
-            const usageProgress = document.getElementById('storage-usage-progress');
-            const usagePercent = document.getElementById('storage-usage-percent');
-            const pct = d.used_percentage == null ? null : Math.max(0, Math.min(100, Number(d.used_percentage)));
-            if (usageProgress && pct != null) usageProgress.value = pct;
-            if (usagePercent) usagePercent.textContent = pct == null ? window.AVi18n.t('غير متاح') : `${new Intl.NumberFormat('ar').format(pct)}٪`;
-        })
-        .catch(() => setStorageUnavailable());
 
     // --- Embed Settings Loader ---
-    async function loadEmbedSettings() {
+
+async function loadEmbedSettings() {
         try {
             const res = await fetch('/api/v1/admin/embed-settings', { credentials: 'include', cache: 'no-store' });
             if (!res.ok) throw new Error(`Embed settings HTTP ${res.status}`);
@@ -328,7 +368,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function loadGeoPolicy() {
+async function loadGeoPolicy() {
         const status = document.getElementById('geo-policy-status');
         try {
             const response = await fetch('/api/v1/admin/analytics/geo-policy', { credentials: 'include', cache: 'no-store' });
@@ -342,7 +382,29 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!policy.source_ready && status) status.textContent = window.AVi18n.t('الحجب غير متاح حتى يمرّر Cloudflare رمز الدولة الموثوق عبر Nginx.');
         } catch (_) { if (status) status.textContent = window.AVi18n.t('تعذر تحميل سياسة الدول.'); }
     }
-    async function loadTransferPolicy() {
+    async function loadDownloadGate() {
+        const input = document.getElementById('download-gate-enabled');
+        const button = document.getElementById('download-gate-save');
+        const status = document.getElementById('download-gate-status');
+        if (!input || !button) return;
+        try {
+            const response = await fetch('/api/v1/admin/transfer-settings/downloads', { credentials: 'include', cache: 'no-store' });
+            if (!response.ok) throw new Error();
+            input.checked = (await response.json()).enabled === true;
+            input.disabled = button.disabled = false;
+        } catch (_) { status.textContent = window.AVi18n.t('تعذر تحميل سياسة التنزيل العامة.'); }
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            try {
+                const response = await fetch('/api/v1/admin/transfer-settings/downloads', { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf() }, body: JSON.stringify({ enabled: input.checked }) });
+                if (!response.ok) throw new Error();
+                status.textContent = window.AVi18n.t('تم حفظ سياسة التنزيل العامة.');
+            } catch (_) { status.textContent = window.AVi18n.t('تعذر حفظ سياسة التنزيل العامة.'); }
+            finally { button.disabled = false; }
+        });
+    }
+
+async function loadTransferPolicy() {
         try {
             const response = await fetch('/api/v1/admin/transfer-settings', { credentials: 'include', cache: 'no-store' });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -408,7 +470,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const qualityStatus = document.getElementById('playback-quality-status');
     const qualityContainer = document.getElementById('playback-quality-options');
-    async function loadPlaybackPolicy() {
+
+async function loadPlaybackPolicy() {
         if (!qualityContainer) return;
         try {
             const response = await fetch('/api/v1/admin/quality-settings/playback', { credentials: 'include', cache: 'no-store' });
@@ -416,6 +479,36 @@ document.addEventListener('DOMContentLoaded', () => {
             const policy = await response.json();
             qualityContainer.innerHTML = policy.available_qualities.map(q => `<label class="quality-option"><input type="checkbox" value="${q}" ${policy.enabled_qualities.includes(q) ? 'checked' : ''} ${q === '2160p' && !policy.available_qualities.includes(q) ? 'disabled' : ''}> ${q}</label>`).join('');
             if (qualityStatus) qualityStatus.textContent = window.AVi18n.t('السياسة الحالية مطبقة على قوائم HLS والطلبات المباشرة.');
+            qualityContainer.parentElement.querySelector('.v3-policy-warning')?.remove();
+            // A failed advisory request must not erase the loaded policy.
+            try {
+            const conflictResponse = await fetch('/api/v1/admin/quality-settings/playback/conflicts', { credentials: 'include', cache: 'no-store' });
+            if (conflictResponse.ok && qualityStatus) {
+                const { conflicts = [] } = await conflictResponse.json();
+                if (conflicts.length) {
+                    const warning = document.createElement('p');
+                    warning.className = 'form-hint v3-policy-warning';
+                    warning.setAttribute('role', 'alert');
+                    warning.textContent = window.AVi18n.t('جودات تمنعها سياسة المشاهدة العامة رغم سماح الباقات بها') + ': ' +
+                        conflicts.map(item => item.plan + ' (' + item.qualities.join(', ') + ')').join(' · ');
+                    const review = document.createElement('button');
+                    review.type = 'button';
+                    review.className = 'btn btn-secondary btn-sm';
+                    review.textContent = window.AVi18n.t('تحديد جودات الباقات للمراجعة');
+                    review.addEventListener('click', () => {
+                        const required = new Set(conflicts.flatMap(item => item.qualities));
+                        qualityContainer.querySelectorAll('input').forEach(input => {
+                            if (required.has(input.value)) input.checked = true;
+                        });
+                        qualityStatus.textContent = window.AVi18n.t('راجع الجودات المحددة ثم احفظ السياسة.');
+                    });
+                    warning.append(document.createElement('br'), review);
+                    qualityContainer.after(warning);
+                }
+            }
+            } catch (_) {
+                if (qualityStatus) qualityStatus.textContent = window.AVi18n.t('تعذر تحميل تعارضات الباقات.');
+            }
         } catch (_) { qualityContainer.textContent = window.AVi18n.t('تعذر تحميل سياسة المشاهدة.'); }
     }
     document.getElementById('playback-quality-save')?.addEventListener('click', async () => {
@@ -426,6 +519,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch('/api/v1/admin/quality-settings/playback', { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf() }, body: JSON.stringify({ enabled_qualities: selected }) });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            await loadPlaybackPolicy();
             qualityStatus.textContent = window.AVi18n.t('حُفظت السياسة؛ تسري فوراً على طلبات التشغيل الجديدة.');
         } catch (_) { qualityStatus.textContent = window.AVi18n.t('تعذر حفظ سياسة الجودة.'); }
         finally { button.disabled = false; }
@@ -433,7 +527,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const subscriptionStatus = document.getElementById('subscription-status');
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-    const subscriptionFetch = async (path, options = {}) => {
+
+const subscriptionFetch = async (path, options = {}) => {
         const response = await fetch(`/api/v1/admin/subscriptions${path}`, {
             credentials: 'include', cache: 'no-store', ...options,
             headers: { ...(options.body ? {'Content-Type':'application/json'} : {}), 'X-CSRF-Token': csrf(), ...(options.headers || {}) }
@@ -526,11 +621,36 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('subscription-member-status')?.addEventListener('change', loadSubscriptionData);
     document.getElementById('subscription-refresh')?.addEventListener('click', loadSubscriptionData);
-    loadSubscriptionPlans();
-    loadSubscriptionData();
     loadGeoPolicy();
     loadPlaybackPolicy();
     loadTransferPolicy();
+    loadDownloadGate();
 
     loadEmbedSettings();
+    const subPolicyUrl = '/api/v1/admin/embed-settings/subtitle-policy';
+    const subStatus = document.getElementById('sub-policy-status');
+
+async function loadSubPolicy() {
+        if (!subStatus) return;
+        try {
+            const r = await fetch(subPolicyUrl, {cache:'no-store'});
+            if (!r.ok) throw new Error();
+            const p = await r.json();
+            document.getElementById('sub-protect').checked = p.enabled;
+            document.getElementById('sub-dialogue-styles').value = p.dialogue_styles.join(', ');
+        } catch (_) { subStatus.textContent = 'تعذر تحميل سياسة الترجمة'; }
+    }
+    document.getElementById('sub-policy-save')?.addEventListener('click', async () => {
+        try {
+            const body = {enabled:document.getElementById('sub-protect').checked,
+                allow_font_choice:false,
+                dialogue_styles:document.getElementById('sub-dialogue-styles').value.split(',').map(x=>x.trim()).filter(Boolean)};
+            const r = await fetch(subPolicyUrl, {method:'PUT', headers:{'Content-Type':'application/json','X-CSRF-Token':csrf()}, body:JSON.stringify(body)});
+            if (!r.ok) throw new Error();
+            subStatus.textContent = 'تم حفظ السياسة';
+        } catch (_) { subStatus.textContent = 'تعذر حفظ السياسة'; }
+    });
+    loadSubPolicy();
+
+
 });

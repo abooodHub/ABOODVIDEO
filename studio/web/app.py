@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 
 from studio.web.routes.api import router as api_router
 from studio.web.routes.batch_api import router as batch_api_router
+from studio.web.routes.quality_restore import router as quality_restore_router
 from studio.config import VERSION
 from studio.web.local_security import local_request_error
 from shared.i18n import configure_environment, WEB_DIR
@@ -59,6 +60,7 @@ configure_environment(templates.env)
 
 app.include_router(api_router)
 app.include_router(batch_api_router)
+app.include_router(quality_restore_router)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -71,3 +73,11 @@ async def studio_dashboard(request: Request):
             "version": f"v{VERSION}",
         },
     )
+
+
+@app.on_event("startup")
+def resume_authorized_uploads():
+    import os
+    if os.environ.get("ENVIRONMENT", "").casefold() != "test":
+        from studio.core.batch_runner import batch_runner
+        batch_runner.resume_interrupted_uploads()

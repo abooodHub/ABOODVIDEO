@@ -10,7 +10,7 @@ import redis.asyncio as aioredis
 from app.core.database import get_db
 from app.core.redis import get_cache_redis
 from app.core.logging import logger
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.models.api_key import ApiKey
 from app.models.base import utc_now
 from app.schemas.api_key import (
@@ -41,6 +41,9 @@ async def create_api_key(
     Creates a new Personal API Key for Studio or Machine integrations.
     Returns the raw secret key ONCE. It is never stored or recoverable.
     """
+    private_scopes = {"backups:read", "media-backup:read", "catalog:link"}
+    if private_scopes.intersection(req.scopes) and (current_user.role != UserRole.OWNER or len(req.scopes) != 1):
+        raise HTTPException(403, "Backup keys must be created separately by the owner")
     raw_key = generate_raw_api_key()
     prefix = raw_key[:12]
     key_hash = hash_api_key(raw_key)

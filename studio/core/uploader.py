@@ -8,29 +8,123 @@ import tarfile
 import time
 import uuid
 import httpx
+from urllib.parse import urlsplit, urlunsplit
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Callable
 import threading
+from studio.core.upload_retry import TemporaryUploadError
 from studio.core.package_cleaner import cleanup_final_package_intermediates, build_final_package_inventory
 
 
+def _wait_upload_retry(attempt: int, cancel_event=None) -> None:
+    delay = min(15.0, 1.0 * (2 ** attempt))
+    if cancel_event is not None:
+        if cancel_event.wait(delay):
+            raise RuntimeError("تم إلغاء الرفع؛ جلسة الخادم محفوظة للاستئناف.")
+    else:
+        time.sleep(delay)
+
+
+def _upload_archive_chunk(client, url, status_url, headers, offset, chunk, cancel_event=None):
+    """Resolve lost acknowledgements from the server offset before resending."""
+    end = offset + len(chunk)
+    transient = {408, 409, 429, 500, 502, 503, 504, 520, 522, 524}
+    last_error = None
+    for attempt in range(6):
+        if cancel_event and cancel_event.is_set():
+            raise RuntimeError("تم إلغاء الرفع؛ جلسة الخادم محفوظة للاستئناف.")
+        try:
+            response = client.put(url, headers={**headers, "Content-Type": "application/octet-stream"}, content=chunk)
+            if response.status_code == 200:
+                acknowledged = int(response.json().get("offset", end))
+                if acknowledged != end:
+                    raise RuntimeError("موضع الأرشيف المعاد من الخادم غير صالح.")
+                return acknowledged
+            if response.status_code not in transient:
+                raise RuntimeError(f"فشل رفع كتلة الأرشيف ({response.status_code}).")
+            last_error = f"HTTP {response.status_code}"
+        except httpx.TransportError as exc:
+            last_error = type(exc).__name__
+        try:
+            probe = client.get(status_url, headers=headers)
+            if probe.status_code == 200:
+                acknowledged = int(probe.json().get("offset", -1))
+                if acknowledged == end:
+                    return acknowledged
+                if acknowledged != offset:
+                    raise RuntimeError("موضع استئناف الأرشيف لا يطابق الكتلة الحالية.")
+            elif probe.status_code not in transient:
+                raise RuntimeError(f"تعذر التحقق من موضع الأرشيف ({probe.status_code}).")
+            else:
+                last_error = f"HTTP {probe.status_code}"
+        except httpx.TransportError as exc:
+            last_error = type(exc).__name__
+        if attempt < 5:
+            _wait_upload_retry(attempt, cancel_event)
+    raise TemporaryUploadError(f"انقطع رفع الأرشيف عند {offset} بايت بعد محاولات الاستئناف: {last_error}")
+
+
+def _finalize_archive_with_recovery(client, base_url, session_id, headers, cancel_event=None):
+    transient = {408, 429, 500, 502, 503, 504, 520, 522, 524}
+    root = f"{base_url}/studio/packages/{session_id}"
+    for attempt in range(6):
+        if cancel_event and cancel_event.is_set():
+            raise RuntimeError("تم إلغاء الرفع؛ جلسة الخادم محفوظة للاستئناف.")
+        try:
+            result = client.post(root + "/archive/finalize", headers=headers)
+            if result.status_code == 200:
+                return
+            if result.status_code not in transient:
+                raise RuntimeError(f"فشل اعتماد الأرشيف ({result.status_code}): {result.text}")
+        except httpx.TransportError:
+            pass
+        try:
+            status = client.get(root, headers=headers)
+            if status.status_code == 200:
+                state = status.json().get("status")
+                if state in ("UPLOADED", "QUEUED_FOR_VERIFICATION", "VERIFYING", "PROMOTING", "READY"):
+                    return
+                if state in ("FAILED", "CANCELLED", "EXPIRED"):
+                    raise RuntimeError(status.json().get("error_message") or f"حالة الحزمة: {state}")
+            elif status.status_code not in transient:
+                raise RuntimeError(f"تعذر فحص حالة الحزمة ({status.status_code}).")
+        except httpx.TransportError:
+            pass
+        if attempt < 5:
+            _wait_upload_retry(attempt, cancel_event)
+    raise TemporaryUploadError("تعذر تأكيد اعتماد الأرشيف. جلسة الخادم محفوظة للاستئناف.")
+
+
 def clean_server_url(url: str) -> str:
-    """Ensure server URL does not end with a trailing slash."""
+    """Normalize a server address or API base to the v1 API endpoint."""
     url = url.strip().rstrip("/")
-    if not url.startswith("http://") and not url.startswith("https://"):
+    if not url:
+        raise ValueError("أدخل عنوان الخادم أولاً.")
+    if not url.startswith(("http://", "https://")):
         url = "http://" + url
-    return url
+    parsed = urlsplit(url)
+    if (not parsed.hostname or parsed.username or parsed.password
+            or parsed.query or parsed.fragment or parsed.scheme not in ("http", "https")):
+        raise ValueError("عنوان الخادم غير صالح.")
+    path = parsed.path.rstrip("/")
+    if path.endswith("/api/v1"):
+        pass
+    elif path.endswith("/api"):
+        path += "/v1"
+    else:
+        path += "/api/v1"
+    return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
 
 
 def test_connection(server_url: str, api_key: str, require_package_upload: bool = False,
                    host_header: Optional[str] = None) -> Dict[str, Any]:
     """Tests connection to ABOODVIDEO server and validates API key."""
-    base_url = clean_server_url(server_url)
     headers = {"Authorization": f"Bearer {api_key.strip()}"}
     if host_header:
         headers["Host"] = host_header.strip()
 
     try:
+        base_url = clean_server_url(server_url)
         with httpx.Client(timeout=10.0) as client:
             # 1. Authoritative Studio Packages capability verification
             verify_res = client.get(f"{base_url}/studio/packages/verify", headers=headers)
@@ -108,6 +202,8 @@ def test_connection(server_url: str, api_key: str, require_package_upload: bool 
                     "server_url": base_url,
                     "message": f"استجاب الخادم برمز خطأ {res.status_code}.",
                 }
+    except ValueError as e:
+        return {"ok": False, "server_status": "invalid_url", "message": str(e)}
     except Exception as e:
         return {
             "ok": False,
@@ -130,6 +226,7 @@ def upload_and_verify_package(
     poll_timeout_seconds: int = 7200,
     http_client: Optional[httpx.Client] = None,
     host_header: Optional[str] = None,
+    defer_verification: bool = False,
 ) -> Dict[str, Any]:
     """
     Orchestrates the entire upload and server-side verification process:
@@ -159,14 +256,17 @@ def upload_and_verify_package(
         headers["Host"] = host_header.strip()
     package_dir = Path(package_dir).resolve()
     cleanup_final_package_intermediates(package_dir, apply=True)
-    final_inventory = build_final_package_inventory(package_dir, verify_hashes=True, cancel_event=cancel_event, progress_callback=progress_callback)
+    final_inventory = build_final_package_inventory(package_dir, verify_hashes=False, cancel_event=cancel_event)
     disk_manifest = json.loads((package_dir / "manifest.json").read_text(encoding="utf-8"))
     if disk_manifest != manifest:
         raise ValueError("محتوى manifest.json تغيّر منذ التحقق المحلي للحزمة.")
+    from studio.core.subtitle_validation import validate_subtitles
+    validate_subtitles(package_dir, disk_manifest.get("subtitles", []))
 
     manage_client = http_client is None
     client = http_client if http_client is not None else httpx.Client(timeout=httpx.Timeout(60.0, read=120.0))
 
+    archive_path = None
     try:
         active_session_id = session_id
         target_video_id = video_id
@@ -240,6 +340,58 @@ def upload_and_verify_package(
             except Exception:
                 resumed_active = False
 
+        # Hash each payload while copying it to tar. Skip local I/O for server-only polling.
+        if not skip_file_upload:
+            required = int(final_inventory["declared_bytes"]) + (len(final_inventory["files"]) + 2) * 10240 + 64 * 1024 * 1024
+            if shutil.disk_usage(tempfile.gettempdir()).free < required:
+                raise OSError("مساحة مجلد Windows المؤقت لا تكفي لتجهيز أرشيف الحزمة.")
+            prepared = 0
+            last_preparation_update = 0.0
+            class ObservableReader:
+                def __init__(self, stream): self.stream = stream
+                def read(self, size=-1):
+                    nonlocal prepared, last_preparation_update
+                    if cancel_event and cancel_event.is_set():
+                        raise RuntimeError("تم إلغاء تجهيز الأرشيف.")
+                    data = self.stream.read(size)
+                    file_hash.update(data)
+                    prepared += len(data)
+                    now = time.monotonic()
+                    if progress_callback and now - last_preparation_update >= 0.25:
+                        progress_callback({"stage":"creating_archive", "preparation_progress": min(100, prepared * 100 / max(1, final_inventory["declared_bytes"]))})
+                        last_preparation_update = now
+                    return data
+            fd, archive_name = tempfile.mkstemp(prefix="aboodvideo-upload-", suffix=".tar")
+            os.close(fd)
+            archive_path = Path(archive_name)
+            try:
+                archive_hash = hashlib.sha256()
+                class HashingWriter:
+                    def __init__(self, stream): self.stream = stream
+                    def write(self, data):
+                        written = self.stream.write(data)
+                        archive_hash.update(data[:written])
+                        return written
+                    def __getattr__(self, name): return getattr(self.stream, name)
+                with tarfile.open(archive_path, mode="w:", copybufsize=1024 * 1024) as archive:
+                    archive.fileobj = HashingWriter(archive.fileobj)
+                    for item in final_inventory["files"]:
+                        rel_path = item["path"]
+                        source = (package_dir / rel_path).resolve()
+                        if package_dir not in source.parents or not source.is_file():
+                            raise FileNotFoundError(f"الملف المطلوب رفعه مفقود أو مساره غير صالح: {rel_path}")
+                        file_hash = hashlib.sha256()
+                        with source.open("rb") as stream:
+                            archive.addfile(archive.gettarinfo(str(source), arcname=rel_path), ObservableReader(stream))
+                        if file_hash.hexdigest() != item["sha256"]:
+                            raise ValueError(f"Declared package file checksum does not match: {rel_path}")
+                    for extra in final_inventory["metadata_files"]:
+                        archive.add(package_dir / extra, arcname=extra, recursive=False)
+                archive_size = archive_path.stat().st_size
+            except BaseException:
+                archive_path.unlink(missing_ok=True)
+                raise
+
         # Step 2: Initialize new session if not resumed
         if not resumed_active:
             if progress_callback:
@@ -298,50 +450,11 @@ def upload_and_verify_package(
                 progress_callback({"stage": "session_initialized", "session_id": str(active_session_id), "video_id": str(target_video_id), "upload_progress_pct": 0.0})
             if cancel_event and cancel_event.is_set():
                 raise RuntimeError("تم إلغاء تجهيز الحزمة.")
-            required = int(final_inventory["declared_bytes"]) + (len(final_inventory["files"]) + 2) * 10240 + 64 * 1024 * 1024
-            if shutil.disk_usage(tempfile.gettempdir()).free < required:
-                raise OSError("مساحة مجلد Windows المؤقت لا تكفي لتجهيز أرشيف الحزمة.")
-            prepared = 0
-            class ObservableReader:
-                def __init__(self, stream): self.stream = stream
-                def read(self, size=-1):
-                    nonlocal prepared
-                    if cancel_event and cancel_event.is_set():
-                        raise RuntimeError("تم إلغاء تجهيز الأرشيف.")
-                    data = self.stream.read(size)
-                    prepared += len(data)
-                    if progress_callback:
-                        progress_callback({"stage":"creating_archive", "preparation_progress": min(100, prepared * 100 / max(1, final_inventory["declared_bytes"]))})
-                    return data
-            fd, archive_name = tempfile.mkstemp(prefix="aboodvideo-upload-", suffix=".tar")
-            os.close(fd)
-            archive_path = Path(archive_name)
             try:
-                with tarfile.open(archive_path, mode="w:") as archive:
-                    declared_paths = {item["relative_path"].replace("\\", "/") for item in declared_files}
-                    local_paths = {item["path"] for item in final_inventory["files"]}
-                    if declared_paths != local_paths:
-                        raise ValueError("قائمة ملفات الحزمة المحلية لا تطابق القائمة التي اعتمدها الخادم.")
-                    for item in final_inventory["files"]:
-                        rel_path = item["path"]
-                        source = (package_dir / rel_path).resolve()
-                        if package_dir not in source.parents or not source.is_file():
-                            raise FileNotFoundError(f"الملف المطلوب رفعه مفقود أو مساره غير صالح: {rel_path}")
-                        with source.open("rb") as stream:
-                            archive.addfile(archive.gettarinfo(str(source), arcname=rel_path), ObservableReader(stream))
-                    for extra in final_inventory["metadata_files"]:
-                        archive.add(package_dir / extra, arcname=extra, recursive=False)
-                archive_size = archive_path.stat().st_size
-                archive_hash = hashlib.sha256()
-                with archive_path.open("rb") as source:
-                    hashed = 0
-                    for block in iter(lambda: source.read(4 * 1024 * 1024), b""):
-                        if cancel_event and cancel_event.is_set():
-                            raise RuntimeError("تم إلغاء التحقق من الأرشيف.")
-                        archive_hash.update(block)
-                        hashed += len(block)
-                        if progress_callback:
-                            progress_callback({"stage":"hashing_archive", "preparation_progress":hashed * 100 / max(1,archive_size)})
+                declared_paths = {item["relative_path"].replace("\\", "/") for item in declared_files}
+                local_paths = {item["path"] for item in final_inventory["files"]}
+                if declared_paths != local_paths:
+                    raise ValueError("قائمة ملفات الحزمة المحلية لا تطابق القائمة التي اعتمدها الخادم.")
                 init_res = client.post(
                     f"{base_url}/studio/packages/{active_session_id}/archive/init",
                     headers={**headers, "Content-Type": "application/json"},
@@ -421,27 +534,21 @@ def upload_and_verify_package(
                         raise RuntimeError("موضع استئناف أرشيف الحزمة غير صالح.")
                     started = time.time()
                     starting_offset = offset
-                    chunk_size = min(32 * 1024 * 1024, max(1, int(os.environ.get("ABOODVIDEO_UPLOAD_CHUNK_BYTES", str(16 * 1024 * 1024)))))
+                    chunk_size = min(32 * 1024 * 1024, max(1, int(os.environ.get("ABOODVIDEO_UPLOAD_CHUNK_BYTES", str(32 * 1024 * 1024)))))
                     with archive_path.open("rb") as source:
                         source.seek(offset)
                         while offset < archive_size:
                             if cancel_event and cancel_event.is_set():
                                 raise RuntimeError("تم إلغاء عملية الرفع؛ جلسة الخادم محفوظة للاستئناف.")
                             chunk = source.read(chunk_size)
-                            response = client.put(
-                                f"{base_url}/studio/packages/{active_session_id}/archive/chunk?offset={offset}",
-                                headers={**headers, "Content-Type": "application/octet-stream"},
-                                content=chunk,
+                            if not chunk:
+                                raise RuntimeError("انتهى الأرشيف قبل الحجم المتوقع.")
+                            offset = _upload_archive_chunk(
+                                client, f"{base_url}/studio/packages/{active_session_id}/archive/chunk?offset={offset}",
+                                f"{base_url}/studio/packages/{active_session_id}/archive/status",
+                                headers, offset, chunk, cancel_event,
                             )
-                            if response.status_code != 200:
-                                probe = client.get(f"{base_url}/studio/packages/{active_session_id}/archive/status", headers=headers)
-                                server_offset = int(probe.json().get("offset", -1)) if probe.status_code == 200 else -1
-                                if server_offset != offset + len(chunk):
-                                    raise RuntimeError(f"فشل رفع كتلة الأرشيف عند {offset} بايت ({response.status_code}).")
-                                offset = server_offset
-                                source.seek(offset)
-                            else:
-                                offset = int(response.json().get("offset", offset + len(chunk)))
+                            source.seek(offset)
                             elapsed = max(0.1, time.time() - started)
                             speed_bps = (offset - starting_offset) / elapsed
                             eta = int(max(0, archive_size - offset) / max(1000, speed_bps))
@@ -454,9 +561,7 @@ def upload_and_verify_package(
                                     "upload_speed_formatted": f"{speed_bps / (1024 * 1024):.2f} MB/s",
                                     "eta_seconds": eta, "eta_formatted": time.strftime("%H:%M:%S", time.gmtime(eta)),
                                 })
-                    archive_final = client.post(f"{base_url}/studio/packages/{active_session_id}/archive/finalize", headers=headers)
-                    if archive_final.status_code != 200:
-                        raise RuntimeError(f"فشل التحقق من أرشيف الحزمة ({archive_final.status_code}): {archive_final.text}")
+                    _finalize_archive_with_recovery(client, base_url, active_session_id, headers, cancel_event)
             finally:
                 archive_path.unlink(missing_ok=True)
 
@@ -478,65 +583,80 @@ def upload_and_verify_package(
             if fin_res.status_code not in (200, 202):
                 raise RuntimeError(f"فشل اعتماد الحزمة ({fin_res.status_code}): {fin_res.text}")
 
-        # Step 5: Server Verification Polling
-        poll_start = time.time()
-        final_video_state = None
-
-        while time.time() - poll_start < poll_timeout_seconds:
-            if cancel_event and cancel_event.is_set():
-                raise RuntimeError("تم إلغاء عملية المراقبة.")
-
-            time.sleep(1.5)
-            s_res = client.get(f"{base_url}/studio/packages/{active_session_id}", headers=headers)
-            if s_res.status_code == 200:
-                s_info = s_res.json()
-                s_status = s_info.get("status")
-
-                if progress_callback:
-                    progress_callback({
-                        "stage": "server_verifying",
-                        "server_status": s_status,
-                        "session_id": str(active_session_id),
-                        "video_id": str(target_video_id),
-                        "error_message": s_info.get("error_message"),
-                        "upload_progress_pct": 100.0,
-                        "message": (
-                            "جاري التحقق من التجزئات وقوائم التشغيل..." if s_status == "VERIFYING"
-                            else ("جاري ترقية الجيل إلى وضع النشر..." if s_status == "PROMOTING"
-                            else ("في طابور التحقق بالخادم..." if s_status == "QUEUED_FOR_VERIFICATION"
-                            else s_status))
-                        ),
-                    })
-
-                if s_status == "READY":
-                    final_video_state = s_info
-                    break
-                elif s_status == "FAILED":
-                    raise RuntimeError(f"فشل التحقق من الحزمة على الخادم: {s_info.get('error_message')}")
-            else:
-                pass
-
-        if not final_video_state:
-            raise TimeoutError("تجاوز خادم ABOODVIDEO مهلة التحقق من الحزمة المحددة.")
-
-        if progress_callback:
-            progress_callback({
-                "stage": "completed",
-                "server_status": "READY",
-                "video_id": str(target_video_id),
-                "session_id": str(active_session_id),
-                "upload_progress_pct": 100.0,
-                "message": "تم اعتماد الفيديو ونشره بنجاح وهو الآن جاهز للعرض!",
-            })
-
-        return {
-            "success": True,
-            "session_id": str(active_session_id),
-            "video_id": str(target_video_id),
-            "status": "READY",
-            "server_url": base_url,
-        }
-
+        if defer_verification:
+            return dict(status="SERVER_VERIFYING", session_id=str(active_session_id),
+                        video_id=str(target_video_id))
+        return poll_verification(client, base_url, headers, active_session_id, target_video_id,
+                                 progress_callback, cancel_event, poll_timeout_seconds)
     finally:
+        if archive_path is not None:
+            archive_path.unlink(missing_ok=True)
         if manage_client:
             client.close()
+
+
+def poll_verification(client, base_url, headers, active_session_id, target_video_id,
+                      progress_callback, cancel_event, poll_timeout_seconds=7200):
+    # Step 5: Server Verification Polling
+    poll_start = time.time()
+    final_video_state = None
+
+    while time.time() - poll_start < poll_timeout_seconds:
+        if cancel_event and cancel_event.is_set():
+            raise RuntimeError("تم إلغاء عملية المراقبة.")
+
+        time.sleep(1.5)
+        try:
+            s_res = client.get(f"{base_url}/studio/packages/{active_session_id}", headers=headers)
+        except httpx.TransportError:
+            time.sleep(3)
+            continue
+        if s_res.status_code == 200:
+            s_info = s_res.json()
+            s_status = s_info.get("status")
+
+            if progress_callback:
+                progress_callback({
+                    "stage": "server_verifying",
+                    "server_status": s_status,
+                    "session_id": str(active_session_id),
+                    "video_id": str(target_video_id),
+                    "error_message": s_info.get("error_message"),
+                    "upload_progress_pct": 100.0,
+                    "message": (
+                        "جاري التحقق من التجزئات وقوائم التشغيل..." if s_status == "VERIFYING"
+                        else ("جاري ترقية الجيل إلى وضع النشر..." if s_status == "PROMOTING"
+                        else ("في طابور التحقق بالخادم..." if s_status == "QUEUED_FOR_VERIFICATION"
+                        else s_status))
+                    ),
+                })
+
+            if s_status == "READY":
+                final_video_state = s_info
+                break
+            elif s_status == "FAILED":
+                raise RuntimeError(f"فشل التحقق من الحزمة على الخادم: {s_info.get('error_message')}")
+        else:
+            pass
+
+    if not final_video_state:
+        raise TimeoutError("تجاوز خادم ABOODVIDEO مهلة التحقق من الحزمة المحددة.")
+
+    if progress_callback:
+        progress_callback({
+            "stage": "completed",
+            "server_status": "READY",
+            "video_id": str(target_video_id),
+            "session_id": str(active_session_id),
+            "upload_progress_pct": 100.0,
+            "message": "تم اعتماد الفيديو ونشره بنجاح وهو الآن جاهز للعرض!",
+        })
+
+    return {
+        "success": True,
+        "session_id": str(active_session_id),
+        "video_id": str(target_video_id),
+        "status": "READY",
+        "server_url": base_url,
+    }
+

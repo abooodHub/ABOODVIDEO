@@ -1,0 +1,33 @@
+/* Keep time and seeking together; transport and viewing options occupy
+   separate ends of the control bar. The same layout works in embeds. */
+#player-controls .player-scrub-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:14px;
+  direction:ltr;
+  margin-bottom:12px;
+}
+#player-controls .player-scrub-row .timeline-container {margin:0; min-width:0;}
+#player-controls .player-scrub-row .time-display {
+  position:static;
+  font-variant-numeric:tabular-nums;
+  color:#e0ecec;
+}
+#player-controls .controls-row {display:flex; justify-content:space-between; align-items:center;}
+#player-controls .controls-left, #player-controls .controls-right {min-width:0;}
+@container (max-width:780px) {
+  #player-controls .player-scrub-row {grid-template-columns:minmax(0,1fr); gap:6px; margin-bottom:6px;}
+  #player-controls .player-scrub-row .time-display {grid-row:1; justify-self:end; font-size:11px;}
+  #player-controls .player-scrub-row .timeline-container {grid-row:2;}
+  #player-controls {padding-top:30px;}
+}
+@media(max-width:640px) {
+  .watch-player-only {
+    min-height:0;
+    display:block;
+    padding:0;
+    margin:0;
+  }
+  .watch-player-only .watch-player-frame {margin:0; width:100%;}
+}

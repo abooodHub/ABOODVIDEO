@@ -15,6 +15,9 @@ class Settings(BaseSettings):
 
     # Project metadata & environment
     PROJECT_NAME: str = "ABOODVIDEO"
+    TURNSTILE_SITEKEY: str = ""
+    TURNSTILE_SECRET: str = ""
+    TURNSTILE_HOSTNAME: str = ""
     ENVIRONMENT: str = "production"
     APP_ENV: str = "development"  # "development" | "staging" | "production"
     DEBUG: bool = False
@@ -72,7 +75,13 @@ class Settings(BaseSettings):
     REDIS_SESSION_URL: str = "redis://redis:6379/1"
     REDIS_CACHE_URL: str = "redis://redis:6379/2"
 
+    # Local PostgreSQL backups
+    LOCAL_BACKUP_ENABLED: bool = True
+    LOCAL_BACKUP_KEEP_DAYS: int = Field(default=7, ge=1, le=90)
+    BACKUP_ENCRYPTION_KEY: str | None = None
+
     # Storage paths & limits
+    SUBTITLE_FONT_LIBRARY_PATH: str = "/app/storage/font-library"
     STORAGE_BASE_PATH: str = "/app/storage"
     STORAGE_UPLOADS_PATH: str = "/app/storage/uploads"
     STORAGE_VIDEOS_PATH: str = "/app/storage/videos"

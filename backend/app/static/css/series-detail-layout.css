@@ -1,0 +1,172 @@
+/* Keep the series header, controls and episode tables on the same full-width axis. */
+body.abv-interface[data-page="series-detail"] #sd-detail.series-workspace:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 18px;
+  width: 100%;
+  min-width: 0;
+}
+body.abv-interface[data-page="series-detail"] #sd-detail .page-header {
+  position: static;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 22px;
+  margin: 0;
+  border: 1px solid var(--sc-line, #34485a);
+  border-radius: 16px;
+  background: linear-gradient(115deg, #172633, #13212c);
+}
+body.abv-interface[data-page="series-detail"] #sd-detail .detail-heading {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+body.abv-interface[data-page="series-detail"] #sd-poster {
+  width: 64px;
+  height: 64px;
+  font-size: 28px;
+  border-radius: 15px;
+}
+body.abv-interface[data-page="series-detail"] #sd-title { overflow-wrap: anywhere; margin: 0; }
+body.abv-interface[data-page="series-detail"] #sd-detail .page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+body.abv-interface[data-page="series-detail"] .series-quality-disclosure,
+body.abv-interface[data-page="series-detail"] .series-episodes-workspace {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+body.abv-interface[data-page="series-detail"] .series-quality-disclosure {
+  border: 1px solid var(--sc-line, #34485a);
+  border-radius: 14px;
+  background: #15232f;
+}
+.series-quality-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 18px;
+  cursor: pointer;
+  list-style: none;
+}
+.series-quality-disclosure > summary::-webkit-details-marker { display: none; }
+.series-quality-disclosure > summary span:first-child { display: grid; gap: 3px; }
+.series-quality-disclosure > summary small { color: #adc0ce; }
+.series-disclosure-icon { font-size: 22px; line-height: 1; transition: transform 150ms ease; }
+.series-quality-disclosure[open] .series-disclosure-icon { transform: rotate(180deg); }
+body.abv-interface[data-page="series-detail"] .series-quality-disclosure .series-quality-panel {
+  margin: 0 12px 12px;
+  padding: 16px !important;
+}
+body.abv-interface[data-page="series-detail"] .series-quality-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+}
+body.abv-interface[data-page="series-detail"] .series-episodes-workspace {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+.series-episodes-heading-row { display: flex; align-items: center; justify-content: space-between; }
+body.abv-interface[data-page="series-detail"] .series-episodes-heading { margin: 4px 0; }
+#sd-filter-count { margin: 0; color: #adc0ce; font-size: 13px; }
+body.abv-interface[data-page="series-detail"] .series-detail-tools {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--sc-line, #34485a);
+  border-radius: 12px;
+  background: #15232f;
+}
+.series-detail-tools label:first-child { flex: 1 1 220px; }
+.series-detail-tools label { min-width: 0; }
+body.abv-interface[data-page="series-detail"] #sd-seasons { width: 100%; min-width: 0; }
+body.abv-interface[data-page="series-detail"] .season-block { width: 100%; margin: 0 0 14px; }
+body.abv-interface[data-page="series-detail"] .season-block .table-card { width: 100%; max-width: none; }
+body.abv-interface[data-page="series-detail"] .season-block table { width: 100%; }
+body.abv-interface[data-page="series-detail"] .season-block td:nth-child(2) { overflow-wrap: anywhere; }
+body.abv-interface[data-page="series-detail"] .season-block .ops-select { margin-inline-end: 8px; }
+body.abv-interface[data-page="series-detail"] .series-episodes-workspace > .ops-panel {
+  margin: 0;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+body.abv-interface[data-page="series-detail"] .series-episodes-workspace > .ops-panel :is(h3,p) { margin: 0; }
+body.abv-interface[data-page="series-detail"] .series-episodes-workspace > .ops-panel .ops-actions { margin: 0; }
+@media (max-width: 600px) {
+  body.abv-interface[data-page="series-detail"] #sd-detail.series-workspace:not(.hidden) { gap: 12px; }
+  body.abv-interface[data-page="series-detail"] #sd-detail .page-header { padding: 14px; }
+  body.abv-interface[data-page="series-detail"] #sd-poster { width: 44px; height: 44px; font-size: 20px; }
+  body.abv-interface[data-page="series-detail"] .series-detail-tools { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .series-detail-tools .input { width: 100%; }
+  .series-quality-disclosure > summary { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .series-disclosure-icon { transition: none; }
+}
+.series-share-dialog {
+  width: min(640px, calc(100vw - 28px)); max-height: 85vh; overflow: auto;
+  background: #15232f; color: #e2edf4; border: 1px solid #344b5c; border-radius: 16px; padding: 20px;
+}
+.series-share-dialog::backdrop { background: #050b13b8; }
+.series-share-dialog header, .series-share-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.series-share-dialog header { justify-content: space-between; }
+.series-share-dialog :is(h2,h3,p) { margin: 0 0 8px; }
+.series-share-dialog section { border-top: 1px solid #344b5c; padding-block: 14px; }
+.series-share-dialog :is(p,small) { color: #adc0ce; }
+.series-share-actions #series-share-url { flex: 1 1 220px; min-width: 0; }
+.series-share-episodes { max-height: 220px; overflow: auto; margin-block: 10px; }
+.series-share-episodes label { display: flex; align-items: center; gap: 9px; padding: 7px; border-bottom: 1px solid #344b5c; }
+.series-share-dialog [hidden] { display: none !important; }
+
+body[data-page=series-detail].upload-embed-mode .page-content{padding:4px!important}
+#sd-detail .episode-selection,#episode-edit:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 14px;background:#132233;border:1px solid #293e52;border-radius:12px}
+#sd-detail [hidden],#work-bulk-status:empty{display:none!important}
+#sd-detail .episode-selection label{display:flex;align-items:center;cursor:pointer;font-weight:700}
+#selected-count{color:#65e1ce;background:#163839;border-radius:20px;padding:4px 10px;font-size:13px}
+#work-refresh{margin-inline-start:auto}
+#episode-edit:not([hidden]){align-items:end;border-color:#27635e}
+#episode-edit label{display:grid;gap:5px;flex:1 1 135px;max-width:240px}
+#sd-detail input[type=checkbox]:is(.season-select,.work-episode-check,#work-select-all){width:18px;height:18px;accent-color:#56dec3;cursor:pointer;vertical-align:middle;margin:0 0 0 10px}
+#sd-detail .season-header{padding:12px 16px;background:#17283b}
+#sd-detail .season-title{font-size:17px}
+#sd-detail .season-block .table-card{overflow:visible;border:0}
+#sd-detail .season-block table{border-collapse:collapse;table-layout:auto}
+#sd-detail .season-block :is(td,th){text-align:right;padding:9px 14px;font-size:14px;border-bottom:1px solid #24384b;height:auto}
+#sd-detail .season-block th{color:#b9cddd;background:#101e2e;font-size:13px}
+#sd-detail .season-block td:first-child{white-space:nowrap}
+#sd-detail .season-block td:nth-child(2){font-weight:600}
+#sd-detail .season-block tr.episode-picked td{background:#163b40}
+#sd-detail .season-block td a{border:1px solid #345069;color:#bde3ff;border-radius:8px;padding:5px 12px}
+#sd-detail .season-block .status-ready{background:#14433d;color:#7df0cb}
+#sd-detail .season-block tbody tr:hover td{background:#1c3549}
+@media(max-width:800px){
+#sd-detail .season-block :is(table,thead,tbody){display:block;min-width:0!important;width:100%}
+#sd-detail .season-block thead th:not(:first-child){display:none}
+#sd-detail .season-block thead tr{display:block}
+#sd-detail .season-block thead th:first-child{display:block;width:auto}
+#sd-detail .season-block tbody tr:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;padding:9px;border-bottom:1px solid #304357;gap:6px}
+#sd-detail .season-block tbody td{display:block;width:auto!important;padding:3px;border:none;font-size:12px}
+#sd-detail .season-block tbody td:nth-child(2){flex:1 1 68%;font-size:14px;white-space:normal}
+#sd-detail .season-block tbody td:last-child{margin-inline-start:auto}
+#sd-detail .season-block tr.episode-picked{background:#163b40}
+#sd-detail .episode-selection{gap:6px;padding:8px}
+#sd-detail .episode-selection .btn{font-size:12px;padding:6px}
+}
+
+#sd-detail .season-header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#sd-detail .season-choice{display:flex;align-items:center;margin-inline-start:auto;font-size:13px;color:#9cebdc;cursor:pointer;min-height:34px}
+@media(max-width:800px){#sd-detail .season-block thead{display:none!important}#sd-detail .season-header{padding:8px;gap:6px}}

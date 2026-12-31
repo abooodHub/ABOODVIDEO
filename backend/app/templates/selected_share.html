@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الحلقات المشتركة</title><link rel="stylesheet" href="/static/css/selected-share.css"></head>
+<body><main><h1>الحلقات المشتركة</h1>
+{% for item in items %}<details {% if loop.first %}open{% endif %}><summary>{{ item.title }}</summary>
+<iframe title="{{ item.title }}" src="/embed/{{ item.share_id }}" loading="lazy" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>
+</details>{% endfor %}</main></body></html>

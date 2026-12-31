@@ -12,6 +12,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
+from admin_test_helpers import assert_admin_login_page
 from httpx import ASGITransport, AsyncClient
 
 from app.core.config import settings
@@ -118,8 +119,7 @@ async def test_admin_and_upload_keep_real_login_and_role_checks(admin_fixture, r
         assert (await client.get("/admin/login")).status_code == 200
         for path in ("/admin", "/admin/upload"):
             anonymous = await client.get(path, follow_redirects=False)
-            assert anonymous.status_code == 302
-            assert anonymous.headers["location"] == "/admin/login"
+            assert_admin_login_page(anonymous)
         login = await client.post("/api/v1/auth/login", json={
             "username_or_email": admin_fixture[role].username,
             "password": admin_fixture[f"{role}_pass"],
@@ -127,10 +127,11 @@ async def test_admin_and_upload_keep_real_login_and_role_checks(admin_fixture, r
         assert login.status_code == 200
         for path in ("/admin", "/admin/upload"):
             response = await client.get(path, follow_redirects=False)
-            assert response.status_code == (302 if role == "user" else 200)
             if role == "user":
-                assert response.headers["location"] == "/admin/login"
+                assert_admin_login_page(response)
             else:
+                assert response.status_code == 200
+                assert 'id="login-form"' not in response.text
                 assert "text/html" in response.headers["content-type"]
         root = await client.get("/", follow_redirects=False)
         assert root.status_code == 404 and root.content == b""
@@ -296,9 +297,13 @@ async def test_shares_keep_valid_content_and_hide_invalid_links(playable_video, 
         db.add_all(shares.values())
         await db.commit()
     async with AsyncClient(transport=ASGITransport(app=create_application()), base_url="http://localhost") as client:
-        valid = await client.get(f"/preview/share/{shares['valid'].token}")
-        assert valid.status_code == 200
-        assert video.title in valid.text
+        valid = await client.get(f"/preview/share/{shares['valid'].token}", follow_redirects=False)
+        assert valid.status_code == 303
+        assert valid.headers["location"].endswith(f"/watch/{video.id}")
+        player = await client.get(valid.headers["location"])
+        assert player.status_code == 200
+        assert video.title in player.text
+        assert_no_public_navigation(player.text)
         assert_no_public_navigation(valid.text)
         for token in ("missing-hidden-share", *(shares[label].token for label in ("expired", "revoked", "orphan"))):
             response = await client.get(f"/preview/share/{token}", follow_redirects=False)

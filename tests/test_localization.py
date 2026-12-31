@@ -7,6 +7,7 @@ import re
 import httpx
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 import pytest
+from admin_test_helpers import assert_admin_login_page
 from starlette.applications import Starlette
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
@@ -150,8 +151,8 @@ def test_hidden_public_pages_and_admin_guards_are_unchanged(locale):
             assert 'location' not in response.headers
         for path in ('/admin', '/admin/upload'):
             response = client.get(path + '?lang=' + locale, follow_redirects=False)
-            assert response.status_code == 302
-            assert response.headers['location'] == '/admin/login'
+            assert_admin_login_page(response)
+            assert f'lang="{locale}"' in response.text
         login = client.get('/admin/login?lang=' + locale)
         assert f'lang="{locale}"' in login.text
-        assert 'data-language-select' in login.text
+        assert 'data-language-select' not in login.text

@@ -1,0 +1,12 @@
+.storage-review-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.storage-review-heading h2,.storage-review-heading p{margin:0 0 6px}
+.storage-review-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px}
+.storage-review-box{border:1px solid var(--color-border,#334155);border-radius:12px;padding:16px;min-width:0}
+.storage-review-box h3{margin:0 0 8px;font-size:1rem}
+.storage-review-jobs{margin-top:14px}
+.storage-review-row{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--color-border,#334155);overflow-wrap:anywhere}
+.storage-review-row span{min-width:0;flex:1}
+.storage-review-row small{display:block;color:#94a3b8;margin-top:4px}
+.storage-review-row input{accent-color:#2dd4bf;flex:none}
+.storage-review .platform-pagination{gap:8px;flex-wrap:wrap}
+@media(max-width:760px){.storage-review-grid{grid-template-columns:1fr}.storage-review-heading{align-items:flex-start;flex-direction:column}.storage-review-row{flex-wrap:wrap}}

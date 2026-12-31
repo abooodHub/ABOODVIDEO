@@ -1,0 +1,225 @@
+/* Shared V3 workspace. Logical properties support Arabic and English. */
+body.abv-interface .v3-sidebar .console-nav-section > summary .nav-group-icon {
+  width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+body.abv-interface .v3-sidebar .console-nav-section > summary > span { flex: 1; }
+body.abv-interface .v3-sidebar .console-nav-section:has(.is-active) > summary { color: var(--v3-accent); }
+body.abv-interface .v3-sidebar .console-nav-section > summary:focus-visible {
+  outline: 2px solid var(--v3-accent); outline-offset: 2px;
+}
+body.abv-interface {
+  --v3-bg:#0b121c; --v3-surface:#121e2b; --v3-raised:#192737;
+  --v3-line:#2b3c50; --v3-muted:#a4b5c9; --v3-ink:#eef5fd;
+  --v3-accent:#60e5c4; --v3-space:16px; --console-sidebar-width:250px;
+  background:var(--v3-bg); color:var(--v3-ink);
+}
+body.abv-interface .v3-sidebar {background:#101a26; border-inline-end:1px solid var(--v3-line);}
+body.abv-interface .v3-sidebar .console-brand-row {min-height:72px; border-bottom:1px solid var(--v3-line);}
+body.abv-interface .v3-sidebar .sidebar-brand {height:72px; border:0; padding-inline:18px;}
+body.abv-interface .v3-sidebar .console-nav {display:flex; flex-direction:column; gap:4px; padding:18px 12px; scrollbar-gutter:auto;}
+.v3-nav-caption {font-size:11px; font-weight:700; color:var(--v3-muted); padding:0 10px 8px; letter-spacing:.02em;}
+body.abv-interface .v3-sidebar .console-nav-section {border:0; padding:0; margin:0;}
+body.abv-interface .v3-sidebar .console-nav-section > summary {
+  display:flex; align-items:center; justify-content:flex-start; gap:10px; min-height:42px;
+  padding:8px 10px; border-radius:8px; color:var(--v3-muted); cursor:pointer; font-weight:650;
+}
+.v3-sidebar .console-nav-section > summary::after {content:'+'; font-size:18px; font-weight:400;}
+.v3-sidebar .console-nav-section[open] > summary::after {content:'−';}
+body.abv-interface .v3-sidebar .console-nav-section-items {border-inline-start:1px solid var(--v3-line); margin-inline-start:16px; padding-inline-start:8px; gap:2px;}
+body.abv-interface .v3-sidebar .console-nav .nav-item {
+  min-height:40px; margin:0; padding:8px 10px; border:1px solid transparent; gap:10px;
+  border-radius:8px; font-size:14px; font-weight:550; text-decoration:none;
+}
+body.abv-interface .v3-sidebar .console-nav .nav-item svg {width:19px; height:19px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;}
+body.abv-interface .v3-sidebar .console-nav .nav-item.is-active {
+  background:#163b3b; color:#a0ffe7; border-color:#28605b; box-shadow:none;
+}
+body.abv-interface .v3-sidebar .console-sidebar-footer {border-top:1px solid var(--v3-line); padding:12px;}
+body.abv-interface .console-topbar {min-height:72px; background:#101a26; border-bottom:1px solid var(--v3-line); padding-inline:clamp(16px,2.4vw,40px);}
+body.abv-interface .page-content:not(.upload-embed-content) {padding:clamp(16px,2.4vw,40px); max-width:1800px;}
+body.abv-interface .page-content :is(h1,.page-title,.page-header__title) {letter-spacing:normal; line-height:1.35;}
+body.abv-interface .page-content :is(.dash-heading,.page-header,.platform-heading,.analytics-header,.page-header__info) {margin-block-end:20px;}
+body.abv-interface .page-content :is(.btn,.input,.form-select,.search-input) {border-radius:8px;}
+body.abv-interface .page-content :is(.dash-panel,.platform-panel,.settings-card,.pulse-panel,.analytics-panel-card) {
+  background:var(--v3-surface); border:1px solid var(--v3-line); border-radius:12px; box-shadow:none; min-width:0;
+}
+/* Command center uses a metric strip, analysis workspace and operational rail. */
+body.abv-interface .v3-command .dash-summary {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; border:1px solid var(--v3-line); border-radius:12px; overflow:hidden; background:var(--v3-surface); margin-block:0 24px;}
+body.abv-interface .v3-command .dash-summary-item {
+  display:flex; align-items:flex-start; gap:10px; min-height:112px; padding:16px;
+  border:0; border-inline-end:1px solid var(--v3-line); border-radius:0; background:none; box-shadow:none;
+}
+body.abv-interface .v3-command .dash-summary-item:last-child {border-inline-end:0;}
+.v3-command-grid {display:grid; grid-template-columns:minmax(0,1fr) minmax(260px, .36fr); gap:20px; align-items:start;}
+.v3-command-main,.v3-command-side {display:grid; gap:16px; min-width:0; align-content:start;}
+body.abv-interface .v3-command .v3-charts {display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:16px; margin:0;}
+body.abv-interface .v3-command .v3-charts > *,body.abv-interface .v3-command-side > * {padding:18px;}
+.v3-views header {display:flex; align-items:center; justify-content:space-between; gap:8px;}
+.v3-views #periodTotal {display:block; font-size:28px; margin-block:8px;}
+.v3-command #viewBars {min-height:80px;}
+.v3-command .dash-content-panel {padding:18px;}
+/* Library: separate organization, controls and media results. */
+body.abv-interface[data-page=content] .content-hub-header {border-bottom:1px solid var(--v3-line); margin-block-end:16px;}
+body.abv-interface[data-page=content] .content-hub-tabs {display:flex; flex-wrap:wrap; gap:6px; padding:0 0 12px; border:0; background:none;}
+body.abv-interface[data-page=content] .hub-tab-btn {border:1px solid var(--v3-line); border-radius:8px; min-height:40px; padding:8px 12px;}
+body.abv-interface[data-page=content] .library-toolbar-container {border-bottom:1px solid var(--v3-line); padding-block-end:12px; margin-block-end:12px;}
+body.abv-interface[data-page=content] .filter-bar {display:flex; flex-wrap:wrap; gap:8px; align-items:center;}
+body.abv-interface[data-page=content] .search-input-wrap {flex:1 1 240px; min-width:0;}
+body.abv-interface[data-page=content] .bulk-bar {position:sticky; inset-block-end:12px; z-index:5; border:1px solid #33766a; background:#173632;}
+/* Video detail: compact preview header and persistent section navigation. */
+body.abv-interface[data-page=video-detail] .video-hero-banner {
+  display:grid; grid-template-columns:minmax(160px,240px) minmax(0,1fr); align-items:center;
+  gap:20px; padding:16px; margin-block:12px 20px; border-radius:12px;
+}
+body.abv-interface[data-page=video-detail] .hero-player-box {width:100%; min-width:0; max-width:none;}
+body.abv-interface[data-page=video-detail] .hero-content {min-width:0;}
+body.abv-interface[data-page=video-detail] .kpi-grid {display:flex; flex-wrap:wrap; gap:8px; margin-block:8px;}
+body.abv-interface[data-page=video-detail] .video-metric {padding:6px 10px; min-height:0;}
+body.abv-interface[data-page=video-detail] .detail-tabs {position:sticky; inset-block-start:72px; z-index:4; overflow-x:auto; flex-wrap:nowrap; background:var(--v3-bg); padding:8px 0;}
+body.abv-interface[data-page=video-detail] .detail-tab {white-space:nowrap;}
+/* Settings and security have a section index beside the current form. */
+body.abv-interface .settings-layout {display:grid; grid-template-columns:200px minmax(0,1fr); gap:0 24px; align-items:start;}
+body.abv-interface .settings-layout .settings-tabs-bar {
+  grid-column:1; grid-row:1 / span 30; display:flex; flex-direction:column; align-items:stretch;
+  position:sticky; inset-block-start:88px; gap:4px; padding:8px; overflow:visible;
+}
+body.abv-interface .settings-layout .settings-tab-btn {justify-content:flex-start; text-align:start; white-space:normal;}
+body.abv-interface .settings-layout .settings-section {grid-column:2; min-width:0;}
+.v3-section-workspace {display:grid; grid-template-columns:200px minmax(0,1fr); gap:20px; align-items:start;}
+.v3-section-nav {display:grid; gap:4px; padding:8px; border:1px solid var(--v3-line); border-radius:12px; background:var(--v3-surface);}
+.v3-section-nav button {border:0; background:transparent; color:var(--v3-muted); text-align:start; padding:10px 12px; min-height:40px; border-radius:8px; cursor:pointer; font:inherit;}
+.v3-section-nav button[aria-selected=true] {background:#163b3b; color:#a0ffe7;}
+.v3-section-body {min-width:0;}
+.v3-section-body [hidden] {display:none !important;}
+body.abv-interface .protection-grid {display:block;}
+body.abv-interface .audit-layout {display:grid; grid-template-columns:210px minmax(0,1fr); gap:20px; align-items:start;}
+.v3-audit-filters {background:var(--v3-surface); border:1px solid var(--v3-line); border-radius:12px; padding:12px;}
+.v3-audit-filters summary {cursor:pointer; font-weight:650; padding:6px 0 12px;}
+body.abv-interface .v3-audit-filters .platform-toolbar {display:grid; gap:8px; padding:0; background:none; border:0;}
+.audit-results {min-width:0;}
+/* Wide tables scroll in their own region. */
+body.abv-interface .platform-table-wrap {max-width:100%; overflow-x:auto;}
+body.abv-interface .upload-layout {align-items:start;}
+body.abv-interface .upload-destination {border:1px solid var(--v3-line); border-radius:10px; padding:12px;}
+body.abv-interface .upload-dropzone {min-height:180px;}
+body.abv-interface .processing-workspace-tabs {overflow-x:auto; flex-wrap:nowrap;}
+@media(max-width:1250px) {
+  .v3-command-grid {grid-template-columns:minmax(0,1fr) minmax(235px,.45fr);}
+  body.abv-interface .v3-command .v3-charts {grid-template-columns:1fr;}
+}
+@media(max-width:900px) {
+  .v3-command-grid {grid-template-columns:1fr;}
+  .v3-command-side {grid-template-columns:repeat(2,minmax(0,1fr));}
+  body.abv-interface .v3-command .dash-summary {grid-template-columns:repeat(2,minmax(0,1fr));}
+  body.abv-interface .v3-command .dash-summary-item {min-height:88px; padding:12px;}
+  body.abv-interface .v3-command .dash-summary-item:nth-child(2) {border-inline-end:0;}
+  body.abv-interface .v3-command .dash-summary-item:nth-child(-n+2) {border-bottom:1px solid var(--v3-line);}
+  body.abv-interface .settings-layout,.v3-section-workspace,body.abv-interface .audit-layout {display:block;}
+  body.abv-interface .settings-layout .settings-tabs-bar,.v3-section-nav {
+    position:static; display:flex; flex-direction:row; overflow-x:auto; gap:6px; margin-block-end:14px;
+  }
+  body.abv-interface .settings-layout .settings-tab-btn,.v3-section-nav button {white-space:nowrap; flex:none;}
+  body.abv-interface[data-page=video-detail] .video-hero-banner {grid-template-columns:minmax(110px,150px) minmax(0,1fr); gap:12px;}
+  body.abv-interface[data-page=video-detail] .detail-tabs {inset-block-start:0;}
+}
+/* The detail workspace puts the preview above the work area. The legacy
+   structure stylesheet otherwise places the entire preview in a side rail. */
+body.abv-interface[data-page=video-detail] #video-detail:not(.hidden) {
+  display:block;
+}
+body.abv-interface[data-page=video-detail] #video-detail .video-hero-banner {
+  display:grid; grid-template-columns:minmax(140px,210px) minmax(0,1fr);
+  align-items:center; gap:20px; padding:16px; margin-block:12px 20px;
+}
+body.abv-interface[data-page=video-detail] #video-detail .hero-content {padding:0;}
+body.abv-interface[data-page=video-detail] #video-detail .kpi-grid {
+  display:flex; gap:16px; padding-block:8px; margin-block:8px;
+}
+body.abv-interface[data-page=video-detail] #video-detail .hero-actions {
+  display:flex; flex-wrap:wrap; gap:8px;
+}
+body.abv-interface[data-page=video-detail] #video-detail .detail-editor {
+  display:grid; grid-template-columns:180px minmax(0,1fr); gap:16px; align-items:start;
+}
+body.abv-interface[data-page=video-detail] #video-detail .detail-tabs-container {
+  grid-column:1; grid-row:1 / span 10; position:sticky; inset-block-start:88px; margin:0;
+}
+body.abv-interface[data-page=video-detail] #video-detail .detail-editor .detail-tabs {
+  display:flex !important; flex-direction:column; padding:6px; gap:4px;
+}
+body.abv-interface[data-page=video-detail] #video-detail .detail-editor .detail-tab {
+  flex:none; text-align:start; padding:10px; white-space:normal;
+}
+body.abv-interface[data-page=video-detail] #video-detail .detail-editor .tab-panel {grid-column:2;}
+@media(max-width:1024px) {
+  body.abv-interface[data-page=video-detail] #video-detail .detail-editor {display:block;}
+  body.abv-interface[data-page=video-detail] #video-detail .detail-tabs-container {position:static;}
+  body.abv-interface[data-page=video-detail] #video-detail .detail-tabs-container .detail-tabs {display:none !important;}
+  body.abv-interface[data-page=video-detail] #video-detail .detail-tabs-container .v3-mobile-section-picker {
+    display:block; width:100%; min-height:44px; margin-block-end:12px; padding:8px 12px;
+    color:var(--v3-ink); background:var(--v3-surface); border:1px solid var(--v3-line); border-radius:8px;
+  }
+}
+@media(max-width:600px) {
+  body.abv-interface[data-page=video-detail] #video-detail .video-hero-banner {grid-template-columns:1fr; gap:12px;}
+  body.abv-interface[data-page=video-detail] #video-detail .hero-player-box {max-width:240px;}
+  body.abv-interface[data-page=video-detail] #video-detail .kpi-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;}
+}
+@media(max-width:600px) {
+  .v3-command-side {grid-template-columns:1fr;}
+  body.abv-interface .v3-command .v3-charts {grid-template-columns:1fr;}
+  body.abv-interface .v3-command .dash-summary-value {font-size:22px;}
+  body.abv-interface .v3-command .dash-summary-mark {display:none;}
+  body.abv-interface[data-page=video-detail] .video-hero-banner {grid-template-columns:1fr;}
+  body.abv-interface[data-page=video-detail] .hero-player-box {max-width:100%;}
+  body.abv-interface[data-page=content] .status-quick-pills {overflow-x:auto; max-width:100%;}
+  body.abv-interface .page-content :is(.platform-panel,.settings-card,.pulse-panel) {overflow-wrap:anywhere;}
+}
+/* The explorer uses the full available width. */
+body.abv-interface[data-page=content] .library-page-heading {display:flex; justify-content:space-between; align-items:center; gap:12px; margin-block-end:20px;}
+body.abv-interface[data-page=content] .drive-content {display:block; width:100%;}
+body.abv-interface[data-page=content] .drive-explorer {min-width:0; overflow:visible;}
+body.abv-interface[data-page=content] .library-toolbar {display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:var(--v3-surface); border:1px solid var(--v3-line); border-radius:10px; padding:10px; margin-block:8px 16px;}
+body.abv-interface[data-page=content] .scope-find {flex:1 1 190px; max-width:none;}
+body.abv-interface[data-page=content] .drive-explorer .explorer-header {min-height:42px; padding:4px 0; border:0;}
+body.abv-interface[data-page=content] .table-container {max-height:none;}
+@media(max-width:768px) {
+  body.abv-interface[data-page=content] .drive-content {display:block;}
+  body.abv-interface[data-page=content] .library-page-heading {align-items:flex-start; flex-wrap:wrap;}
+  body.abv-interface[data-page=content] .library-toolbar {display:grid; grid-template-columns:auto minmax(0,1fr);}
+  body.abv-interface[data-page=content] .library-toolbar .scope-find {grid-column:1/-1; grid-row:2;}
+}
+/* Clear legacy placement rules when panels are used in the command rail. */
+body.abv-interface .v3-command-side {grid-template-columns:minmax(0,1fr);}
+body.abv-interface .v3-command-side > .dash-panel,
+body.abv-interface .v3-command-main .dash-content-panel {grid-area:auto; margin:0;}
+body.abv-interface .v3-section-body > [role=tabpanel] {min-width:0;}
+body.abv-interface .v3-section-body .analytics-panels-row {margin-block:16px;}
+.v3-processing-resources {margin-block:20px; border:1px solid var(--v3-line); border-radius:12px; padding:16px; background:var(--v3-surface);}
+.v3-processing-resources > summary {cursor:pointer; font-weight:650; min-height:32px;}
+body.abv-interface .v3-processing-resources .live-systems {margin-block:12px;}
+@media(max-width:900px) {
+  .v3-command-grid {display:flex; flex-direction:column; align-items:stretch;}
+  .v3-command-main,.v3-command-side {display:contents;}
+  .v3-command-side > .dash-service-panel {order:0;}
+  .v3-command-main > .dash-content-panel {order:1;}
+  .v3-command-main > .v3-charts {order:2;}
+  .v3-command-side > .dash-panel {order:3;}
+}
+.v3-mobile-section-picker {display:none;}
+body.abv-interface .v3-upload-intake {display:grid; grid-template-columns:minmax(0,1fr) minmax(220px,.48fr); gap:16px; align-items:start; background:none; border:0; padding:0;}
+body.abv-interface .v3-upload-options {display:grid; gap:12px; min-width:0;}
+body.abv-interface .v3-upload-options :is(.upload-destination,.upload-processing-controls) {margin:0; min-width:0;}
+body.abv-interface .v3-upload-intake .upload-dropzone {min-height:200px;}
+body.upload-embed-mode .v3-upload-intake {grid-template-columns:minmax(0,1fr);}
+@media(max-width:900px) {
+  body.abv-interface .v3-mobile-section-picker {
+    display:block; width:100%; min-height:44px; margin-block:0 14px; padding:8px 12px;
+    color:var(--v3-ink); background:var(--v3-surface); border:1px solid var(--v3-line); border-radius:8px; font:inherit;
+  }
+  body.abv-interface .v3-mobile-section-picker + .v3-section-nav,
+  body.abv-interface .v3-mobile-section-picker + .settings-tabs-bar {display:none;}
+  body.abv-interface .v3-command-side > .dash-panel.dash-service-panel {order:0;}
+  body.abv-interface .v3-upload-intake {grid-template-columns:1fr;}
+}

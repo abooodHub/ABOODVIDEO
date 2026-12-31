@@ -1,0 +1,89 @@
+"""Responsive console checks against the disposable local platform."""
+import os
+from pathlib import Path
+import secrets
+import uuid
+import sys
+
+import pytest
+from app.core.database import SyncSessionLocal
+from app.models.user import User, UserRole
+from app.security.hashing import hash_password
+from test_admin_actions_isolated import portal
+
+@pytest.mark.parametrize("width", [1440, 390])
+def test_console_responsive(portal, width):
+    if sys.platform == "win32":
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(Path.home() / "AppData/Local/ms-playwright")
+    from playwright.sync_api import sync_playwright, expect
+    name = "design" + uuid.uuid4().hex[:10]
+    password = secrets.token_urlsafe(24)
+    with SyncSessionLocal() as db:
+        db.add(User(id=uuid.uuid4(), username=name, email=name+"@example.invalid",
+                    hashed_password=hash_password(password), role=UserRole.OWNER, is_active=True))
+        db.commit()
+    with sync_playwright() as engine:
+        browser = engine.chromium.launch()
+        page = browser.new_page(viewport={"width":width,"height":860}, reduced_motion="reduce")
+        page.set_default_timeout(8000)
+        page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(portal+"/") else route.abort())
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(portal+"/admin/login")
+        page.locator("#username").fill(name)
+        page.locator("#password").fill(password)
+        page.locator("#login-submit").click()
+        page.wait_for_url("**/admin")
+        expect(page.locator("#kpiVideosVal")).not_to_have_class(__import__("re").compile("is-loading"), timeout=15000)
+        shots = Path(os.environ["ABOODVIDEO_TEST_STORAGE_PATH"]).parent / "console-screenshots"
+        shots.mkdir(exist_ok=True)
+        brief = page.locator(".studio-home>.brief").bounding_box()
+        audience = page.locator(".studio-home>.audience").bounding_box()
+        services = page.locator(".studio-home>.dash-service-panel").bounding_box()
+        assert brief and audience and services and brief["y"] < audience["y"]
+        if width >= 1150:
+            assert abs(audience["y"] - services["y"]) < 3
+        else:
+            assert services["y"] > audience["y"]
+        page.screenshot(path=str(shots / f"dashboard-{width}.png"), full_page=True)
+        expect(page.locator("#dashServices")).to_be_visible()
+        page.get_by_role("button", name="الخادم والشبكة").click()
+        expect(page.locator("#serverPanels")).to_be_visible()
+        page.get_by_role("button", name="المحتوى والنشاط").click()
+        response = page.request.get(portal + "/api/v1/admin/dashboard")
+        assert response.ok
+        sample = response.json()
+        sample["daily"] = [{"date":"2026-12-27","plays":2},{"date":"2026-12-28","plays":8},{"date":"2026-12-29","plays":4}]
+        page.route("**/api/v1/admin/dashboard", lambda route: route.fulfill(json=sample))
+        page.reload()
+        expect(page.locator("#audienceChart svg .audience-line")).to_have_count(1)
+        expect(page.locator("#audienceChart .audience-point")).to_have_count(3)
+        page.screenshot(path=str(shots / f"chart-{width}.png"), full_page=True)
+        if width < 900:
+            page.locator("#sidebarToggleBtn").click()
+            expect(page.locator("#sidebarToggleBtn")).to_have_attribute("aria-expanded","true")
+            page.locator("#sidebarCloseBtn").click()
+        for route in ["/admin/videos", "/admin/series", "/admin/shares", "/admin/upload",
+                      "/admin/processing", "/admin/quality", "/admin/analytics", "/admin/storage",
+                      "/admin/settings", "/admin/users", "/admin/api-keys", "/admin/security", "/admin/audit"]:
+            response = page.goto(portal+route)
+            assert response and response.ok, route
+            expect(page.locator("#adminSidebar")).to_have_count(1)
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), route
+            if route in ["/admin/storage", "/admin/shares", "/admin/upload", "/admin/settings"]:
+                page.screenshot(path=str(shots / (route.rsplit("/",1)[1] + f"-{width}.png")), full_page=True)
+        page.goto(portal+"/admin/settings#player")
+        expect(page.locator("#tab-player")).to_have_class(__import__("re").compile("is-active"))
+        page.locator('[data-player-color="#3b82f6"]').click()
+        expect(page.locator("#embed-default-color")).to_have_value("#3b82f6")
+        preview = page.locator("#player-preview").bounding_box()
+        panel = page.locator(".player-panel:has(#player-preview)").bounding_box()
+        assert preview and panel and preview["x"] >= panel["x"] and preview["x"] + preview["width"] <= panel["x"] + panel["width"] + 1
+        page.screenshot(path=str(shots / f"player-{width}.png"), full_page=True)
+        page.goto(portal+"/admin/settings#banner")
+        page.locator("#embed-banner-enabled").check()
+        page.locator("#embed-banner-title").fill("Preview")
+        expect(page.locator("#banner-preview-title")).to_have_text("Preview")
+        expect(page.locator("#banner-preview-message")).to_be_visible()
+        assert not errors, errors
+        browser.close()

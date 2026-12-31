@@ -10,12 +10,12 @@
   </header>
   <div class="platform-toolbar">
     <label for="users-search">البحث بالبريد أو اسم المستخدم</label>
-    <input id="users-search" type="search" maxlength="100" autocomplete="off">
-    <button id="users-refresh" class="btn btn-secondary" type="button">تحديث</button>
+    <input id="users-search" type="search" placeholder="الاسم أو البريد الإلكتروني" maxlength="100" autocomplete="off">
+    <p id="users-status" class="platform-status" role="status" aria-live="polite">جارٍ تحميل الحسابات…</p><button id="users-refresh" class="btn btn-secondary" type="button">تحديث</button>
   </div>
-  <p id="users-status" class="platform-status" role="status" aria-live="polite">جارٍ تحميل الحسابات…</p>
+  
   <div class="platform-table-wrap">
-    <table class="platform-table"><thead><tr><th scope="col">المستخدم</th><th scope="col">البريد</th><th scope="col">الرتبة</th><th scope="col">الحالة</th><th scope="col">تاريخ الإنشاء</th>{% if can_manage_users %}<th scope="col">الإجراء</th>{% endif %}</tr></thead><tbody id="users-rows"></tbody></table>
+    <table class="platform-table"><thead><tr><th scope="col">المستخدم</th><th scope="col">الرتبة</th><th scope="col">الحالة</th><th scope="col">تاريخ الإنشاء</th>{% if can_manage_users %}<th scope="col">الإجراء</th>{% endif %}</tr></thead><tbody id="users-rows"></tbody></table>
   </div>
   <nav class="platform-pagination" aria-label="صفحات المستخدمين"><button id="users-prev" class="btn btn-secondary" type="button">السابق</button><span id="users-page" aria-live="polite"></span><button id="users-next" class="btn btn-secondary" type="button">التالي</button></nav>
 </section>
@@ -34,4 +34,4 @@
 </dialog>
 {% endif %}
 {% endblock %}
-{% block extra_js %}<script src="/static/js/admin_platform.js?v=github-readiness-20261019-i18n-110" defer></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_platform.js?v=desktop3" defer></script>{% endblock %}

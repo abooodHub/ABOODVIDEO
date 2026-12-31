@@ -5,7 +5,7 @@
 <p align="center"><img src="docs/assets/hero.svg" alt="ABOODVIDEO — Styled subtitles. No burn-in." width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Source 1.2.0" src="https://img.shields.io/badge/source-1.2.0-65dfc7?style=flat-square&labelColor=10212b"></a>
+  <a href="https://github.com/abooodHub/ABOODVIDEO/releases"><img alt="Source development" src="https://img.shields.io/badge/source-development-65dfc7?style=flat-square&labelColor=10212b"></a>
   <a href="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml"><img alt="Project checks" src="https://github.com/abooodHub/ABOODVIDEO/actions/workflows/checks.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-8aa8ba?style=flat-square&labelColor=10212b"></a>
   <img alt="Arabic and English" src="https://img.shields.io/badge/languages-Arabic_RTL_%2B_English_LTR-10212b?style=flat-square">
@@ -13,7 +13,7 @@
 
 <p align="center"><strong>Styled subtitles without burning them into your video.</strong><br>ASS/SSA styling, positioning and attached fonts — rendered in the player, with subtitles you can switch or hide.</p>
 
-<p align="center"><a href="#screenshots">Screenshots</a> · <a href="#quick-start">Install</a> · <a href="docs/INSTALLATION.md">Operations</a> · <a href="https://github.com/abooodHub/ABOODVIDEO/releases">Releases</a></p>
+<p align="center"><a href="#platform-screenshots">Screenshots</a> · <a href="#quick-start">Install</a> · <a href="docs/INSTALLATION.md">Operations</a> · <a href="https://github.com/abooodHub/ABOODVIDEO/releases">Releases</a></p>
 
 ## The headline feature: soft subtitles, without burn-in
 
@@ -48,29 +48,26 @@ The Windows installer supports English and Arabic. Native operating-system dialo
 
 <p align="center"><img src="docs/assets/workflow.gif" alt="Prepare, package, upload and play" width="100%"></p>
 
-## Screenshots
+## Platform screenshots
 
-Actual interfaces rendered with offline synthetic data. Counts, titles and hardware values are examples, with no production accounts or deployment addresses.
+Live captures of the ABOODVIDEO administration interface. Account details are outside the crop, and unlisted content names and thumbnails are obscured in the library image.
 
-### English — sidebar on the left
+### Dashboard
 
-![English platform dashboard](docs/assets/platform-dashboard-en.png)
+![Live platform dashboard](docs/assets/live/dashboard.jpg)
 
-<details>
-<summary>Upload and encoder controls</summary>
+### Content library
 
-![English upload workspace](docs/assets/platform-upload-en.png)
-
-</details>
-
-![English Windows Studio](docs/assets/studio-en.png)
+![Live content library with private content obscured](docs/assets/live/library.jpg)
 
 <details>
-<summary>Arabic — sidebar on the right</summary>
+<summary>Analytics, playback quality and settings</summary>
 
-![Arabic platform dashboard](docs/assets/platform-dashboard.png)
+![Live analytics and viewing map](docs/assets/live/analytics.jpg)
 
-![Arabic Windows Studio](docs/assets/studio.png)
+![Live playback quality metrics](docs/assets/live/quality.jpg)
+
+![Live platform settings](docs/assets/live/settings.jpg)
 
 </details>
 

@@ -64,7 +64,7 @@ def test_0019_additive_upgrade_preserves_existing_records(monkeypatch, schema_so
             old_indexes=db.execute(indexes).all();old_constraints=db.execute(constraints).all()
         command.upgrade(config,"head")
         upgraded=Table("videos",MetaData(),autoload_with=engine)
-        assert set(upgraded.columns.keys())==set(videos.columns.keys())|{"is_test_content"}
+        assert set(upgraded.columns.keys())==set(videos.columns.keys())|{"is_test_content", "source_sha256", "source_fingerprint_kind"}
         from alembic.migration import MigrationContext
         from alembic.autogenerate import compare_metadata
         from app.models.base import Base
@@ -81,7 +81,7 @@ def test_0019_additive_upgrade_preserves_existing_records(monkeypatch, schema_so
             assert set(old_indexes).issubset(upgraded_indexes)
             assert set(old_constraints).issubset(upgraded_constraints)
             assert db.execute(select(upgraded.c.is_test_content)).scalars().all()==[False]*3
-            assert db.execute(text("SELECT version_num FROM alembic_version")).scalar_one()=="0021_wordpress_membership_sync"
+            assert db.execute(text("SELECT version_num FROM alembic_version")).scalar_one()=="0026_review_retention"
         with engine.begin() as db:
             db.execute(upgraded.update().where(upgraded.c.id==ids[2]).values(is_test_content=True))
             assert set(db.execute(select(upgraded.c.title).where(upgraded.c.is_test_content==False)).scalars())=={"The Expanse","Temple"}

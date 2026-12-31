@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 from fastapi.testclient import TestClient
+from admin_test_helpers import assert_admin_login_page
 
 from app.api.admin_routes import TEMPLATES_DIR, jinja_env
 from app.core.config import settings
@@ -25,21 +26,25 @@ def test_admin_pages_use_one_shared_sidebar_partial():
 
 def test_admin_sidebar_links_resolve_to_registered_pages():
     partial = jinja_env.get_template("admin_sidebar.html").render(page_id="content")
+    partial += jinja_env.get_template("admin_management_nav.html").render(page_id="settings")
     hrefs = {urlsplit(href).path for href in re.findall(r'href="(/admin[^\"]*)', partial)}
     assert hrefs
     with TestClient(app, base_url="http://localhost") as client:
         for href in hrefs:
             response = client.get(href, follow_redirects=False)
-            assert response.status_code == 302, href
-            assert response.headers["location"] == "/admin/login", href
+            assert_admin_login_page(response)
     assert {
         "/admin/analytics",
         "/admin/api-keys",
         "/admin/videos",
         "/admin/upload",
     } <= set(hrefs)
-    # Inspection/subtitles belong to a selected video, not large sidebar sections.
-    assert not {"/admin/inspector", "/admin/subtitles"} & hrefs
+    # Legacy pages were removed from navigation.
+    assert not {"/admin/inspector", "/admin/system"} & hrefs
+    # Secondary workspaces remain accessible without duplicate sidebar entries.
+    for path in ("/admin/subtitles", "/admin/series"):
+        with TestClient(app, base_url="http://localhost") as client:
+            assert_admin_login_page(client.get(path, follow_redirects=False))
 
 
 def test_content_library_does_not_restore_upload_call_to_actions():

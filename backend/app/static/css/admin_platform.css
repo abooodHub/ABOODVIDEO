@@ -36,3 +36,5 @@
 .platform-error{min-height:20px;margin:0}
 .platform-inline-action{display:flex;gap:8px;align-items:center}
 @media(max-width:700px){.platform-heading{align-items:flex-start;flex-direction:column}.platform-table{min-width:760px}.platform-toolbar input[type=search]{min-width:100%}.platform-toolbar{align-items:stretch}.platform-toolbar>*{max-width:100%}}
+
+.platform-page [hidden] { display: none !important; }

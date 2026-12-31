@@ -51,7 +51,7 @@ def test_compact_studio_http_workflow(tmp_path):
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{port}/")
-            assert page.locator("#main-nav .nav-item").count() == 5
+            assert page.locator("#main-nav .nav-item").count() == 6
             assert page.locator("#page-dashboard").count() == 0
             page.wait_for_function("() => document.querySelector('#cpu-value').textContent !== '—'", timeout=15000)
             cpu_before = page.locator("#cpu-value").inner_text()
@@ -74,10 +74,21 @@ def test_compact_studio_http_workflow(tmp_path):
             page.locator("#queue-selection").click()
             page.wait_for_function("() => state.batch.episodes.length === 1 && !state.importBusy", timeout=15000)
             assert page.locator("#page-queue").is_visible()
+            assert page.locator("#queue-recovery [data-recovery-filter]").count() == 0
+            assert page.locator("#queue-selection-actions").is_hidden()
+            page.locator("#queue-body .queue-episode-checkbox").first.check()
+            assert page.locator("#queue-selection-actions").is_visible()
+            page.locator("#queue-body .queue-episode-checkbox").first.uncheck()
+            assert page.locator("#queue-selection-actions").is_hidden()
+            for action in ("start-auto-pipeline", "start-all", "pause-all", "resume-all", "stop-after-current"):
+                control = page.locator(f'#page-queue [data-action="{action}"]')
+                assert control.is_visible()
+                assert control.locator("svg").count() == 1
             assert page.locator("#page-upload").is_hidden()
             assert page.locator("#processing-workspace").is_visible()
             assert page.locator("#cpu-value").inner_text() != "—"
             assert page.locator("#queue-body .episode-row").count() == 1
+            assert page.locator("#queue-body .episode-preset-badge").count() == 1
             assert page.locator("#queue-body .episode-row").bounding_box()["height"] <= 68
             assert page.locator("#queue-body .episode-row .row-actions").evaluate("el => getComputedStyle(el).flexWrap") == "nowrap"
             assert page.evaluate("() => state.batch.episodes[0].state") == "PENDING"

@@ -3,6 +3,7 @@ import uuid
 import secrets
 from datetime import datetime, timezone, timedelta
 import pytest
+from admin_test_helpers import assert_admin_login_page
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy import select
 from app.main import app
@@ -150,8 +151,7 @@ async def test_admin_ui_redirects_unauthenticated():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as client:
         for route in ("/admin", "/admin/upload", "/admin/videos", "/admin/settings"):
             res = await client.get(route, follow_redirects=False)
-            assert res.status_code == 302
-            assert "/admin/login" in res.headers["location"]
+            assert_admin_login_page(res)
 
 
 @pytest.mark.asyncio

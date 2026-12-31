@@ -1,3 +1,4 @@
+// Generated from Platform/ui-src/drive by tools/build_ui.cjs
 window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((out, part, i) => out + part + (i < values.length ? values[i] : ''), '')};
 /**
  * ABOODVIDEO — Video Drive & Media File Manager Client Controller (V5)
@@ -289,7 +290,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     // API UTILITIES
     // =========================================================================
 
-    async function apiRequest(url, options = {}) {
+async function apiRequest(url, options = {}) {
         const silentError = Boolean(options.silentError);
         delete options.silentError;
         options.headers = options.headers || {};
@@ -317,6 +318,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             }
             return await res.json();
         } catch (err) {
+            if (err.name === 'AbortError') throw err;
             console.error('API Error:', err);
             if (!silentError) showToast(window.AVi18n.t(err.message) || window.AVi18n.t('حدث خطأ في الاتصال بالخادم'), 'error');
             throw err;
@@ -374,13 +376,25 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         params.set('filter', state.contentFilter);
         if (state.searchQuery) params.set('q', state.searchQuery);
         if (state.contentFilter === 'trash') { params.set('page', String(state.page)); params.set('limit', String(state.pageSize)); }
+        else if (!state.searchQuery && ['content','all'].includes(state.contentFilter)) {
+            params.set('paged', 'true');
+            params.set('page', String(state.page));
+            params.set('limit', String(state.pageSize));
+            params.set('sort', state.sortKey);
+            params.set('direction', state.sortAsc ? 'asc' : 'desc');
+            if (scopeFind.value.trim()) params.set('scope_q', scopeFind.value.trim());
+        }
         return `/api/v1/drive/scope?${params.toString()}`;
     }
 
     const scopeFind = document.getElementById('scopeFind');
     let requestId = 0;
-    async function loadScope(scopeId, scopeType, query, retainSelection = false) {
+    let scopeController = null;
+    async function loadScope(scopeId, scopeType, query, retainSelection = false, refreshTree = true) {
         const request = ++requestId;
+        scopeController?.abort();
+        const controller = new AbortController();
+        scopeController = controller;
         if (scopeId !== state.currentScopeId || scopeType !== state.currentScopeType) scopeFind.value = '';
         const nextScopeId = scopeId || 'root';
         const nextScopeType = scopeType || 'root';
@@ -394,19 +408,21 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         closeAllDropdowns();
 
         try {
-            const data = await apiRequest(scopeUrl());
+            const data = await apiRequest(scopeUrl(), {signal: controller.signal});
             if (request !== requestId) return null;
-            if (state.contentFilter === 'trash' && state.page > Math.max(1, data.pages || 1)) {
+            if ((state.contentFilter === 'trash' || data.server_paged) && state.page > Math.max(1, data.pages || 1)) {
                 state.page = Math.max(1, data.pages || 1);
                 return await loadScope(state.currentScopeId, state.currentScopeType);
             }
             state.currentData = data;
             renderExplorer(data);
-            await loadTreeData();
+            if (refreshTree) await loadTreeData();
             return data;
         } catch (err) {
-            console.error('Failed to load scope:', err);
+            if (err.name !== 'AbortError' && request === requestId) console.error('Failed to load scope:', err);
             return null;
+        } finally {
+            if (scopeController === controller) scopeController = null;
         }
     }
 
@@ -427,7 +443,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = `crumb-btn ${isLast ? 'is-current' : ''}`;
-            btn.textContent = crumb.name || window.AVi18n.t('مكتبة المحتوى');
+            btn.textContent = crumb.type === 'root' ? window.AVi18n.t('مكتبة المحتوى') :
+                crumb.name || window.AVi18n.t('مكتبة المحتوى');
             if (!isLast) {
                 btn.addEventListener('click', () => {
                     if (crumb.type === 'trash') {
@@ -509,7 +526,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         });
     }
 
-    function normalizeItem(raw) {
+function normalizeItem(raw) {
         if (!raw) return null;
         let type = raw.type || 'video';
         let type_label = window.AVi18n.t(raw.type_label) || '';
@@ -550,7 +567,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         };
     }
 
-    function getAdminPosterUrl(videoId) {
+
+function getAdminPosterUrl(videoId) {
         const id = typeof videoId === 'string' ? videoId.trim() : '';
         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
             return '';
@@ -573,10 +591,20 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         // 2. Breadcrumbs
         renderBreadcrumbs(data.breadcrumbs || []);
 
-        // Series/Season creation belongs to metadata workflows, not file organization.
-        if (elements.menuItemNewSeries) elements.menuItemNewSeries.classList.add('is-hidden');
-        if (elements.menuItemNewSeason) elements.menuItemNewSeason.classList.add('is-hidden');
+        const scope = state.currentScopeType;
+        const folder = scope === 'folder' && state.currentScopeId !== 'root';
+        elements.menuItemNewSeries?.classList.toggle('is-hidden', isTrash || !(folder || scope === 'root'));
+        elements.menuItemNewSeason?.classList.toggle('is-hidden', isTrash || scope !== 'series');
+        const convert = document.getElementById('open-series-folder');
+        if (convert) {
+            convert.hidden = isTrash || !folder;
+            convert.dataset.folder = state.currentScopeId;
+            const files = document.getElementById('library-files');
+            files.setAttribute('aria-current', isTrash ? 'false' : 'page');
+            elements.btnQuickTrash.setAttribute('aria-current', isTrash ? 'page' : 'false');
+        }
 
+        document.dispatchEvent(new CustomEvent('library-scope', {detail:{scope, data, isTrash}}));
         // 4. Items List & Sorting
         let rawItems = [];
         if (isTrash) {
@@ -597,14 +625,15 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         let items = rawItems.map(it => normalizeItem(it)).filter(Boolean);
         scopeFind.parentElement.hidden = isTrash;
         const term = isTrash ? '' : scopeFind.value.trim().toLocaleLowerCase();
-        if (term) items = items.filter(item =>
+        if (term && !data.server_paged) items = items.filter(item =>
             [item.name, item.filename, item.series_name].some(value => value?.toLocaleLowerCase().includes(term)));
-        if (!isTrash) items = sortItems(items, state.sortKey, state.sortAsc);
-        const totalItems = isTrash ? (data.total_items ?? items.length) : items.length;
-        const pageCount = Math.max(1, isTrash ? (data.pages || 1) : Math.ceil(items.length / state.pageSize));
+        if (!isTrash && !data.server_paged) items = sortItems(items, state.sortKey, state.sortAsc);
+        const totalItems = isTrash || data.server_paged ? (data.total_items ?? items.length) : items.length;
+        const pageCount = Math.max(1, isTrash || data.server_paged ? (data.pages || 1) : Math.ceil(items.length / state.pageSize));
+        if (data.server_paged) state.page = data.page || 1;
         state.page = Math.min(state.page, pageCount);
         const pageStart = (state.page - 1) * state.pageSize;
-        state.visibleItems = isTrash ? items : items.slice(pageStart, pageStart + state.pageSize);
+        state.visibleItems = isTrash || data.server_paged ? items : items.slice(pageStart, pageStart + state.pageSize);
         if (elements.pagination) elements.pagination.hidden = totalItems <= state.pageSize;
         if (elements.pageInfo) {
             const first = items.length ? pageStart + 1 : 0;
@@ -683,7 +712,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             // Click row to navigate (folders, series, seasons) or open details
             tr.addEventListener('click', (e) => {
                 if (e.target.closest('a.library-preview-link')) return;
-                if (e.target.closest('.drive-checkbox') || e.target.closest('.action-dots-btn') || e.target.closest('.dropdown-menu')) {
+                if (e.target.closest('.drive-checkbox') || e.target.closest('.action-dots-btn') || e.target.closest('.video-detail-link') || e.target.closest('.dropdown-menu')) {
                     return;
                 }
                 if (isTrash) {
@@ -711,9 +740,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                     return;
                 }
 
-                // Single click row: select item and open details drawer
+                // Select the row. Details open from the explicit link.
                 selectSingleRow(item, tr);
-                openDetailsDrawer(item);
             });
 
             // Secondary subtitle calculation
@@ -801,6 +829,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 <td class="col-duration">${escapeHtml(item.duration_formatted || '—')}</td>
                 <td class="col-date">${escapeHtml(isTrash ? (item.trashed_at || '—') : (item.created_at || '—'))}</td>
                 <td class="col-actions">
+                    ${item.type === 'video' && !isTrash ? `<a class="video-detail-link" href="/admin/videos/detail?v=${encodeURIComponent(item.id)}">${window.AVi18n.t('تفاصيل الفيديو')}</a>` : ''}
                     <button type="button" class="action-dots-btn" aria-label="خيارات">⋯</button>
                 </td>
             `;
@@ -840,7 +869,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         updateMultiActionBar();
     }
 
-    function sortItems(items, key, asc) {
+function sortItems(items, key, asc) {
         return items.sort((a, b) => {
             // Folders and series always come first if not in trash
             if (state.contentFilter !== 'trash') {
@@ -946,12 +975,14 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 elements.btnMultiMove.classList.add('is-hidden');
                 elements.btnMultiShare.classList.add('is-hidden');
                 elements.btnMultiTrash.classList.add('is-hidden');
+                document.getElementById('btnBulkQuality')?.classList.add('is-hidden');
                 elements.btnMultiRestore.classList.remove('is-hidden');
                 elements.btnMultiPermanentDelete.classList.remove('is-hidden');
             } else {
                 elements.btnMultiMove.classList.remove('is-hidden');
                 elements.btnMultiShare.classList.remove('is-hidden');
                 elements.btnMultiTrash.classList.remove('is-hidden');
+                document.getElementById('btnBulkQuality')?.classList.remove('is-hidden');
                 elements.btnMultiRestore.classList.add('is-hidden');
                 elements.btnMultiPermanentDelete.classList.add('is-hidden');
             }
@@ -964,7 +995,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     // CONTEXT MENUS & CLIPBOARD (EMPTY-AREA, ITEM, MULTI-SELECT)
     // =========================================================================
 
-    function closeAllContextMenus() {
+function closeAllContextMenus() {
         let wasOpen = false;
         if (elements.emptyContextMenu && elements.emptyContextMenu.classList.contains('is-open')) {
             elements.emptyContextMenu.classList.remove('is-open');
@@ -1181,7 +1212,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             } else {
                 if (elements.ctxMenuRestore) elements.ctxMenuRestore.classList.add('is-hidden');
                 if (elements.ctxMenuPermanentDelete) elements.ctxMenuPermanentDelete.classList.add('is-hidden');
-                if (elements.ctxMenuDetails) elements.ctxMenuDetails.classList.remove('is-hidden');
+                if (elements.ctxMenuDetails) elements.ctxMenuDetails.classList.toggle('is-hidden', item.type !== 'video');
                 if (elements.ctxMenuRename) elements.ctxMenuRename.classList.remove('is-hidden');
                 if (elements.ctxMenuTrash) elements.ctxMenuTrash.classList.remove('is-hidden');
                 if (elements.ctxMenuDividerTrash) elements.ctxMenuDividerTrash.classList.remove('is-hidden');
@@ -1255,7 +1286,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     }
 
     // CLIPBOARD ACTIONS
-    function copyItemToClipboard(item, action) {
+
+function copyItemToClipboard(item, action) {
         if (action === 'copy') {
             showToast(window.AVi18n.t('نسخ العناصر غير مدعوم حالياً؛ استخدم قص ثم لصق لنقل العنصر دون تكرار ملفات الوسائط.'), 'warning');
             return;
@@ -1339,9 +1371,28 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     // SOFT-DELETE & TRASH RESTORE / PERMANENT DELETE (NO confirm())
     // =========================================================================
 
-    async function promptTrashConfirmation(items) {
+    function renderSelectionPreview(id, items) {
+        const list = document.getElementById(id);
+        if (!list) return;
+        list.replaceChildren();
+        items.slice(0, 8).forEach(item => {
+            const li = document.createElement('li');
+            li.textContent = item.name || item.title || item.id;
+            li.dir = 'auto';
+            list.append(li);
+        });
+        if (items.length > 8) {
+            const li = document.createElement('li');
+            li.textContent = window.AVi18n.tpl`و ${items.length - 8} عناصر أخرى`;
+            list.append(li);
+        }
+        list.hidden = !items.length;
+    }
+
+async function promptTrashConfirmation(items) {
         if (!items.length || state.trashBusy) return;
         state.pendingDeleteItems = items;
+        renderSelectionPreview('deleteSelectionPreview', items.length > 1 ? items : []);
         elements.deleteModalWarningBox.classList.add('is-hidden');
         elements.deleteModalWarningList.innerHTML = '';
 
@@ -1481,7 +1532,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     function promptPermanentDelete(items) {
         if (!items.length) return;
         state.pendingPermanentDeleteItems = items;
-        elements.permanentDeleteModalDesc.textContent = window.AVi18n.tpl`حذف ${items.length} عنصراً نهائياً؟ لا يمكن التراجع عن هذا الإجراء. ستُحذف السجلات وفق سياسة الخادم، دون حذف ملفات الوسائط من القرص.`;
+        document.getElementById('purge-feedback')?.remove();
+        elements.permanentDeleteModalDesc.textContent = window.AVi18n.tpl`حذف ${items.length} عنصراً نهائياً؟ ستُحذف ملفات الفيديو والجودات المحلية ولا يمكن استعادتها. يمنع الحذف عند وجود مهام نشطة أو نسخ تخزين خارجية.`;
         elements.permanentDeleteConfirmation.value = '';
         elements.btnConfirmPermanentDelete.disabled = true;
         elements.permanentDeleteModal.classList.add('is-open');
@@ -1494,6 +1546,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
         try {
             const res = await apiRequest('/api/v1/drive/trash/delete-permanent', {
+                silentError: true,
                 method: 'POST',
                 body: { items: payloadItems },
             });
@@ -1507,7 +1560,17 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             await loadScope('trash', 'trash');
         } catch (err) {
             console.error('Permanent delete error:', err);
-            showToast(window.AVi18n.t(err.message) || window.AVi18n.t('تعذر الحذف النهائي؛ بقيت العناصر في السلة.'), 'error');
+            document.getElementById('purge-feedback')?.remove();
+            const feedback = document.createElement('p');
+            feedback.id = 'purge-feedback';
+            feedback.setAttribute('role', 'alert');
+            feedback.className = 'modal-desc';
+            feedback.textContent = /active transcode jobs/i.test(err.message)
+                ? (document.documentElement.lang === 'en'
+                    ? 'A conversion is queued or running. Wait for it to finish or cancel it in Processing, then retry.'
+                    : 'توجد مهمة تحويل في الانتظار أو قيد التنفيذ. انتظر اكتمالها أو ألغها من مركز المعالجة، ثم أعد المحاولة.')
+                : window.AVi18n.t(err.message) || window.AVi18n.t('تعذر الحذف النهائي؛ بقيت العناصر في السلة.');
+            elements.permanentDeleteModalDesc.after(feedback);
         } finally {
             elements.btnConfirmPermanentDelete.disabled = elements.permanentDeleteConfirmation.value.trim() !== (window.AVi18n.deleteWord || 'حذف');
         }
@@ -1517,7 +1580,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     // DRAG AND DROP / MOVE
     // =========================================================================
 
-    function handleDragStart(e, item) {
+function handleDragStart(e, item) {
         let dragList = [item];
         if (state.selectedItems.has(selectionKey(item))) {
             dragList = Array.from(state.selectedItems.values());
@@ -1611,7 +1674,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     // DETAILS DRAWER
     // =========================================================================
 
-    function switchDrawerTab(tabId) {
+function switchDrawerTab(tabId) {
         const tabs = [
             { id: 'info', btn: elements.tabBtnDrawerInfo, pane: elements.drawerPaneInfo },
             { id: 'playback', btn: elements.tabBtnDrawerPlayback, pane: elements.drawerPanePlayback },
@@ -1787,177 +1850,13 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         }
     }
 
-    function openDetailsDrawer(rawItem) {
+    function openVideoDetail(rawItem, tab = '') {
         const item = normalizeItem(rawItem);
-        if (elements.drawerPosterImg) {
-            elements.drawerPosterImg.remove();
-            elements.drawerPosterImg = null;
-        }
-        state.contextTarget = item;
-        loadEmbedPanel(item);
-        switchDrawerTab('info');
-
-        // Header and hero info
-        if (elements.drawerTitle) elements.drawerTitle.textContent = item.name || window.AVi18n.t('تفاصيل العنصر');
-        if (elements.drawerInfoTitle) elements.drawerInfoTitle.textContent = item.name || '—';
-        if (elements.drawerTypeBadge) elements.drawerTypeBadge.textContent = item.type_label || (item.type === 'video' ? window.AVi18n.t('فيديو') : item.type);
-        if (elements.drawerFilename) elements.drawerFilename.textContent = item.filename || item.name || '—';
-        if (elements.drawerQuality) elements.drawerQuality.textContent = item.quality || '—';
-        if (elements.drawerDuration) elements.drawerDuration.textContent = item.duration_formatted || '—';
-        if (elements.drawerSize) elements.drawerSize.textContent = item.size_formatted || '—';
-        if (elements.drawerCreatedAt) elements.drawerCreatedAt.textContent = item.created_at || '—';
-
-        // Download policy human text
-        const pol = (item.allow_download_policy || 'INHERIT').toUpperCase();
-        if (elements.drawerDownloadPolicyText) {
-            elements.drawerDownloadPolicyText.textContent = pol === 'ALLOW' ? window.AVi18n.t('سماح بالتنزيل دائماً') : pol === 'DENY' ? window.AVi18n.t('تعطيل التنزيل') : window.AVi18n.t('موروثة من الأصل');
-        }
-        if (elements.drawerPolicySelect) {
-            elements.drawerPolicySelect.value = pol;
-        }
-        if (elements.drawerEffectiveBadge) {
-            elements.drawerEffectiveBadge.textContent = (pol === 'DENY') ? window.AVi18n.t('معطل') : window.AVi18n.t('مسموح');
-        }
-
-        // Advanced details
-        if (elements.drawerAdvId) elements.drawerAdvId.textContent = item.id || '—';
-        if (elements.drawerAdvShareId) elements.drawerAdvShareId.textContent = item.share_id || '—';
-        if (elements.drawerAdvFilename) elements.drawerAdvFilename.textContent = item.filename || item.name || '—';
-        if (elements.drawerSubtitles) elements.drawerSubtitles.textContent = item.has_subtitles ? window.AVi18n.t('متوفرة') : window.AVi18n.t('لا يوجد');
-
-        const isVideo = (item.type === 'video');
-
-        if (isVideo) {
-            // Poster and Badges
-            if (elements.drawerPosterWrap) elements.drawerPosterWrap.classList.remove('is-hidden');
-            if (elements.drawerPrimaryActions) elements.drawerPrimaryActions.classList.remove('is-hidden');
-            if (elements.tabBtnDrawerSubs) elements.tabBtnDrawerSubs.classList.remove('is-hidden');
-            if (elements.tabBtnDrawerPlayback) elements.tabBtnDrawerPlayback.classList.remove('is-hidden');
-            const watchPath = `/watch/${encodeURIComponent(item.share_id || item.id)}`;
-            const previewLink = document.getElementById('btnDrawerPlaybackPreview');
-            const inspectorLink = document.getElementById('btnDrawerPlaybackInspector');
-            const managementLink = document.getElementById('btnDrawerVideoManagement');
-            const subtitlesLink = document.getElementById('btnDrawerSubtitleManagement');
-            if (subtitlesLink) subtitlesLink.href = `/admin/videos/detail?v=${encodeURIComponent(item.id)}#subtitles`;
-            if (previewLink) previewLink.href = watchPath;
-            if (inspectorLink) inspectorLink.href = `/admin/videos/detail?v=${encodeURIComponent(item.id)}#inspection`;
-            if (managementLink) managementLink.href = `/admin/videos/detail?v=${encodeURIComponent(item.id)}`;
-
-            const posterUrl = getAdminPosterUrl(item.id);
-            if (elements.drawerPosterWrap && elements.drawerPosterPlaceholder) {
-                elements.drawerPosterPlaceholder.classList.remove('is-hidden');
-                if (posterUrl) {
-                    const posterImg = document.createElement('img');
-                    posterImg.id = 'drawerPosterImg';
-                    posterImg.className = 'drawer-poster-img is-hidden';
-                    posterImg.alt = window.AVi18n.t('بوستر الفيديو');
-                    posterImg.loading = 'lazy';
-                    posterImg.decoding = 'async';
-                    posterImg.onload = () => {
-                        posterImg.classList.remove('is-hidden');
-                        elements.drawerPosterPlaceholder.classList.add('is-hidden');
-                    };
-                    posterImg.onerror = () => {
-                        posterImg.classList.add('is-hidden');
-                        elements.drawerPosterPlaceholder.classList.remove('is-hidden');
-                    };
-                    elements.drawerPosterImg = posterImg;
-                    elements.drawerPosterWrap.insertBefore(posterImg, elements.drawerPosterPlaceholder);
-                    posterImg.src = posterUrl;
-                }
-            }
-
-            const isReady = (item.status === 'READY' || item.is_ready !== false);
-            if (elements.drawerBadgeStatus) {
-                elements.drawerBadgeStatus.textContent = isReady ? 'READY' : (item.status || window.AVi18n.t('معالجة'));
-                elements.drawerBadgeStatus.className = isReady ? 'poster-badge badge-status' : 'poster-badge badge-status is-pending';
-            }
-            if (elements.drawerStatusText) {
-                elements.drawerStatusText.textContent = isReady ? window.AVi18n.t('جاهز للتشغيل') : (item.status || window.AVi18n.t('قيد المعالجة'));
-            }
-            if (elements.drawerBadgeQuality) {
-                elements.drawerBadgeQuality.textContent = item.quality || '';
-                elements.drawerBadgeQuality.classList.toggle('is-hidden', !item.quality);
-            }
-            if (elements.drawerBadgeDuration) {
-                elements.drawerBadgeDuration.textContent = item.duration_formatted || '';
-                elements.drawerBadgeDuration.classList.toggle('is-hidden', !item.duration_formatted);
-            }
-
-            // Canonical Watch URL
-            const canonicalWatchUrl = `${window.location.origin}/watch/${item.id}`;
-            if (elements.drawerWatchUrlInput) {
-                elements.drawerWatchUrlInput.value = isReady ? canonicalWatchUrl : '';
-            }
-            if (elements.drawerWatchLinkBox) {
-                if (isReady) elements.drawerWatchLinkBox.classList.remove('is-hidden');
-                else elements.drawerWatchLinkBox.classList.add('is-hidden');
-            }
-
-            // Primary Actions: Play, Open, Copy, Share
-            if (elements.btnDrawerPlay) {
-                elements.btnDrawerPlay.onclick = () => {
-                    window.location.href = `/watch/${item.id}`;
-                };
-            }
-            if (elements.btnDrawerOpenNewTab) {
-                elements.btnDrawerOpenNewTab.onclick = () => {
-                    window.open(`/watch/${item.id}`, '_blank');
-                };
-            }
-            if (elements.btnDrawerCopyLink) {
-                elements.btnDrawerCopyLink.onclick = async () => {
-                    try {
-                        await navigator.clipboard.writeText(canonicalWatchUrl);
-                        showToast(window.AVi18n.t('تم نسخ رابط المشاهدة بنجاح'), 'success');
-                    } catch (e) {
-                        showToast(canonicalWatchUrl, 'info');
-                    }
-                };
-            }
-            if (elements.btnDrawerShare) {
-                elements.btnDrawerShare.onclick = () => {
-                    switchDrawerTab('share');
-                };
-            }
-            if (elements.btnDrawerCopyWatchUrl) {
-                elements.btnDrawerCopyWatchUrl.onclick = async () => {
-                    try {
-                        await navigator.clipboard.writeText(canonicalWatchUrl);
-                        showToast(window.AVi18n.t('تم نسخ رابط المشاهدة بنجاح'), 'success');
-                    } catch (e) {
-                        showToast(canonicalWatchUrl, 'info');
-                    }
-                };
-            }
-
-            // Direct download button in Download tab
-            if (elements.btnDrawerDirectDownload) {
-                elements.btnDrawerDirectDownload.onclick = () => {
-                    window.open(`/api/v1/playback/direct-download/${item.id}`, '_blank');
-                };
-            }
-
-            // Load dynamic tab content
-            loadDrawerSubtitles(item);
-            loadDrawerShare(item);
-        } else {
-            // Not a video (folder or series)
-            if (elements.drawerPosterWrap) elements.drawerPosterWrap.classList.add('is-hidden');
-            if (elements.drawerPrimaryActions) elements.drawerPrimaryActions.classList.add('is-hidden');
-            if (elements.drawerWatchLinkBox) elements.drawerWatchLinkBox.classList.add('is-hidden');
-            if (elements.tabBtnDrawerSubs) elements.tabBtnDrawerSubs.classList.add('is-hidden');
-            if (elements.tabBtnDrawerPlayback) elements.tabBtnDrawerPlayback.classList.add('is-hidden');
-            loadDrawerShare(item);
-        }
-
-        elements.detailsDrawer.classList.add('is-open');
-    }
-
-    function closeDetailsDrawer() {
-        ++embedRequestGeneration;
-        embedData = null;
-        elements.detailsDrawer.classList.remove('is-open');
+        if (item.type !== 'video' || !item.id) return;
+        const url = new URL('/admin/videos/detail', window.location.origin);
+        url.searchParams.set('v', item.id);
+        if (tab) url.hash = tab;
+        window.location.href = url.href;
     }
 
     // =========================================================================
@@ -1971,7 +1870,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         return window.AVi18n.t('مكتبة المحتوى');
     }
 
-    function openCreateFolderModal() {
+function openCreateFolderModal() {
         closeAllDropdowns();
         closeAllContextMenus();
         if (elements.folderModalLocation) elements.folderModalLocation.textContent = getCurrentPathString();
@@ -2108,7 +2007,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
 
     let shareHasPassword = false;
 
-    function updateSharePasswordInput() {
+function updateSharePasswordInput() {
         if (elements.sharePasswordInput && elements.sharePasswordToggle) {
             elements.sharePasswordInput.disabled = !elements.sharePasswordToggle.checked;
             elements.sharePasswordInput.placeholder = shareHasPassword
@@ -2204,25 +2103,35 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         const rootOpt = document.createElement('option');
         rootOpt.value = 'root';
         rootOpt.textContent = window.AVi18n.t('مكتبة المحتوى (المستوى الرئيسي)');
+        rootOpt.dataset.path = rootOpt.textContent;
         elements.moveDestinationSelect.appendChild(rootOpt);
 
         if (state.treeData && state.treeData.tree) {
-            const populateOptions = (nodes, indent = '') => {
+            const populateOptions = (nodes, indent = '', parents = []) => {
                 nodes.forEach(node => {
                     const opt = document.createElement('option');
                     opt.value = node.id;
                     opt.dataset.type = node.type;
                     const prefix = node.type === 'series' ? '' : node.type === 'season' ? '' : '';
                     opt.textContent = `${indent}${prefix}${node.name}`;
+                    opt.dataset.path = [...parents, node.name].join(' / ');
                     elements.moveDestinationSelect.appendChild(opt);
                     if (node.children && node.children.length > 0) {
-                        populateOptions(node.children, indent + '    ');
+                        populateOptions(node.children, indent + '    ', [...parents, node.name]);
                     }
                 });
             };
             populateOptions(state.treeData.tree);
         }
 
+        renderSelectionPreview('moveSelectionPreview', items);
+        const updatePreview = () => {
+            const option = elements.moveDestinationSelect.selectedOptions[0];
+            const preview = document.getElementById('moveDestinationPreview');
+            if (preview && option) preview.textContent = window.AVi18n.tpl`الوجهة: ${option.dataset.path || option.textContent.trim()}`;
+        };
+        elements.moveDestinationSelect.onchange = updatePreview;
+        updatePreview();
         elements.moveModal.classList.add('is-open');
     }
 
@@ -2241,7 +2150,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     // AUTHORITATIVE SCOPE / FILTER CHANGER
     // =========================================================================
 
-    function setFilterScope(filterValue, preserveScope = false) {
+function setFilterScope(filterValue, preserveScope = false) {
         scopeFind.value = '';
         state.contentFilter = filterValue;
         state.page = 1;
@@ -2322,7 +2231,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     // EVENT LISTENERS & INITIALIZATION
     // =========================================================================
 
-    function initEventListeners() {
+function initEventListeners() {
         // Global click to close menus & dropdowns
         document.addEventListener('click', (e) => {
             if (!e.target.closest('.dropdown-wrapper') && !e.target.closest('.crumb-item-wrap')) {
@@ -2372,7 +2281,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 if (elements.sortDropdownMenu) elements.sortDropdownMenu.querySelectorAll('.dropdown-item').forEach(x => x.classList.remove('is-active'));
                 itemBtn.classList.add('is-active');
                 closeAllDropdowns();
-                if (state.currentData) renderExplorer(state.currentData);
+                if (state.currentData?.server_paged) loadScope(state.currentScopeId, state.currentScopeType);
+                else if (state.currentData) renderExplorer(state.currentData);
             });
         });
 
@@ -2380,13 +2290,17 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         scopeFind.addEventListener('input', () => {
             state.page = 1;
             clearSelection();
-            if (state.currentData) renderExplorer(state.currentData);
+            if (state.currentData?.server_paged) {
+                clearTimeout(scopeTimer);
+                scopeTimer = setTimeout(() => loadScope(state.currentScopeId, state.currentScopeType, undefined, true, false), 300);
+            } else if (state.currentData) renderExplorer(state.currentData);
         });
+        let scopeTimer = null;
         let searchTimer = null;
         if (elements.searchInput) elements.searchInput.addEventListener('input', (e) => {
             clearTimeout(searchTimer);
             searchTimer = setTimeout(() => {
-                loadScope(state.currentScopeId, state.currentScopeType, e.target.value.trim());
+                loadScope(state.currentScopeId, state.currentScopeType, e.target.value.trim(), false, false);
             }, 300);
         });
 
@@ -2406,13 +2320,13 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         if (elements.prevPage) elements.prevPage.addEventListener('click', () => {
             if (state.page <= 1 || !state.currentData) return;
             state.page -= 1;
-            if (state.contentFilter === 'trash') loadScope(state.currentScopeId, state.currentScopeType);
+            if (state.contentFilter === 'trash' || state.currentData.server_paged) loadScope(state.currentScopeId, state.currentScopeType);
             else renderExplorer(state.currentData);
         });
         if (elements.nextPage) elements.nextPage.addEventListener('click', () => {
             if (!state.currentData) return;
             state.page += 1;
-            if (state.contentFilter === 'trash') loadScope(state.currentScopeId, state.currentScopeType);
+            if (state.contentFilter === 'trash' || state.currentData.server_paged) loadScope(state.currentScopeId, state.currentScopeType);
             else renderExplorer(state.currentData);
         });
 
@@ -2468,7 +2382,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
                 if (state.contextTarget) loadScope(state.contextTarget.id, state.contextTarget.type);
             });
         }
-        if (elements.ctxMenuPlay) {
+
+if (elements.ctxMenuPlay) {
             elements.ctxMenuPlay.addEventListener('click', () => {
                 closeContextMenu();
                 if (state.contextTarget) window.location.href = `/watch/${state.contextTarget.id}`;
@@ -2516,8 +2431,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             elements.ctxMenuSubtitles.addEventListener('click', () => {
                 closeContextMenu();
                 if (state.contextTarget) {
-                    openDetailsDrawer(state.contextTarget);
-                    switchDrawerTab('subs');
+                    openVideoDetail(state.contextTarget, 'subtitles');
                 }
             });
         }
@@ -2525,15 +2439,14 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             elements.ctxMenuPolicy.addEventListener('click', () => {
                 closeContextMenu();
                 if (state.contextTarget) {
-                    openDetailsDrawer(state.contextTarget);
-                    switchDrawerTab('download');
+                    openVideoDetail(state.contextTarget, 'overview');
                 }
             });
         }
         if (elements.ctxMenuDetails) {
             elements.ctxMenuDetails.addEventListener('click', () => {
                 closeContextMenu();
-                if (state.contextTarget) openDetailsDrawer(state.contextTarget);
+                if (state.contextTarget) openVideoDetail(state.contextTarget);
             });
         }
         if (elements.ctxMenuTrash) {
@@ -2623,7 +2536,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         });
 
         // Sort items in context menu
-        function applySort(key, asc) {
+
+function applySort(key, asc) {
             if (key !== undefined) state.sortKey = key;
             if (asc !== undefined) state.sortAsc = asc;
             state.page = 1;
@@ -2638,7 +2552,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
             }
             updateEmptyContextMenuRules();
             closeAllContextMenus();
-            if (state.currentData) renderExplorer(state.currentData);
+            if (state.currentData?.server_paged) loadScope(state.currentScopeId, state.currentScopeType);
+            else if (state.currentData) renderExplorer(state.currentData);
         }
 
         if (elements.sortByName) elements.sortByName.addEventListener('click', () => applySort('name', state.sortAsc));
@@ -2837,8 +2752,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         });
 
         // Details Drawer Listeners
-        if (elements.btnCloseDrawer) elements.btnCloseDrawer.addEventListener('click', closeDetailsDrawer);
-        if (elements.tabBtnDrawerInfo) elements.tabBtnDrawerInfo.addEventListener('click', () => switchDrawerTab('info'));
+
+if (elements.tabBtnDrawerInfo) elements.tabBtnDrawerInfo.addEventListener('click', () => switchDrawerTab('info'));
         if (elements.tabBtnDrawerPlayback) elements.tabBtnDrawerPlayback.addEventListener('click', () => switchDrawerTab('playback'));
         if (elements.tabBtnDrawerSubs) elements.tabBtnDrawerSubs.addEventListener('click', () => switchDrawerTab('subs'));
         if (elements.tabBtnDrawerShare) elements.tabBtnDrawerShare.addEventListener('click', () => switchDrawerTab('share'));
@@ -2942,10 +2857,13 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
         document.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') document.body.classList.remove('sidebar-open');
         });
+
+
     }
 
     // Initialize application
-    function init() {
+
+function init() {
         if (new URLSearchParams(window.location.search).get('embed') === '1') {
             document.documentElement.classList.add('is-embedded');
             document.body.classList.add('is-embedded');
@@ -2965,10 +2883,15 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     }
 
     window.__abood_drive_state = state;
+    document.addEventListener('abv-quality-selection-changed', () => {
+        loadScope(state.currentScopeId, state.currentScopeType);
+    });
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);
     } else {
         init();
     }
+
+
 })();

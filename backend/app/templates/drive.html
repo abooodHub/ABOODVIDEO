@@ -1,15 +1,62 @@
 {% extends 'admin_base.html' %}
+{% set page_id = 'content' %}
 {% block title %}مكتبة المحتوى{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/drive.css?v=v3-library1">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/work-library.css?v=3"><link rel="stylesheet" href="/static/css/series-folder-import.css?v=1"><link rel="stylesheet" href="/static/css/bulk_quality_restore.css?v=1"><link rel="stylesheet" href="/static/css/drive.css?v=bulk-quality-3">{% endblock %}
 {% block content %}
+{% include "series_folder_dialog.html" %}
+<section id="work-library" hidden>
+  <button type="button" class="btn btn-secondary" id="work-library-back">العودة إلى المجلد</button>
+  <iframe id="work-library-frame" title="إدارة العمل" ></iframe>
+</section>
 <div class="library-workspace">
   <div class="library-page-heading">
     <div><h1>الملفات والمجلدات</h1><p>تنظيم الملفات والترجمات وروابط المشاركة من مساحة واحدة.</p></div>
-    <nav class="library-section-tabs" aria-label="أقسام مكتبة المحتوى">
-      <a href="/admin/videos" class="is-current">الملفات والمجلدات</a>
-      <a href="/admin/shares">المشاركة والتضمين</a>
-    </nav>
+    <div class="duplicate-actions">
+      <button type="button" id="work-library-open" class="btn btn-primary" hidden>إدارة العمل</button>
+      <button type="button" id="open-series-folder" class="btn btn-secondary" hidden>إنشاء مسلسل من هذا المجلد</button>
+
+      <button class="btn btn-secondary" id="openDuplicateReview" type="button">كشف التكرار</button>
+      <a class="btn btn-secondary" href="/admin/upload">الرفع والاستيراد</a>
+    </div>
   </div>
+  {% include "bulk_quality_restore_panel.html" %}
+  <dialog id="duplicateReview" class="duplicate-review" aria-labelledby="duplicateReviewTitle">
+    <div class="duplicate-review-header">
+      <h2 id="duplicateReviewTitle">مراجعة الفيديوهات المكررة</h2>
+      <button type="button" class="btn btn-secondary" id="closeDuplicateReview">إغلاق</button>
+    </div>
+    <p>يعرض الفحص الملفات المتطابقة بالبصمة الرقمية. اختلاف الترميز قد يمنع المطابقة. لا تُحذف الملفات تلقائيًا.</p>
+      <section class="duplicate-review-group" aria-labelledby="visualReviewTitle">
+        <h3 id="visualReviewTitle">المطابقة البصرية</h3>
+        <p>يفحص أحدث 30 فيديو مصرحًا بها بحثًا عن تشابه بصري. قد يستغرق الفحص وقتًا، وتحتاج النتائج مراجعة بشرية.</p>
+        <p>يفحص الفحص المكتبة المتاحة كاملة على دفعات، ويحفظ البصمات لإعادة استخدامها. راجع النتائج يدويًا.</p>
+        <button type="button" class="btn btn-secondary" id="startVisualReview">بدء الفحص البصري</button>
+        <div id="visualReviewResults" role="status" aria-live="polite"></div>
+        <link rel="stylesheet" href="/static/css/visual_review.css?v=1">
+      </section>
+      <h3>المطابقة الرقمية</h3>
+    <div id="duplicateReviewResults" aria-live="polite"></div>
+    <div class="duplicate-review-footer">
+      <button type="button" class="btn btn-secondary" id="duplicatePrev">السابق</button>
+      <span id="duplicatePage"></span>
+      <button type="button" class="btn btn-secondary" id="duplicateNext">التالي</button>
+    </div>
+  </dialog>
+            <!-- DRIVE CONTENT: Full-width explorer -->
+            <div class="drive-content">
+                <section class="drive-explorer">
+
+                    <!-- BREADCRUMBS & METADATA BAR -->
+                    <div class="explorer-header">
+                        <nav class="drive-breadcrumbs" id="breadcrumbContainer" aria-label="مسار التصفح">
+                            <!-- Breadcrumb items & sibling dropdowns rendered dynamically -->
+                        </nav>
+                        <div class="explorer-meta">
+                            <label class="mobile-select-all" for="mobileSelectAllCheckbox"><input type="checkbox" class="drive-checkbox" id="mobileSelectAllCheckbox" /><span>تحديد الظاهر</span></label>
+                            <span class="tree-badge" id="itemCountBadge">0 عنصر</span>
+                        </div>
+                    </div>
+
 <div class="library-toolbar">
 
                 <!-- TOPBAR RIGHT: Mobile toggle + [+ جديد ▼] dropdown -->
@@ -45,7 +92,7 @@
                 <!-- TOPBAR LEFT: Filter, Sort, View -->
                 <label class="scope-find">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-                    <input id="scopeFind" type="search" autocomplete="off" aria-label="بحث بالعنوان" placeholder="بحث بالعنوان…">
+                    <input id="scopeFind" type="search" maxlength="255" autocomplete="off" aria-label="بحث بالعنوان" placeholder="بحث بالعنوان…">
                 </label>
                 <div class="topbar-left">
                     <!-- CONTENT FILTER DROPDOWN -->
@@ -73,20 +120,10 @@
                                 <span>الكل</span>
                             </button>
                             <div class="dropdown-divider"></div>
-                            <button type="button" class="dropdown-item" data-filter="trash" role="menuitem">
-                                <span class="filter-dot filter-dot-trash"></span>
-                                <span>سلة المحذوفات</span>
-                            </button>
                         </div>
                     </div>
 
                     <!-- QUICK TRASH TOGGLE BUTTON -->
-                    <button type="button" class="btn btn-secondary btn-quick-trash" id="btnQuickTrash" title="سلة المحذوفات" aria-label="سلة المحذوفات">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                        <span>سلة المحذوفات</span>
-                        <span class="trash-count-badge is-hidden" id="trashCountBadge">0</span>
-                    </button>
-
                     <!-- SORT DROPDOWN -->
                     <div class="dropdown-wrapper" id="sortDropdownWrap">
                         <button type="button" class="btn btn-secondary dropdown-trigger" id="btnSortDropdown" aria-haspopup="true" aria-expanded="false">
@@ -114,27 +151,11 @@
                     </div>
                 </div>
             </div>
-
-            <!-- DRIVE CONTENT: Full-width explorer -->
-            <div class="drive-content">
-                <section class="drive-explorer">
-
-                    <!-- BREADCRUMBS & METADATA BAR -->
-                    <div class="explorer-header">
-                        <nav class="drive-breadcrumbs" id="breadcrumbContainer" aria-label="مسار التصفح">
-                            <!-- Breadcrumb items & sibling dropdowns rendered dynamically -->
-                        </nav>
-                        <div class="explorer-meta">
-                            <label class="mobile-select-all" for="mobileSelectAllCheckbox"><input type="checkbox" class="drive-checkbox" id="mobileSelectAllCheckbox" /><span>تحديد الظاهر</span></label>
-                            <span class="tree-badge" id="itemCountBadge">0 عنصر</span>
-                        </div>
-                    </div>
-
                     <!-- TRASH VIEW EXPLANATORY BANNER (Hidden unless in Trash) -->
                     <div class="trash-banner is-hidden" id="trashBanner">
                         <div class="trash-banner-content">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                            <span>العناصر في سلة المحذوفات لا تظهر في المكتبة. يمكنك استعادتها إلى مساراتها الأصلية أو حذفها نهائياً (الحذف النهائي يزيل السجلات دون المساس بملفات الوسائط على القرص).</span>
+                            <span>العناصر في سلة المحذوفات لا تظهر في المكتبة. يمكنك استعادتها إلى مساراتها الأصلية أو حذفها نهائياً (الحذف النهائي لا يمكن التراجع عنه).</span>
                         </div>
                         <div class="trash-banner-actions">
                             <button type="button" class="btn btn-secondary btn-sm" id="btnRestoreAllTrash">استعادة الكل</button>
@@ -178,266 +199,7 @@
   </div>
 </div>
 
-    <!-- ═══════════════════════════════════════════════════
-         DETAILS DRAWER (Slide-out Media Panel)
-         ═══════════════════════════════════════════════════ -->
-    <aside class="details-drawer" id="detailsDrawer" aria-label="لوحة تفاصيل الوسائط">
-        <div class="drawer-header">
-            <div class="drawer-title-group">
-                <span class="drawer-badge" id="drawerTypeBadge">فيديو</span>
-                <span class="drawer-header-label">تفاصيل العنصر</span>
-            </div>
-            <button type="button" class="drawer-close" id="btnCloseDrawer" aria-label="إغلاق">✕</button>
-        </div>
 
-        <div class="drawer-body">
-            <!-- POSTER / THUMBNAIL HERO -->
-            <div class="drawer-poster-wrap" id="drawerPosterWrap">
-                <div class="drawer-poster-placeholder" id="drawerPosterPlaceholder">
-                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                </div>
-                <div class="drawer-poster-badges" id="drawerPosterBadges">
-                    <span class="poster-badge badge-status" id="drawerBadgeStatus">READY</span>
-                    <span class="poster-badge badge-quality" id="drawerBadgeQuality">4K</span>
-                    <span class="poster-badge badge-duration" id="drawerBadgeDuration">00:00:00</span>
-                </div>
-            </div>
-
-            <!-- TITLE & ISOLATED LTR FILENAME -->
-            <div class="drawer-hero-meta">
-                <h3 class="drawer-hero-title" id="drawerTitle">—</h3>
-                <div class="drawer-hero-sub" id="drawerFilename" dir="ltr">—</div>
-            </div>
-
-            <!-- PRIMARY ACTIONS (4 BUTTONS) -->
-            <div class="drawer-primary-actions" id="drawerPrimaryActions">
-                <button type="button" class="drawer-act-btn drawer-act-play" id="btnDrawerPlay" title="تشغيل الفيديو">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                    <span>تشغيل</span>
-                </button>
-                <button type="button" class="drawer-act-btn drawer-act-open" id="btnDrawerOpenNewTab" title="فتح في صفحة المشاهدة بتبويب جديد">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                    <span>فتح</span>
-                </button>
-                <button type="button" class="drawer-act-btn drawer-act-copy" id="btnDrawerCopyLink" title="نسخ رابط المشاهدة">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                    <span>نسخ الرابط</span>
-                </button>
-                <button type="button" class="drawer-act-btn drawer-act-share" id="btnDrawerShare" title="إدارة مشاركة الفيديو">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-                    <span>مشاركة</span>
-                </button>
-            </div>
-
-            <!-- DRAWER TABS BAR -->
-            <div class="drawer-tabs-bar" role="tablist">
-                <button type="button" class="drawer-tab-btn is-active" data-drawer-tab="info" id="tabBtnDrawerInfo">نظرة عامة</button>
-                <button type="button" class="drawer-tab-btn" data-drawer-tab="playback" id="tabBtnDrawerPlayback">التشغيل</button>
-                <button type="button" class="drawer-tab-btn" data-drawer-tab="subs" id="tabBtnDrawerSubs">الترجمات <span class="tab-count-badge is-hidden" id="drawerSubsCountBadge">0</span></button>
-                <button type="button" class="drawer-tab-btn" data-drawer-tab="share" id="tabBtnDrawerShare">المشاركة</button>
-                <button type="button" class="drawer-tab-btn" data-drawer-tab="download" id="tabBtnDrawerDownload">الإدارة</button>
-            </div>
-
-            <div class="drawer-tab-pane is-hidden" id="drawerPanePlayback">
-                <div class="drawer-link-card"><strong>معاينة المشغل</strong><p>افتح المشغل المحمي في تبويب مستقل لاختبار التشغيل والتنقل بين المقاطع.</p><a class="btn btn-primary btn-sm" id="btnDrawerPlaybackPreview" href="#" target="_blank" rel="noopener">فتح المعاينة</a></div>
-                <div class="drawer-link-card mt-12"><strong>فحص المشاهدة</strong><p>تحقق من الجلسة والجودة والترجمات وسجل طلبات HLS.</p><a class="btn btn-secondary btn-sm" id="btnDrawerPlaybackInspector" href="#">فتح فاحص المشاهدة</a></div>
-                <div class="drawer-link-card mt-12"><strong>تفاصيل الجودة</strong><p>مستويات الجودة وقيود المشاهدة الفعلية تُعرض ضمن تفاصيل الفيديو.</p><a class="btn btn-secondary btn-sm" id="btnDrawerVideoManagement" href="#">إدارة الفيديو</a></div>
-            </div>
-
-            <!-- TAB 1: معلومات (INFO) -->
-            <div class="drawer-tab-pane is-active" id="drawerPaneInfo">
-                <!-- CANONICAL WATCH LINK (READY VIDEOS) -->
-                <div class="drawer-link-card" id="drawerWatchLinkBox">
-                    <label class="drawer-field-label" for="drawerWatchUrlInput">رابط المشاهدة</label>
-                    <div class="drawer-copy-input-group">
-                        <input type="text" class="drawer-copy-input" id="drawerWatchUrlInput" readonly dir="ltr" spellcheck="false" />
-                        <button type="button" class="btn btn-secondary btn-sm" id="btnDrawerCopyWatchUrl">نسخ</button>
-                    </div>
-                </div>
-
-                <!-- HUMAN-READABLE METADATA SPEC -->
-                <div class="spec-section">
-                    <div class="spec-row">
-                        <span class="spec-label">اسم الفيديو:</span>
-                        <span class="spec-value" id="drawerInfoTitle">—</span>
-                    </div>
-                    <div class="spec-row">
-                        <span class="spec-label">الجودة:</span>
-                        <span class="spec-value" id="drawerQuality">—</span>
-                    </div>
-                    <div class="spec-row">
-                        <span class="spec-label">المدة:</span>
-                        <span class="spec-value" id="drawerDuration">—</span>
-                    </div>
-                    <div class="spec-row">
-                        <span class="spec-label">الحجم:</span>
-                        <span class="spec-value" id="drawerSize">—</span>
-                    </div>
-                    <div class="spec-row">
-                        <span class="spec-label">الحالة:</span>
-                        <span class="spec-value" id="drawerStatusText">—</span>
-                    </div>
-                    <div class="spec-row">
-                        <span class="spec-label">تاريخ الإضافة:</span>
-                        <span class="spec-value" id="drawerCreatedAt">—</span>
-                    </div>
-                    <div class="spec-row">
-                        <span class="spec-label">سياسة التنزيل:</span>
-                        <span class="spec-value" id="drawerDownloadPolicyText">—</span>
-                    </div>
-                </div>
-
-                <!-- COLLAPSED ADVANCED TECHNICAL SECTION -->
-                <details class="drawer-advanced-details">
-                    <summary>معلومات تقنية متقدمة</summary>
-                    <div class="drawer-advanced-body">
-                        <div class="spec-row">
-                            <span class="spec-label">معرف الفيديو (UUID):</span>
-                            <span class="spec-value font-mono text-xs" id="drawerAdvId" dir="ltr">—</span>
-                        </div>
-                        <div class="spec-row">
-                            <span class="spec-label">معرف المشاركة:</span>
-                            <span class="spec-value font-mono text-xs" id="drawerAdvShareId" dir="ltr">—</span>
-                        </div>
-                        <div class="spec-row">
-                            <span class="spec-label">الملف الأصلي:</span>
-                            <span class="spec-value font-mono text-xs text-break" id="drawerAdvFilename" dir="ltr">—</span>
-                        </div>
-                        <div class="spec-row is-hidden" id="drawerCompatSubRow">
-                            <span class="spec-label">الترجمات:</span>
-                            <span class="spec-value" id="drawerSubtitles">—</span>
-                        </div>
-                    </div>
-                </details>
-            </div>
-
-            <!-- TAB 2: الترجمات (SUBTITLES) -->
-            <div class="drawer-tab-pane is-hidden" id="drawerPaneSubs">
-                <a class="btn btn-secondary btn-sm" id="btnDrawerSubtitleManagement" href="#">إدارة ترجمات هذا الفيديو</a>
-                <div class="drawer-subs-container" id="drawerSubsList">
-                    <!-- Populated dynamically: tracks or empty state -->
-                </div>
-            </div>
-
-            <!-- TAB 3: المشاركة (SHARE) -->
-            <div class="drawer-tab-pane is-hidden" id="drawerPaneShare">
-<section class="drawer-link-card embed-card is-hidden" id="drawerEmbedBox" aria-labelledby="drawerEmbedTitle">
-
-
-
-            <h3 id="drawerEmbedTitle">التضمين في موقعك</h3>
-
-
-
-            <p id="drawerEmbedStatus" role="status" aria-live="polite">جارٍ التحقق من إتاحة الحلقة…</p>
-
-
-
-            <div id="drawerEmbedFields" class="is-hidden">
-
-
-
-                <label class="drawer-field-label" for="drawerEmbedUrl">رابط التضمين</label>
-
-
-
-                <div class="drawer-copy-input-group">
-
-
-
-                    <input id="drawerEmbedUrl" class="drawer-copy-input" type="text" readonly dir="ltr" spellcheck="false" />
-
-
-
-                    <button id="btnDrawerCopyEmbedUrl" class="btn btn-primary btn-sm" type="button">نسخ الرابط</button>
-
-
-
-                </div>
-
-
-
-                <p class="embed-help">في سيرفر المشاهدة اختر Embed iFrame، ثم الصق هذا الرابط.</p>
-
-
-
-                <label class="drawer-field-label" for="drawerEmbedCode">كود iframe</label>
-
-
-
-                <textarea id="drawerEmbedCode" class="drawer-copy-input embed-code" readonly dir="ltr" spellcheck="false" rows="4"></textarea>
-
-
-
-                <button id="btnDrawerCopyEmbedCode" class="btn btn-secondary btn-sm" type="button">نسخ كود iframe</button>
-
-
-
-                <p class="embed-help">لإدراج المشغّل مباشرة في صفحة HTML. إذا منع المتصفح النسخ، حدّد الحقل وانسخه يدويًا.</p>
-
-
-
-            </div>
-
-
-
-            <a id="drawerEmbedSettings" class="embed-settings" href="#">فتح إعدادات الحلقة والمشاركة</a>
-
-
-
-        </section>
-                <!-- If No Share exists -->
-                <div class="drawer-no-share" id="drawerNoShareBox">
-                    <p class="drawer-empty-msg">لا يوجد رابط مشاركة نشط لهذا الفيديو</p>
-                    <button type="button" class="btn btn-primary btn-sm" id="btnDrawerCreateShare">إنشاء رابط مشاركة</button>
-                </div>
-                <!-- If Share exists -->
-                <div class="drawer-active-share is-hidden" id="drawerActiveShareBox">
-                    <div class="spec-row">
-                        <span class="spec-label">الحالة:</span>
-                        <span class="badge-status-active" id="drawerShareStatus">نشط</span>
-                    </div>
-                    <div class="spec-row">
-                        <span class="spec-label">انتهاء الصلاحية:</span>
-                        <span class="spec-value" id="drawerShareExpiry">—</span>
-                    </div>
-                    <div class="spec-row">
-                        <span class="spec-label">إذن التنزيل:</span>
-                        <span class="spec-value" id="drawerShareAllowDl">—</span>
-                    </div>
-                    <div class="drawer-link-card mt-12">
-                        <label class="drawer-field-label" for="drawerShareUrlInput">رابط المشاركة الخاص</label>
-                        <div class="drawer-copy-input-group">
-                            <input type="text" class="drawer-copy-input" id="drawerShareUrlInput" readonly dir="ltr" spellcheck="false" />
-                            <button type="button" class="btn btn-secondary btn-sm" id="btnDrawerCopyShareUrl">نسخ</button>
-                        </div>
-                    </div>
-                    <button type="button" class="btn btn-danger btn-sm btn-block mt-12" id="btnDrawerRevokeShare">إلغاء رابط المشاركة</button>
-                </div>
-            </div>
-
-            <!-- TAB 4: التنزيل (DOWNLOAD) -->
-            <div class="drawer-tab-pane is-hidden" id="drawerPaneDownload">
-                <div class="policy-control-box">
-                    <label for="drawerPolicySelect" class="drawer-field-label">سياسة التنزيل</label>
-                    <select id="drawerPolicySelect" class="policy-select">
-                        <option value="INHERIT">موروثة من الأصل (INHERIT)</option>
-                        <option value="ALLOW">سماح بالتنزيل دائماً (ALLOW)</option>
-                        <option value="DENY">تعطيل التنزيل دائماً (DENY)</option>
-                    </select>
-                </div>
-                <div class="effective-policy-box mt-12">
-                    <span class="spec-label">الوضع الفعلي:</span>
-                    <span class="effective-badge" id="drawerEffectiveBadge">مسموح</span>
-                </div>
-                <div class="drawer-divider"></div>
-                <button type="button" class="btn btn-secondary btn-block" id="btnDrawerDirectDownload">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    <span>تنزيل الملف</span>
-                </button>
-            </div>
-        </div>
-    </aside>
 
     <!-- ═══════════════════════════════════════════════════
          FLOATING MULTI-ACTION BAR
@@ -452,6 +214,7 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
             <span>مشاركة</span>
         </button>
+        <button type="button" class="bar-btn" id="btnBulkQuality">حذف الجودات</button>
         <button type="button" class="bar-btn bar-btn-danger" id="btnMultiTrash">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
             <span>نقل إلى السلة</span>
@@ -469,6 +232,29 @@
             <span>إلغاء التحديد</span>
         </button>
     </div>
+
+    <dialog id="bulkQualityDialog" class="bulk-quality-dialog" aria-labelledby="bulkQualityTitle">
+      <header class="bulk-quality-heading">
+        <div><span class="bulk-quality-eyebrow">إدارة مساحة التخزين</span><h2 id="bulkQualityTitle">حذف جودات المحدد</h2></div>
+        <button type="button" id="bulkQualityClose" aria-label="إغلاق">×</button>
+      </header>
+      <div class="bulk-quality-intro"><strong id="bulkQualityScope"></strong>
+      <p>يشمل الاختيار الفيديوهات داخل المجلدات والمواسم المحددة، بما فيها المجلدات الفرعية.</p></div>
+      <fieldset id="bulkQualityOptions"><legend>الجودات المراد حذف ملفاتها</legend>
+        {% for q in ['360p','480p','720p','1080p','1440p','2160p'] %}
+        <label><input type="checkbox" value="{{ q }}"> <bdi>{{ q }}</bdi></label>
+        {% endfor %}
+      </fieldset>
+      <div id="bulkQualityResult" role="status" aria-live="polite"></div>
+      <label id="bulkQualityConfirmLabel" hidden>اكتب حذف للتأكيد النهائي
+        <input id="bulkQualityConfirmText" autocomplete="off">
+      </label>
+      <footer>
+        <button type="button" class="btn btn-secondary" id="bulkQualityPreview" disabled>تحديث الحسبة</button>
+        <button type="button" class="btn btn-danger" id="bulkQualityDelete" disabled>حذف الملفات نهائيًا</button>
+        <button type="button" class="btn btn-secondary" id="bulkQualityCancel">إلغاء</button>
+      </footer>
+    </dialog>
 
     <!-- ═══════════════════════════════════════════════════
          EMPTY-AREA CONTEXT MENU
@@ -649,7 +435,7 @@
         <!-- 11. التفاصيل -->
         <button type="button" class="menu-item" id="ctxMenuDetails" role="menuitem">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-            <span>التفاصيل</span>
+            <span>تفاصيل الفيديو</span>
         </button>
 
         <!-- MULTI-SELECTION ACTIONS (Visible when >1 item selected) -->
@@ -722,6 +508,7 @@
             </div>
             <div class="modal-body">
                 <p class="modal-desc" id="deleteModalDesc">هل أنت متأكد من نقل هذا العنصر إلى سلة المحذوفات؟</p>
+                <ul class="drive-selection-preview" id="deleteSelectionPreview"></ul>
                 <div class="descendant-warning-box is-hidden" id="deleteModalWarningBox">
                     <div class="warning-title">تنبيه: سيتم نقل العناصر الفرعية التالية تلقائياً:</div>
                     <ul class="warning-list" id="deleteModalWarningList">
@@ -915,6 +702,8 @@
                 <select id="moveDestinationSelect" class="modal-input">
                     <!-- Populated dynamically by drive.js -->
                 </select>
+                <p id="moveDestinationPreview" role="status" class="modal-hint"></p>
+                <ul class="drive-selection-preview" id="moveSelectionPreview"></ul>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="btnCancelMove">إلغاء</button>
@@ -927,4 +716,5 @@
     <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="false"></div>
 
 {% endblock %}
-{% block extra_js %}<script src="/static/js/drive.js?v=v3-library1"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/work-library.js?v=4"></script><script src="/static/js/bulk_quality_restore.js?v=3" defer></script><script src="/static/js/series-folder-import.js?v=3"></script><script src="/static/js/drive.js?v=folder4"></script><script src="/static/js/duplicate_review.js?v=visual-full-1"></script><script src="/static/js/bulk_quality.js?v=2"></script>{% endblock %}
+

@@ -7,6 +7,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
+from admin_test_helpers import assert_admin_login_page
 
 # Add backend directory to sys.path
 backend_dir = Path(__file__).resolve().parent.parent / "backend"
@@ -100,7 +101,8 @@ class TestPlaybackInspector(unittest.IsolatedAsyncioTestCase):
             (q_dir / "seg_000.ts").write_bytes(ts_data)
 
         # Create subtitle file
-        sub_file = self.storage_path / "subs.ass"
+        sub_file = self.storage_path / str(video_id) / "subtitles" / "subs.ass"
+        sub_file.parent.mkdir(parents=True, exist_ok=True)
         sub_file.write_text("[Script Info]\nTitle: Arabic Sub\n", encoding="utf-8")
 
         sub = VideoSubtitle(
@@ -113,7 +115,7 @@ class TestPlaybackInspector(unittest.IsolatedAsyncioTestCase):
             playback_renderer="jassub",
             is_default=True,
             is_playable=True,
-            source_path=str(sub_file),
+            source_path=f"videos/{video_id}/subtitles/subs.ass",
         )
 
         mock_db = AsyncMock()
@@ -405,8 +407,9 @@ class TestPlaybackInspector(unittest.IsolatedAsyncioTestCase):
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as client:
             res = await client.get("/admin/inspector", follow_redirects=False)
-            self.assertEqual(res.status_code, 302)
-            self.assertEqual(res.headers.get("location"), "/admin/login")
+            self.assertEqual(res.status_code, 303)
+            self.assertEqual(res.headers["location"], "/admin/videos")
+            assert_admin_login_page(await client.get("/admin/videos", follow_redirects=False))
 
     def test_embed_surface_isolation_and_protection(self):
         """Verify embed template contains exclusively the player surface and zero admin chrome."""

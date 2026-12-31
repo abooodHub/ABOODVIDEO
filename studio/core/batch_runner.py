@@ -23,7 +23,7 @@ import threading
 from contextlib import nullcontext
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
@@ -64,47 +64,11 @@ from studio.core.subtitle_metadata import normalize_subtitle
 from studio.core.processing_reporter import LocalProcessingReporter
 
 logger = logging.getLogger("studio.batch_runner")
-_ENCODER_HISTORY_LOCK = threading.Lock()
 
 
-def _persist_encoder_history_sample(profile_path: Path, profile_key: str, profile: Dict[str, Any]) -> None:
-    """Merge and atomically persist a benchmark sample across concurrent encodes."""
-    profile_path = Path(profile_path)
-    profile_path.parent.mkdir(parents=True, exist_ok=True)
-    with _ENCODER_HISTORY_LOCK:
-        try:
-            history = json.loads(profile_path.read_text(encoding="utf-8")) if profile_path.exists() else {}
-        except (OSError, ValueError):
-            history = {}
-        history = _as_dict(history)
-        prior = _as_dict(history.get(profile_key))
-        prior_samples = int(prior.get("samples", 0))
-        prior_mean = float(prior.get("mean_speed_multiplier", 0) or 0)
-        # Preserve the unrounded accumulator so repeated samples do not drift
-        # from rounding the running mean at every write. Older history files
-        # only have a mean, so reconstruct a best available starting sum.
-        prior_sum = float(prior.get("sum_speed_multiplier", prior_mean * prior_samples) or 0)
-        measured_speed = float(profile.get("speed_multiplier") or 0)
-        updated = dict(profile)
-        updated["samples"] = prior_samples + 1
-        speed_sum = prior_sum + measured_speed
-        updated["sum_speed_multiplier"] = round(speed_sum, 12)
-        updated["mean_speed_multiplier"] = round(speed_sum / (prior_samples + 1), 4)
-        history[profile_key] = updated
-        temp_path = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w", encoding="utf-8", dir=profile_path.parent,
-                prefix=f".{profile_path.name}.", suffix=".tmp", delete=False,
-            ) as temp_file:
-                temp_path = Path(temp_file.name)
-                json.dump(history, temp_file, indent=2)
-                temp_file.flush()
-                os.fsync(temp_file.fileno())
-            os.replace(temp_path, profile_path)
-        finally:
-            if temp_path is not None:
-                temp_path.unlink(missing_ok=True)
+
+from studio.core.batch_support import _persist_encoder_history_sample, _job_preset_snapshot, _sha256_if_file
+from studio.core.recovery_validation import valid_manifest_files, valid_playlists as validate_recovery_playlists
 
 class EncodingControlStop(RuntimeError):
     """A user pause/shutdown revoked permission before the next FFmpeg launch."""
@@ -113,54 +77,8 @@ class EncodingControlStop(RuntimeError):
 _QUALITY_HEIGHTS = {"2160p": 2160, "1080p": 1080, "720p": 720, "480p": 480, "360p": 360}
 
 
-def _job_preset_snapshot(episode: Dict[str, Any], preset: Any, include_360p: bool) -> Dict[str, Any]:
-    name = normalize_preset_name(preset)
-    identity = preset_identity(name, include_360p)
-    probe = {
-        "width": episode.get("source_width", 0), "height": episode.get("source_height", 0),
-        "video_codec": episode.get("source_video_codec", ""),
-        "video_profile": episode.get("source_video_profile", ""),
-        "video_level": episode.get("source_video_level", 0),
-        "pixel_format": episode.get("source_pixel_format", ""), "fps": episode.get("source_fps", 0),
-    }
-    four_k_copy = can_copy_2160p_video(probe)
-    allowed = selected_qualities(int(episode.get("source_width") or 0), int(episode.get("source_height") or 0), include_360p)
-    identity.update({key: episode.get(key) for key in (
-        "source_width", "source_height", "source_video_codec", "source_video_profile",
-        "source_video_level", "source_pixel_format", "source_fps", "source_video_bitrate_bps",
-        "source_audio_codec", "source_audio_profile", "source_audio_channels",
-        "source_audio_sample_rate", "source_audio_bitrate_bps", "source_bytes", "duration_seconds",
-    ) if key in episode})
-    estimate = expected_output_size(
-        float(episode.get("duration_seconds") or 0), name, include_360p, allowed,
-        four_k_copy=four_k_copy, source_file_bytes=int(episode.get("source_bytes") or 0),
-        source_video_bitrate_bps=int(episode.get("source_video_bitrate_bps") or 0),
-        source_audio_bitrate_bps=int(episode.get("source_audio_bitrate_bps") or 0),
-    )
-    return {**identity, "selected_qualities": allowed, "four_k_video_mode": "COPY" if four_k_copy else "TRANSCODE",
-            "expected_output_bytes": estimate["estimated_output_bytes"],
-            "expected_output_by_rendition_bytes": estimate["per_rendition_bytes"],
-            "expected_output_is_estimate": True}
 
 
-def _sha256_if_file(path_value: Any, cancel_event=None, progress_callback=None) -> Optional[str]:
-    if not path_value:
-        return None
-    path = Path(str(path_value))
-    if not path.is_file():
-        return None
-    digest = hashlib.sha256()
-    hashed = 0
-    total = path.stat().st_size
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            if cancel_event and cancel_event.is_set():
-                raise RuntimeError("تم إلغاء التحقق من المصدر.")
-            digest.update(chunk)
-            hashed += len(chunk)
-            if progress_callback:
-                progress_callback(hashed, total)
-    return digest.hexdigest()
 
 
 class BatchRunner:
@@ -180,7 +98,14 @@ class BatchRunner:
         self._import_lock = threading.RLock()
         self._encode_lock = threading.RLock()
         self._upload_lock = threading.RLock()
-        self._upload_worker_start_lock = threading.Lock()
+        self._verifying = {}
+        self._verification_stop = threading.Event()
+        self._upload_worker_start_lock = threading.RLock()
+        self._pipeline_handoff_requested = threading.Event()
+        self._pipeline_enabled = threading.Event()
+        self._recovery_lock = threading.Lock()
+        self._recovery_stop = threading.Event()
+        self._recovery_thread = None
         self._worker_thread: Optional[threading.Thread] = None
         self._upload_worker_thread: Optional[threading.Thread] = None
         self._worker_stop_event = threading.Event()
@@ -326,6 +251,17 @@ class BatchRunner:
         }
         upload_states = {EpisodeState.UPLOADING.value, EpisodeState.SERVER_VERIFYING.value}
 
+        def recovery_settings(ep: Dict[str, Any], action: str) -> Dict[str, Any]:
+            settings = dict(_as_dict(ep.get("settings")))
+            settings["last_recovery"] = {
+                "action": action,
+                "previous_state": ep.get("state"),
+                "previous_stage": ep.get("current_stage"),
+                "previous_progress": ep.get("progress") or 0,
+                "recorded_at": datetime.now(timezone.utc).isoformat(),
+            }
+            return settings
+
         for ep in episodes:
             # Episodes that reached READY or had their packages cleaned are never touched
             if ep.get("state") == EpisodeState.READY.value or ep.get("local_package_cleaned"):
@@ -338,22 +274,14 @@ class BatchRunner:
                     if package_ready:
                         with manifest_file.open("r", encoding="utf-8") as stream:
                             metadata = json.load(stream)
-                        files = metadata.get("files", [])
-                        root = Path(work_dir_str).resolve()
-                        package_ready = bool(files)
-                        for item in files:
-                            relative = Path(str(item.get("path") or "").replace("\\", "/"))
-                            candidate = (root / relative).resolve()
-                            if (relative.is_absolute() or ".." in relative.parts or root not in candidate.parents
-                                    or not candidate.is_file() or candidate.stat().st_size != int(item.get("size_bytes") or 0)):
-                                package_ready = False
-                                break
+                        package_ready = valid_manifest_files(Path(work_dir_str), metadata.get("files", []))
                 except Exception:
                     package_ready = False
                 if package_ready:
                     self.store.update_episode(
                         ep["id"],
                         state=EpisodeState.READY_TO_UPLOAD.value,
+                        settings_json=recovery_settings(ep, "resume_upload"),
                         current_stage="UPLOAD_INTERRUPTED_RESUMABLE",
                         progress=100.0,
                         last_upload_error="Upload interrupted by Studio shutdown; resume requires an explicit upload action.",
@@ -363,6 +291,7 @@ class BatchRunner:
                     self.store.update_episode(
                         ep["id"],
                         state=EpisodeState.FAILED.value,
+                        settings_json=recovery_settings(ep, "review_package"),
                         current_stage="UPLOAD_INTERRUPTED_PACKAGE_INVALID",
                         last_upload_error="Upload interrupted and the local package is missing or invalid; automatic re-encoding is blocked.",
                         error="الرفع السابق انقطع والحزمة المحلية غير مكتملة؛ لن تتم إعادة الترميز تلقائياً.",
@@ -383,25 +312,15 @@ class BatchRunner:
                                 mdata = json.load(f)
                             files = mdata.get("files", [])
                             renditions = mdata.get("renditions", [])
-                            valid_files = bool(files)
-                            for fi in files:
-                                relative = Path(str(fi.get("path") or "").replace("\\", "/"))
-                                candidate = (work_dir.resolve() / relative).resolve()
-                                if (relative.is_absolute() or ".." in relative.parts or work_dir.resolve() not in candidate.parents
-                                        or not candidate.is_file() or candidate.stat().st_size != int(fi.get("size_bytes") or 0)):
-                                    valid_files = False
-                                    break
-                            valid_playlists = bool(renditions) and all(
-                                (work_dir / rendition.get("playlist_path", "")).is_file()
-                                and "#EXT-X-ENDLIST" in (work_dir / rendition["playlist_path"]).read_text(encoding="utf-8", errors="ignore")
-                                for rendition in renditions
-                            )
+                            valid_files = valid_manifest_files(work_dir, files)
+                            valid_playlists = validate_recovery_playlists(work_dir, renditions)
                             valid_identity = (work_dir / "studio_package_identity.json").is_file()
                             if valid_files and valid_playlists and valid_identity:
                                 # Intact package found
                                 self.store.update_episode(
                                     ep["id"],
                                     state=EpisodeState.READY_TO_UPLOAD.value,
+                                    settings_json=recovery_settings(ep, "package_recovered"),
                                     current_stage="COMPLETED_LOCAL",
                                     progress=100.0,
                                     package_bytes=sum(fi.get("size_bytes", 0) for fi in files),
@@ -418,6 +337,7 @@ class BatchRunner:
                     self.store.update_episode(
                         ep["id"],
                         state=EpisodeState.PENDING.value,
+                        settings_json=recovery_settings(ep, "restart_encode"),
                         current_stage=EpisodeState.PENDING.value,
                         current_quality="",
                         rendition_progress=0.0,
@@ -481,7 +401,7 @@ class BatchRunner:
     def is_uploading(self) -> bool:
         return bool(self._current_uploading_ep_id) or (
             self._upload_worker_thread is not None and self._upload_worker_thread.is_alive()
-        )
+        ) or (self._recovery_thread is not None and self._recovery_thread.is_alive())
 
     @property
     def is_auto_pipeline_running(self) -> bool:
@@ -757,6 +677,9 @@ class BatchRunner:
                     "upload_elapsed_seconds": live.get("upload_elapsed_seconds", ep.get("upload_elapsed_seconds", 0.0)),
                     "server_status": live.get("server_status", ep.get("server_status", "")),
                     "resource_warning": live.get("resource_warning", ""),
+                    "preparation_progress": live.get("preparation_progress"),
+                    "retry_attempt": live.get("retry_attempt"),
+                    "retry_delay": live.get("retry_delay"),
                 })
                 if live.get("encoding_started_at") and ep.get("state") == EpisodeState.ENCODING.value:
                     ep["encoding_elapsed_seconds"] = round(max(0.0, time.time() - float(live["encoding_started_at"])), 1)
@@ -786,6 +709,10 @@ class BatchRunner:
         total_count = len(episodes)
 
         preflight = self._build_preflight_summary(episodes)
+        from studio.core.time_estimates import estimate_batch
+        estimates = estimate_batch(episodes)
+        for episode in episodes:
+            episode["estimated_remaining_seconds"] = estimates["episodes"].get(episode["id"])
 
         summary.update({
             "ready_count": ready_count,
@@ -797,6 +724,8 @@ class BatchRunner:
             "pending_count": pending_count,
             "overall_progress": round((ready_count / total_count * 100.0), 1) if total_count > 0 else 0.0,
             "preflight": preflight,
+            "estimated_remaining_seconds": estimates["total_seconds"],
+            "estimate_pending_count": estimates["unknown_count"],
         })
 
         return {
@@ -1183,7 +1112,7 @@ class BatchRunner:
             "active_uploads_count": self._active_uploads_count,
             "max_observed_encodes": self._max_observed_encodes,
             "max_observed_uploads": self._max_observed_uploads,
-            "pipeline_window": self.pipeline_window,
+            "pipeline_window": None,
             "disk_write_mbps": disk_write_mbps,
             "pause_requested": self._pause_requested,
             "stop_after_current": self._stop_after_current_requested,
@@ -1218,6 +1147,10 @@ class BatchRunner:
     # =========================================================================
 
     def start_batch(self, batch_id: Optional[str] = None, *, single_episode_id: Optional[str] = None) -> Dict[str, Any]:
+        with self._upload_worker_start_lock:
+            return self._start_batch(batch_id, single_episode_id=single_episode_id)
+
+    def _start_batch(self, batch_id: Optional[str] = None, *, single_episode_id: Optional[str] = None) -> Dict[str, Any]:
         """Starts sequential processing of unfinished episodes in order."""
         bid = batch_id or self._active_batch_id
         if not bid:
@@ -1230,14 +1163,24 @@ class BatchRunner:
             get_converted_output_root(require_configured=True)
 
         if self.is_running:
+            if bid != self._active_batch_id:
+                raise ValueError("توجد دفعة أخرى قيد التحويل.")
             return self.get_current_batch_data()
+        pipeline_uploader = bool(self.is_uploading and self._pipeline_enabled.is_set()
+            and self._upload_worker_thread and self._upload_worker_thread.name in {
+                "SeasonPipelinedUploader", "SeasonPipelineUploadHandoff"})
+        if pipeline_uploader and bid != self._active_batch_id:
+            raise ValueError("توجد دفعة أخرى في خط التحويل والرفع التلقائي.")
+        if not pipeline_uploader:
+            self._pipeline_enabled.clear()
         self._configure_execution()
         with self._encoder_launch_lock:
             self._active_batch_id = bid
             self._single_episode_target_id = single_episode_id
+            self._stop_after_current_requested = bool(single_episode_id)
             self._work_authorized = False
             self._run_authorization = None
-            self.store.update_batch(bid, status="ACTIVE")
+            self.store.update_batch(bid, status="ACTIVE", mode="AUTOMATIC_PIPELINED" if pipeline_uploader else "SEQUENTIAL")
             self._run_authorization = (self._studio_session_id, bid, uuid.uuid4().hex)
             self._work_authorized = True
             self._pause_requested = False
@@ -1321,6 +1264,14 @@ class BatchRunner:
 
     def pause_batch(self) -> Dict[str, Any]:
         """Requests pausing after the current safe unit of work finishes."""
+        self._recovery_stop.set()
+        for episode_id in self.store.upload_intents():
+            if episode_id in self._verifying:
+                continue
+            episode = self.store.get_episode(episode_id)
+            if episode and (episode.get("batch_id") == self._active_batch_id or
+                            episode.get("batch_id") in self._manual_upload_batches):
+                self.store.clear_upload_intent(episode_id)
         with self._encoder_launch_lock:
             self._pause_requested = True
             self._work_authorized = False
@@ -1591,6 +1542,8 @@ class BatchRunner:
 
     def shutdown(self, timeout_seconds: float = 10.0) -> None:
         """Stop processing and uploading before the application server exits."""
+        self._verification_stop.set()
+        self._recovery_stop.set()
         with self._encoder_launch_lock:
             self._work_authorized = False
             self._run_authorization = None
@@ -1606,7 +1559,7 @@ class BatchRunner:
                     self.store.update_batch(batch["id"], status="PAUSED", pause_requested=0)
         with self._pipeline_condition:
             self._pipeline_condition.notify_all()
-        workers = (self._worker_thread, self._upload_worker_thread)
+        workers = (self._worker_thread, self._upload_worker_thread, self._recovery_thread, *self._verifying.copy().values())
         for worker in workers:
             if worker and worker.is_alive() and worker is not threading.current_thread():
                 worker.join(timeout=max(0.0, timeout_seconds))
@@ -1749,6 +1702,8 @@ class BatchRunner:
         logger.info("Starting sequential batch processing loop for batch: %s", self._active_batch_id)
 
         while not self._worker_stop_event.is_set():
+            if self._pipeline_enabled.is_set():
+                return self._pipelined_encoder_loop()
             if not self._active_batch_id:
                 break
             if not self._worker_may_claim():
@@ -1806,7 +1761,10 @@ class BatchRunner:
             if not next_ep:
                 # All episodes in batch are either READY_TO_UPLOAD or SKIPPED!
                 logger.info("All episodes in batch %s have completed local preparation.", self._active_batch_id)
-                self.store.update_batch(self._active_batch_id, status="COMPLETED_LOCAL")
+                with self._encoder_launch_lock:
+                    if self._pipeline_enabled.is_set():
+                        continue
+                    self.store.update_batch(self._active_batch_id, status="COMPLETED_LOCAL")
                 break
 
             # Process the episode under single-encoder lock (GPU Concurrency = 1)
@@ -1858,9 +1816,6 @@ class BatchRunner:
             candidates = [ep for ep in episodes if ep["state"] in {EpisodeState.PENDING.value, EpisodeState.READY_TO_ENCODE.value}]
             if self._single_episode_target_id:
                 candidates = [ep for ep in candidates if ep["id"] == self._single_episode_target_id]
-            if pipelined and self._execution_config["processing_mode"] != "server":
-                ahead = sum(ep["state"] == EpisodeState.READY_TO_UPLOAD.value for ep in episodes)
-                candidates = candidates[:max(0, self.pipeline_window - ahead)]
             return candidates
         while self._worker_may_claim() and not self._worker_stop_event.is_set():
             results = run_resource_scheduler(pending, self._process_single_episode, self._resource_kind, limits,
@@ -1870,10 +1825,17 @@ class BatchRunner:
                 self.store.update_batch(self._active_batch_id, status="PAUSED")
                 break
             if not any(ep["state"] in {EpisodeState.PENDING.value, EpisodeState.READY_TO_ENCODE.value} for ep in episodes):
-                status = "COMPLETED" if all(ep["state"] in {EpisodeState.READY.value, EpisodeState.SKIPPED.value} for ep in episodes) else "COMPLETED_LOCAL"
-                self.store.update_batch(self._active_batch_id, status=status)
+                with self._encoder_launch_lock:
+                    done = all(ep["state"] in {EpisodeState.READY.value, EpisodeState.SKIPPED.value} for ep in episodes)
+                    uploading = (pipelined or self._pipeline_enabled.is_set()) and self._execution_config["processing_mode"] != "server"
+                    # The uploader owns the final transition in automatic mode.
+                    # Avoid overwriting COMPLETED if it finishes concurrently.
+                    if done:
+                        self.store.update_batch(self._active_batch_id, status="COMPLETED")
+                    elif not uploading:
+                        self.store.update_batch(self._active_batch_id, status="COMPLETED_LOCAL")
                 break
-            if not pipelined:
+            if not pipelined and not self._pipeline_enabled.is_set():
                 break
             self._worker_stop_event.wait(0.1)
 
@@ -2623,6 +2585,108 @@ class BatchRunner:
 
         return self.store.update_batch(batch_id, **up_fields)
 
+    def retry_failed_uploads(self):
+        """Retry only failed uploads with local packages, in episode order."""
+        with self._upload_worker_start_lock:
+            if self.is_uploading or (self._recovery_thread and self._recovery_thread.is_alive()):
+                raise ValueError("يوجد رفع جارٍ بالفعل.")
+            episodes = [ep for ep in self.store.list_all_episodes()
+                        if ep.get("state") == EpisodeState.FAILED.value
+                        and ep.get("last_upload_error") and ep.get("work_dir")]
+            episodes.sort(key=lambda ep: (ep.get("batch_id") or "", ep.get("episode_number")
+                                          if ep.get("episode_number") is not None else ep.get("order_index", 0)))
+            if not episodes:
+                raise ValueError("لا توجد عمليات رفع فاشلة قابلة للمحاولة.")
+            self._current_upload_cancel_event.clear()
+            self._recovery_stop.clear()
+            for episode in episodes:
+                self.store.mark_upload_intent(episode["id"])
+            def run():
+                for ep in episodes:
+                    if self._current_upload_cancel_event.is_set() or self._recovery_stop.is_set():
+                        break
+                    try:
+                        self.upload_episode_with_retry(ep["id"])
+                    except Exception as error:
+                        from studio.core.upload_retry import retryable
+                        logger.warning("Retry upload failed for episode %s", ep["id"])
+                        if retryable(error):
+                            break
+                        self.store.clear_upload_intent(ep["id"])
+            self._upload_worker_thread = threading.Thread(target=run, daemon=True, name="RetryFailedUploads")
+            self._upload_worker_thread.start()
+            return {"ok": True, "queued": len(episodes)}
+
+    def resume_interrupted_uploads(self):
+        """Resume only previously authorized uploads; never launch encoders."""
+        with self._recovery_lock:
+            if self._recovery_stop.is_set() or not self.store.upload_intents():
+                return
+            if self._recovery_thread and self._recovery_thread.is_alive():
+                return
+            self._recovery_thread = threading.Thread(
+                target=self._resume_upload_intents, daemon=True, name="UploadRecovery")
+            self._recovery_thread.start()
+
+    def _resume_upload_intents(self):
+        from studio.core.upload_retry import retryable
+        delay = 15
+        while not self._recovery_stop.is_set() and not self._current_upload_cancel_event.is_set():
+            if self._pipeline_handoff_requested.is_set():
+                return
+            ids = [i for i in self.store.upload_intents() if i not in self._verifying]
+            if not ids:
+                return
+            ep = self.store.get_episode(ids[0])
+            if not ep or ep.get("state") == EpisodeState.READY.value:
+                self.store.clear_upload_intent(ids[0])
+                continue
+            if ep.get("state") not in {
+                EpisodeState.READY_TO_UPLOAD.value, EpisodeState.FAILED.value,
+                EpisodeState.CANCELLED.value, EpisodeState.UPLOADING.value,
+                EpisodeState.SERVER_VERIFYING.value,
+            }:
+                return
+            # Another explicit upload may already own this episode.
+            if self._current_uploading_ep_id == ep["id"]:
+                if self._recovery_stop.wait(5):
+                    return
+                continue
+            if ep.get("state") == EpisodeState.CANCELLED.value:
+                self.store.update_episode(ep["id"], state=EpisodeState.READY_TO_UPLOAD.value)
+            try:
+                self.upload_episode(ep["id"])
+                delay = 15
+            except Exception as error:
+                if self._recovery_stop.is_set() or self._current_upload_cancel_event.is_set():
+                    return
+                if not retryable(error):
+                    self.store.clear_upload_intent(ep["id"])
+                    return
+                self._telemetry.setdefault(ep["id"], {}).update(
+                    current_stage="retry_wait", retry_delay=delay)
+                if self._recovery_stop.wait(delay):
+                    return
+                delay = min(300, delay * 2)
+
+    def upload_episode_with_retry(self, episode_id, **kwargs):
+        from studio.core.upload_retry import run_with_retry
+
+        def retry_notice(attempt, delay):
+            self._telemetry.setdefault(episode_id, {}).update(
+                current_stage="retry_wait", retry_attempt=attempt, retry_delay=delay
+            )
+        try:
+            return run_with_retry(
+                lambda: self.upload_episode(episode_id, **kwargs),
+                self._current_upload_cancel_event, retry_notice,
+            )
+        except Exception as error:
+            from studio.core.upload_retry import retryable
+            if retryable(error) and not self._current_upload_cancel_event.is_set():
+                self.resume_interrupted_uploads()
+            raise
+
     def upload_episode(
         self,
         episode_id: str,
@@ -2635,6 +2699,8 @@ class BatchRunner:
         """
         try:
             with self._upload_lock:
+                if episode_id in self._verifying:
+                    return {"status": "SERVER_VERIFYING"}
                 ep = self.store.get_episode(episode_id)
                 if not ep:
                     raise ValueError(f"الحلقة غير موجودة: {episode_id}")
@@ -2702,6 +2768,7 @@ class BatchRunner:
                     self.store.update_episode(episode_id, settings_json=settings)
 
                 save_upload_history()
+                self.store.mark_upload_intent(episode_id)
 
                 # Assemble authoritative destination
                 batch = self.store.get_batch(ep["batch_id"])
@@ -2797,23 +2864,9 @@ class BatchRunner:
                         self.store.update_episode(episode_id, **up_fields)
                         last_db_persist = now
 
-                try:
-                    res = upload_and_verify_package(
-                        server_url=active_server_url,
-                        api_key=active_api_key,
-                        package_dir=work_dir,
-                        manifest=manifest,
-                        video_id=v_id,
-                        session_id=sess_id,
-                        destination=destination,
-                        progress_callback=on_upload_progress,
-                        cancel_event=self._current_upload_cancel_event,
-                        http_client=http_client,
-                        host_header=cfg.get("server_host_header"),
-                    )
-
+                def finish(res):
                     upload_finished_at = _utc_now_iso()
-                    upload_elapsed = round(max(0.0, time.monotonic() - upload_started_monotonic), 2)
+                    upload_elapsed = round(max(0.0, (server_verification_started_monotonic or time.monotonic()) - upload_started_monotonic), 2)
                     verification_elapsed = round(max(0.0, time.monotonic() - server_verification_started_monotonic), 2) if server_verification_started_monotonic is not None else 0.0
                     upload_attempt.update({
                         "upload_finished_at": upload_finished_at,
@@ -2865,11 +2918,72 @@ class BatchRunner:
                         "server_status": "READY",
                         "current_stage": EpisodeState.READY.value,
                     }
+                    self.store.clear_upload_intent(episode_id)
                     self._report_local_processing(episode_id, EpisodeState.READY.value)
 
                     return res
 
+                def verify_background(session, video):
+                    import httpx
+                    from studio.core.uploader import poll_verification, clean_server_url
+                    headers = {"Authorization": "Bearer " + active_api_key.strip()}
+                    if cfg.get("server_host_header"):
+                        headers["Host"] = cfg["server_host_header"].strip()
+                    try:
+                        with (nullcontext(http_client) if http_client is not None else httpx.Client(timeout=15)) as client:
+                            result = poll_verification(client, clean_server_url(active_server_url), headers,
+                                                       session, video, on_upload_progress, self._verification_stop)
+                        finish(result)
+                        if all(row["state"] in {"READY", "SKIPPED"} for row in self.store.get_episodes(ep["batch_id"])):
+                            self.store.update_batch(ep["batch_id"], status="COMPLETED")
+                    except Exception as error:
+                        if not self._verification_stop.is_set() and self.store.get_episode(episode_id)["state"] != "READY":
+                            upload_attempt.update(success=False, error=str(error), upload_finished_at=_utc_now_iso())
+                            save_upload_history()
+                            self._telemetry.pop(episode_id, None)
+                            self.store.update_episode(episode_id, state="FAILED", current_stage="FAILED",
+                                                      server_status="FAILED", last_upload_error=str(error))
+                            self.store.clear_upload_intent(episode_id)
+                            self._report_local_processing(episode_id, "FAILED")
+                    finally:
+                        self._verifying.pop(episode_id, None)
+                        with self._pipeline_condition:
+                            self._pipeline_condition.notify_all()
+
+                try:
+                    res = upload_and_verify_package(
+                        server_url=active_server_url,
+                        api_key=active_api_key,
+                        package_dir=work_dir,
+                        manifest=manifest,
+                        video_id=v_id,
+                        session_id=sess_id,
+                        destination=destination,
+                        progress_callback=on_upload_progress,
+                        cancel_event=self._current_upload_cancel_event,
+                        http_client=http_client,
+                        defer_verification=True,
+                        host_header=cfg.get("server_host_header"),
+                    )
+
+                    if res.get("status") != "SERVER_VERIFYING":
+                        return finish(res)
+                    on_upload_progress(dict(stage="server_verifying", server_status="VERIFYING",
+                                            session_id=res["session_id"], video_id=res["video_id"],
+                                            upload_progress_pct=100.0))
+                    worker = threading.Thread(target=verify_background, args=(res["session_id"], res["video_id"]),
+                                              daemon=True, name="StudioVerification")
+                    self._verifying[episode_id] = worker
+                    try:
+                        worker.start()
+                    except Exception:
+                        self._verifying.pop(episode_id, None)
+                        raise
+                    return res
                 except Exception as e:
+                    from studio.core.upload_retry import retryable
+                    if not retryable(e) and not self._current_upload_cancel_event.is_set():
+                        self.store.clear_upload_intent(episode_id)
                     logger.error("Upload failed for episode %s: %s", episode_id, e, exc_info=True)
                     upload_attempt.update({
                         "upload_finished_at": _utc_now_iso(),
@@ -2907,10 +3021,10 @@ class BatchRunner:
     ) -> Dict[str, Any]:
         """Starts background sequential upload of all episodes in READY_TO_UPLOAD (Concurrency = 1)."""
         bid = batch_id or self._active_batch_id
-        if not bid:
-            raise ValueError("لا توجد دفعة موسم محددة للرفع.")
 
         with self._upload_worker_start_lock:
+            if self.is_uploading:
+                return {"status": "ALREADY_RUNNING", "batch_id": bid, "message": "عملية الرفع جارية بالفعل."}
             if batch_ids:
                 batches = [self.store.get_batch(x) for x in batch_ids]
             elif batch_id:
@@ -2921,21 +3035,25 @@ class BatchRunner:
                 # whichever batch happens to be selected for encoding.
                 batches = sorted(self.store.list_batches(), key=lambda item: item.get("created_at") or "")
             eligible_batch_ids: List[str] = []
-            ready_count = 0
+            upload_episode_ids: List[str] = []
             for batch in batches:
                 if not batch or batch.get("status") not in {"ACTIVE", "PAUSED", "COMPLETED_LOCAL"}:
                     continue
                 batch_episodes = self.store.get_episodes(batch["id"])
-                count = sum(ep["state"] in {EpisodeState.READY_TO_UPLOAD.value, EpisodeState.UPLOADING.value, EpisodeState.SERVER_VERIFYING.value} for ep in batch_episodes)
-                if count:
+                eligible_ids = [ep["id"] for ep in batch_episodes if ep["id"] not in self._verifying and ep["state"] in {
+                    EpisodeState.READY_TO_UPLOAD.value, EpisodeState.UPLOADING.value, EpisodeState.SERVER_VERIFYING.value
+                }]
+                if eligible_ids:
                     eligible_batch_ids.append(batch["id"])
-                    ready_count += count
+                    upload_episode_ids.extend(eligible_ids)
+            ready_count = len(upload_episode_ids)
             if not ready_count:
                 raise ValueError("لا توجد حلقات جاهزة للرفع في الدفعات الحالية.")
-            if self.is_uploading:
-                return {"status": "ALREADY_RUNNING", "batch_id": bid, "message": "عملية الرفع جارية بالفعل."}
+            bid = bid if bid in eligible_batch_ids else eligible_batch_ids[0]
 
             self._current_upload_cancel_event.clear()
+            self._recovery_stop.clear()
+            self.store.mark_upload_intents(upload_episode_ids)
             self._pause_requested = False
             self._manual_upload_batches = list(eligible_batch_ids)
             logger.warning("SESSION_AUTHORIZATION_GRANTED action=UPLOAD_BATCH batches=%d ready=%d", len(eligible_batch_ids), ready_count)
@@ -2955,15 +3073,29 @@ class BatchRunner:
         api_key: Optional[str] = None,
     ) -> None:
         """Sequential batch upload runner (Concurrency = 1)."""
+        try:
+            self._run_batch_upload_items(batch_ids, server_url, api_key)
+        finally:
+            self._manual_upload_batches = []
+
+    def _run_batch_upload_items(
+        self,
+        batch_ids: Union[str, List[str]],
+        server_url: Optional[str] = None,
+        api_key: Optional[str] = None,
+    ) -> None:
         selected_batch_ids = [batch_ids] if isinstance(batch_ids, str) else list(batch_ids)
         logger.info("Starting sequential upload runner for %d batches...", len(selected_batch_ids))
         for batch_id in selected_batch_ids:
             episodes = self.store.get_episodes(batch_id)
+            episodes = sorted(episodes, key=lambda ep: (ep.get("episode_number") if ep.get("episode_number") is not None else ep.get("order_index", 0), ep.get("order_index", 0)))
             ready_episodes = [
                 ep for ep in episodes
-                if ep["state"] in (EpisodeState.READY_TO_UPLOAD.value, EpisodeState.UPLOADING.value, EpisodeState.SERVER_VERIFYING.value)
+                if ep["id"] not in self._verifying and ep["state"] in (EpisodeState.READY_TO_UPLOAD.value, EpisodeState.UPLOADING.value, EpisodeState.SERVER_VERIFYING.value)
             ]
             for ep in ready_episodes:
+                if self._pipeline_handoff_requested.is_set():
+                    return
                 if self._pause_requested or self._stop_after_current_requested:
                     self.store.update_batch(batch_id, status="PAUSED")
                     self._stop_after_current_requested = False
@@ -2974,16 +3106,18 @@ class BatchRunner:
                 try:
                     self._active_uploads_count += 1
                     try:
-                        self.upload_episode(ep["id"], server_url=server_url, api_key=api_key)
+                        self.upload_episode_with_retry(ep["id"], server_url=server_url, api_key=api_key)
                     finally:
                         self._active_uploads_count -= 1
                 except Exception as e:
                     logger.error("Sequential upload halted due to failure on episode %s: %s", ep["filename"], e)
+                    if self._pipeline_handoff_requested.is_set():
+                        self._pause_requested = True
+                        self.store.update_batch(batch_id, status="PAUSED")
                     return
         for batch_id in selected_batch_ids:
             if all(ep["state"] in {EpisodeState.READY.value, EpisodeState.SKIPPED.value} for ep in self.store.get_episodes(batch_id)):
                 self.store.update_batch(batch_id, status="COMPLETED")
-        self._manual_upload_batches = []
         logger.info("Sequential upload runner finished for %d batches.", len(selected_batch_ids))
 
     # =========================================================================
@@ -2998,6 +3132,17 @@ class BatchRunner:
         http_client: Optional[Any] = None,
         pipeline_window: int = 1,
     ) -> Dict[str, Any]:
+        with self._upload_worker_start_lock:
+            return self._start_automatic_pipeline(batch_id, server_url, api_key, http_client, pipeline_window)
+
+    def _start_automatic_pipeline(
+        self,
+        batch_id: Optional[str] = None,
+        server_url: Optional[str] = None,
+        api_key: Optional[str] = None,
+        http_client: Optional[Any] = None,
+        pipeline_window: int = 1,
+    ) -> Dict[str, Any]:
         """Starts automatic pipelined workflow:
         GPU: Episode N+1 encodes locally WHILE
         NETWORK: Episode N uploads to ABOODVIDEO.
@@ -3005,31 +3150,54 @@ class BatchRunner:
         - Max 1 simultaneous encode (NVENC / FFmpeg concurrency = 1)
         - Max 1 simultaneous upload (Network concurrency = 1)
         - Strict upload ordering: 01 -> 02 -> 03...
-        - Bounded pipeline window: max 1 pre-encoded episode ahead
+        - Encoding is limited by resource slots and disk space, independently of upload backlog.
         """
         bid = batch_id or self._active_batch_id
         if not bid:
             raise ValueError("لا توجد دفعة موسم محددة للتشغيل التلقائي.")
 
         batch = self.store.get_batch(bid)
+        if batch and batch.get("status") == "COMPLETED_LOCAL":
+            if any(ep["state"] == EpisodeState.READY_TO_UPLOAD.value for ep in self.store.get_episodes(bid)):
+                return self.start_batch_upload(batch_id=bid, server_url=server_url, api_key=api_key)
         if not batch or batch.get("status") in ("FAILED", "COMPLETED", "COMPLETED_LOCAL", "DELETED"):
             raise ValueError("لا يمكن تشغيل دفعة فاشلة أو مكتملة.")
-        if self.is_uploading or self.is_running:
-            raise ValueError("أوقف التحويل أو الرفع الجاري مؤقتاً قبل بدء خط التحويل والرفع التلقائي.")
+        previous_upload = self._upload_worker_thread
+        manual_handoff = bool(previous_upload and previous_upload.is_alive()
+                              and previous_upload.name == "SeasonManualUploader"
+                              and not (self._recovery_thread and self._recovery_thread.is_alive()))
+        if (not previous_upload or not previous_upload.is_alive()) and self._recovery_thread and self._recovery_thread.is_alive():
+            previous_upload = self._recovery_thread
+            manual_handoff = True
+        encoder_running = self.is_running
+        if encoder_running and (self._active_batch_id != bid or self._single_episode_target_id):
+            raise ValueError("التحويل الجاري يخص حلقة أو دفعة أخرى. انتظر انتهاءها قبل تشغيل الدفعة تلقائياً.")
+        if (self.is_running or self.is_uploading) and (self._pause_requested or self._stop_after_current_requested):
+            raise ValueError("يوجد طلب إيقاف جارٍ. انتظر اكتماله ثم استأنف المهام.")
+        if self.is_uploading and not manual_handoff:
+            if self._pipeline_enabled.is_set() and self._active_batch_id == bid:
+                return {"status": "ALREADY_RUNNING", "batch_id": bid}
+            raise ValueError("توجد عملية رفع أخرى قيد التشغيل. انتظر انتهاءها ثم أعد المحاولة.")
 
-        self._configure_execution()
+        if not encoder_running:
+            self._configure_execution()
         with self._encoder_launch_lock:
+            if encoder_running and not self._run_is_authorized(bid):
+                raise ValueError("التحويل الجاري لم يعد مصرحاً له بالاستمرار.")
             self._active_batch_id = bid
-            self._work_authorized = False
-            self._run_authorization = None
             self.store.update_batch(bid, status="ACTIVE", mode="AUTOMATIC_PIPELINED")
-            self._run_authorization = (self._studio_session_id, bid, uuid.uuid4().hex)
-            self._work_authorized = True
+            if not encoder_running:
+                self._run_authorization = (self._studio_session_id, bid, uuid.uuid4().hex)
+                self._work_authorized = True
+            self._pipeline_enabled.set()
+            self._single_episode_target_id = None
             self.pipeline_window = max(pipeline_window,self._execution_config["cpu_concurrent_jobs"],self._execution_config["gpu_concurrent_jobs"])
             self._pause_requested = False
             self._stop_after_current_requested = False
             self._worker_stop_event.clear()
-            self._current_upload_cancel_event.clear()
+            self._recovery_stop.clear()
+            if not manual_handoff:
+                self._current_upload_cancel_event.clear()
             self._current_cancel_event.clear()
             logger.warning("SESSION_AUTHORIZATION_GRANTED action=START_AUTOMATIC_PIPELINE batch_id=%s queued=%d", bid, len(self.store.get_episodes(bid)))
             logger.info("Explicit automatic-pipeline authorization granted for active batch %s in this Studio session.", bid)
@@ -3052,8 +3220,23 @@ class BatchRunner:
             self._worker_thread.start()
 
         # Launch Uploader Thread if not running
-        if self._upload_worker_thread is None or not self._upload_worker_thread.is_alive():
-            if self._execution_config["processing_mode"] != "server":
+        if self._execution_config["processing_mode"] != "server":
+            if manual_handoff:
+                self._pipeline_handoff_requested.set()
+
+                def continue_after_manual_upload():
+                    try:
+                        previous_upload.join()
+                        if not self._pause_requested and not self._current_upload_cancel_event.is_set():
+                            self._pipelined_upload_loop()
+                    finally:
+                        self._pipeline_handoff_requested.clear()
+
+                self._upload_worker_thread = threading.Thread(
+                    target=continue_after_manual_upload, daemon=True, name="SeasonPipelineUploadHandoff"
+                )
+                self._upload_worker_thread.start()
+            elif self._upload_worker_thread is None or not self._upload_worker_thread.is_alive():
                 self._upload_worker_thread = threading.Thread(
                     target=self._pipelined_upload_loop,
                     daemon=True,
@@ -3062,11 +3245,11 @@ class BatchRunner:
                 self._upload_worker_thread.start()
 
 
-        return self.get_current_batch_data()
+        return {"status": "STARTED", **self.get_current_batch_data()}
 
     def _pipelined_encoder_loop(self) -> None:
         """Background encoder worker loop for pipelined processing.
-        Encodes eligible episodes up to the pipeline_window limit.
+        Encode pending episodes even when the upload queue is full.
         Guarantees max 1 active encode at any time.
         """
         if self._execution_config["processing_mode"] == "server" or max(self._execution_config["cpu_concurrent_jobs"], self._execution_config["gpu_concurrent_jobs"]) > 1:
@@ -3088,7 +3271,7 @@ class BatchRunner:
 
             # Check if any episode failed or needs review
             failed_ep = next(
-                (ep for ep in episodes if ep["state"] in (EpisodeState.FAILED.value, EpisodeState.NEEDS_REVIEW.value)),
+                (ep for ep in episodes if ep["state"] in (EpisodeState.FAILED.value, EpisodeState.NEEDS_REVIEW.value) and not ep.get("last_upload_error")),
                 None,
             )
             if failed_ep:
@@ -3110,22 +3293,11 @@ class BatchRunner:
                 )
                 for ep in episodes
             )
-            if all_encoded:
+            if all_encoded or not any(row["state"] in {"PENDING", "READY_TO_ENCODE"} for row in episodes):
                 logger.info("All episodes in batch %s have finished local encoding.", self._active_batch_id)
                 with self._pipeline_condition:
                     self._pipeline_condition.notify_all()
                 break
-
-            # Check Pipeline Window:
-            # How many pre-encoded episodes are currently waiting in READY_TO_UPLOAD?
-            ready_to_upload_eps = [
-                ep for ep in episodes if ep["state"] == EpisodeState.READY_TO_UPLOAD.value
-            ]
-            if len(ready_to_upload_eps) >= self.pipeline_window:
-                # Window is full! Wait until uploader promotes one of these to UPLOADING
-                with self._pipeline_condition:
-                    self._pipeline_condition.wait(timeout=0.5)
-                continue
 
             # Find next episode to encode (lowest order_index in PENDING or READY_TO_ENCODE)
             next_to_encode = next(
@@ -3187,7 +3359,7 @@ class BatchRunner:
     def _pipelined_upload_loop(self) -> None:
         """Background uploader worker loop for pipelined processing.
         Enforces STRICT upload order (01 -> 02 -> 03...).
-        Episode N+1 CANNOT begin uploading before Episode N reaches server READY.
+        Start the next transfer after acceptance, while verification continues.
         Guarantees max 1 active upload at any time.
         """
         logger.info("Starting pipelined upload loop for batch: %s", self._active_batch_id)
@@ -3206,6 +3378,7 @@ class BatchRunner:
                 break
 
             # STRICT ORDER RULE: Find the lowest order_index episode that is not READY and not SKIPPED
+            episodes = sorted(episodes, key=lambda ep: (ep.get("episode_number") if ep.get("episode_number") is not None else ep.get("order_index", 0), ep.get("order_index", 0)))
             unfinished = [
                 ep for ep in episodes 
                 if ep["state"] not in (EpisodeState.READY.value, EpisodeState.SKIPPED.value)
@@ -3216,14 +3389,19 @@ class BatchRunner:
                 self.store.update_batch(self._active_batch_id, status="COMPLETED")
                 break
 
-            target = unfinished[0]  # MUST be the lowest unfinished episode!
+            transferable = [row for row in unfinished if row["id"] not in self._verifying]
+            if not transferable:
+                break
+            target = transferable[0]
+            if target["state"] == "SERVER_VERIFYING":
+                # Recheck a stale snapshot after the background worker exits.
+                if self.store.get_episode(target["id"])["state"] != "SERVER_VERIFYING":
+                    continue
 
             # Check target state
-            if target["state"] == EpisodeState.FAILED.value:
+            if target["state"] in {"FAILED", "NEEDS_REVIEW", "CANCELLED"}:
                 # Cannot proceed past a failed episode!
                 logger.warning("Target episode %s (%s) is FAILED. Halting upload pipeline.", target["order_index"], target["filename"])
-                self._pause_requested = True
-                self.store.update_batch(self._active_batch_id, status="PAUSED")
                 break
 
             if target["state"] in (
@@ -3246,7 +3424,7 @@ class BatchRunner:
                         self._pipeline_condition.notify_all()
 
                     try:
-                        self.upload_episode(
+                        self.upload_episode_with_retry(
                             target["id"],
                             server_url=self._server_url,
                             api_key=self._api_key,
@@ -3254,8 +3432,6 @@ class BatchRunner:
                         )
                     except Exception as e:
                         logger.error("Upload error for episode %s: %s", target["order_index"], e)
-                        self._pause_requested = True
-                        self.store.update_batch(self._active_batch_id, status="PAUSED")
                         break
                     finally:
                         self._active_uploads_count -= 1
@@ -3284,4 +3460,29 @@ class BatchRunner:
 
 
 # Default singleton batch runner instance for studio web service
-batch_runner = BatchRunner()
+class _LazyBatchRunner:
+    """Defer opening and recovering the queue until a caller uses it.
+
+    Importing Studio helpers from scripts or tests must not recover the queue
+    belonging to an already running Studio process.
+    """
+
+    def __init__(self):
+        object.__setattr__(self, "_instance", None)
+        object.__setattr__(self, "_init_lock", threading.Lock())
+
+    def _get_instance(self):
+        with self._init_lock:
+            if self._instance is None:
+                object.__setattr__(self, "_instance", BatchRunner())
+            return self._instance
+
+    def __getattr__(self, name):
+        return getattr(self._get_instance(), name)
+
+    def __setattr__(self, name, value):
+        setattr(self._get_instance(), name, value)
+
+
+
+batch_runner = _LazyBatchRunner()

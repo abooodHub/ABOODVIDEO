@@ -409,6 +409,9 @@ async def cancel_episode(episode_id: str):
     episode = await run_in_threadpool(batch_runner.store.get_episode, episode_id)
     if not episode:
         raise HTTPException(status_code=404, detail="الحلقة غير موجودة.")
+    if episode.get("state") == "SERVER_VERIFYING":
+        raise HTTPException(status_code=409, detail="اكتمل النقل والحلقة قيد التحقق على الخادم.")
+    await run_in_threadpool(batch_runner.store.clear_upload_intent, episode_id)
     if batch_runner._current_uploading_ep_id == episode_id:
         batch_runner._current_upload_cancel_event.set()
         return {"ok": True}
@@ -444,7 +447,7 @@ async def clear_completed_queue_records():
     """Remove completed queue rows while retaining every converted output package."""
     episodes = await run_in_threadpool(batch_runner.store.list_all_episodes)
     ids = [episode["id"] for episode in episodes if episode.get("state") in {
-        EpisodeState.READY.value, EpisodeState.READY_TO_UPLOAD.value, EpisodeState.SKIPPED.value
+        EpisodeState.READY.value
     }]
     removed = await run_in_threadpool(batch_runner.store.delete_episodes, ids, len(ids)) if ids else 0
     return {"ok": True, "removed": removed, "outputs_retained": True}
@@ -522,7 +525,8 @@ async def update_authoritative_destination_endpoint(
 async def upload_episode_endpoint(episode_id: str):
     """Triggers upload of a single ready episode."""
     try:
-        data = await run_in_threadpool(batch_runner.upload_episode, episode_id)
+        batch_runner._recovery_stop.clear()
+        data = await run_in_threadpool(batch_runner.upload_episode_with_retry, episode_id)
         return {"ok": True, **data}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -542,3 +546,11 @@ async def upload_ready_batch_endpoint():
 async def seed_demo_pipelined_state():
     """A demo route must never mutate a user's queue or running process."""
     raise HTTPException(status_code=404, detail="Endpoint disabled.")
+
+
+@router.post("/retry-failed-uploads")
+async def retry_failed_uploads():
+    try:
+        return await run_in_threadpool(batch_runner.retry_failed_uploads)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))

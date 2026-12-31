@@ -557,3 +557,29 @@ body.upload-embed-mode .upload-destination{margin:0 12px 12px;padding-top:9px}
 
 .upload-processing-controls{margin:0 24px 24px;padding:16px;border:1px solid var(--border-subtle,#293244);border-radius:10px;min-width:0}
 .upload-processing-controls legend{padding-inline:6px;font-size:.9rem;font-weight:600}.upload-processing-controls label{display:grid;gap:8px;font-size:.85rem}.upload-processing-controls>.input,.upload-processing-controls select{width:100%;min-width:0}.upload-processing-controls>p{font-size:.8rem;color:var(--text-secondary,#a8b3c7);margin:12px 0 0;line-height:1.7;overflow-wrap:anywhere}#upload-conversion-options{margin-top:14px}.upload-output-details{margin-top:14px}.upload-output-details summary{font-size:.85rem;cursor:pointer}.upload-output-options{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.upload-output-options label{display:flex;align-items:center;gap:6px;padding:8px;border:1px solid var(--border-subtle,#293244);border-radius:6px}.upload-output-options input{accent-color:var(--primary,#00d2be)}.upload-processing-controls:disabled{opacity:.65}@media(max-width:640px){.upload-processing-controls{margin-inline:14px;padding:12px}}
+
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-destination-bar{margin-bottom:14px}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-destination{margin:0;padding:12px;border:1px solid #304359;border-radius:14px;background:#142131}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-layout{display:block;width:100%;max-width:none}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-main{width:100%;max-width:none;display:flex;flex-direction:column;gap:14px}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-source-card{width:100%;border:1px solid #304359;border-radius:16px;background:#132031}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-dropzone{padding:28px 16px!important;min-height:180px;text-align:center}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-dropzone .dropzone-actions{justify-content:center}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-processing-controls{margin:12px 16px}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-queue{width:100%;min-width:0}
+
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-source-card.v3-upload-intake{
+ display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0;min-width:0
+}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .v3-upload-intake>.upload-dropzone{
+ width:100%;box-sizing:border-box;min-height:210px;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;
+ background:transparent;border:1px dashed #365269;border-radius:15px
+}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .v3-upload-intake>.v3-upload-options:empty{display:none}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-destination-bar .upload-destination{padding:0!important;border:0;background:transparent}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-destination-button{
+ background:#142131;border:1px solid #304359;border-radius:12px;padding:8px 14px
+}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-source-card.v3-upload-intake{border:0;background:transparent}
+body.abv-interface[data-page="upload"]:not(.upload-embed-mode) .upload-source-card .dropzone-icon{margin-bottom:8px}

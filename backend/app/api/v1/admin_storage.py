@@ -5,7 +5,8 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Response, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,12 +20,40 @@ from app.models.video import (
     VideoStatus, VideoSubtitle,
 )
 from app.security.auth import Permission, require_permission
+from app.security.api_key import get_current_api_key
+from app.security.csrf import check_csrf_protection
 from app.services.storage_accounting import (
     find_missing_managed_objects, find_orphan_temporary_resources, scan_managed_storage,
 )
 
 
 router = APIRouter(prefix="/admin/storage", tags=["Admin Storage"])
+
+
+@router.get("/review")
+async def storage_review(
+    response: Response,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(25, ge=1, le=100),
+    _operator: User = Depends(require_permission(Permission.SYSTEM_READ)),
+    db: AsyncSession = Depends(get_db),
+):
+    """Inspect local orphan candidates on demand and report transfer jobs."""
+    from app.models.storage import StorageJob
+    from app.services.storage_review import review_orphan_videos
+
+    response.headers["Cache-Control"] = "no-store"
+    known = {str(value) for value in (await db.scalars(select(Video.id))).all()}
+    review = await asyncio.to_thread(
+        review_orphan_videos, Path(settings.STORAGE_VIDEOS_PATH), known,
+        offset=offset, limit=limit,
+    )
+    jobs = (await db.scalars(select(StorageJob).order_by(StorageJob.created_at.desc()).limit(50))).all()
+    return {"review": review, "jobs": [
+        {"id": str(job.id), "video_id": str(job.video_id), "status": job.status,
+         "updated_at": job.updated_at, "error": job.error}
+        for job in jobs
+    ]}
 
 
 @router.get("/summary")
@@ -146,3 +175,126 @@ async def storage_summary(
         "working_space_safety_margin_bytes": settings.STORAGE_SAFETY_MARGIN_BYTES,
         "storage_cleanup_automatic": False,
     }
+
+@router.get("/local-backups")
+async def local_backups(response: Response, _user: User = Depends(require_permission(Permission.SYSTEM_READ))):
+    import json
+    from app.services.local_backup import PREFIX, snapshots, directory
+    from app.core.redis import get_cache_client
+    response.headers["Cache-Control"] = "no-store"
+    raw = await get_cache_client().get(PREFIX + "status")
+    files = await asyncio.to_thread(snapshots)
+    verification = directory() / "verification.json"
+    try:
+        verified = json.loads(verification.read_text()) if verification.is_file() and not verification.is_symlink() else None
+    except (OSError, ValueError):
+        verified = None
+    return {"enabled": settings.LOCAL_BACKUP_ENABLED, "keep_days": settings.LOCAL_BACKUP_KEEP_DAYS,
+            "verification": verified, "status": json.loads(raw) if raw else None,
+            "files": [{"name": p.name, "bytes": p.stat().st_size} for p in files[:30]]}
+
+
+@router.post("/local-backups", dependencies=[Depends(check_csrf_protection)])
+async def create_local_backup(_user: User = Depends(require_permission(Permission.SETTINGS_WRITE))):
+    from app.services.local_backup import start_backup
+    # CSRF is enforced by the API dependency below.
+    start_backup()
+    return {"accepted": True}
+
+
+@router.get("/local-backups/{name}/download")
+async def download_local_backup(name: str, _user: User = Depends(require_permission(Permission.SETTINGS_WRITE))):
+    from app.services.local_backup import NAME, directory
+    if not NAME.fullmatch(name):
+        raise HTTPException(404, "النسخة غير موجودة")
+    path = directory() / name
+    if path.is_symlink() or not path.is_file():
+        raise HTTPException(404, "النسخة غير موجودة")
+    return FileResponse(path, filename=name, media_type="application/octet-stream",
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+async def backup_export_key(key=Depends(get_current_api_key)):
+    from app.models.user import UserRole
+    if "backups:read" not in key.scopes or key.user.role != UserRole.OWNER or not key.user.is_active:
+        raise HTTPException(403, "An active owner backup key is required")
+    return key
+
+
+@router.get("/backup-export/latest")
+async def backup_export_latest(response: Response, key=Depends(backup_export_key)):
+    import hashlib
+    from app.services.local_backup import snapshots
+    from app.core.redis import get_cache_client
+    from app.security.api_key import check_api_key_rate_limit
+    await check_api_key_rate_limit(key.id, "backup-export", 30, 3600, get_cache_client())
+    files = await asyncio.to_thread(snapshots)
+    if not files:
+        raise HTTPException(404, "No backup available")
+    path = files[0]
+    def checksum():
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+    response.headers["Cache-Control"] = "no-store"
+    return {"name": path.name, "bytes": path.stat().st_size, "sha256": await asyncio.to_thread(checksum)}
+
+
+@router.get("/backup-export/{name}")
+async def backup_export_file(name: str, key=Depends(backup_export_key)):
+    from app.services.local_backup import NAME, directory
+    from app.core.redis import get_cache_client
+    from app.security.api_key import check_api_key_rate_limit
+    if not NAME.fullmatch(name):
+        raise HTTPException(404, "Backup not found")
+    path = directory() / name
+    if path.is_symlink() or not path.is_file():
+        raise HTTPException(404, "Backup not found")
+    await check_api_key_rate_limit(key.id, "backup-download", 30, 3600, get_cache_client())
+    return FileResponse(path, filename=name, media_type="application/octet-stream",
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+@router.get("/operational-alerts")
+async def operational_alerts(response: Response, _user: User = Depends(require_permission(Permission.SYSTEM_READ))):
+    import json
+    from datetime import timedelta
+    from app.core.redis import get_cache_client
+    from app.services.local_backup import PREFIX as BACKUP, snapshots, NAME
+    from app.services.quality_monitor import PREFIX as QUALITY
+    response.headers["Cache-Control"] = "no-store"
+    cache = get_cache_client()
+    alerts = []
+    raw = await cache.get("monitor:status")
+    if raw:
+        alerts.extend(json.loads(raw).get("issues", []))
+    raw = await cache.get(BACKUP + "status")
+    backup = json.loads(raw) if raw else {}
+    if settings.LOCAL_BACKUP_ENABLED:
+        files = await asyncio.to_thread(snapshots)
+        if backup.get("state") == "failed":
+            alerts.append("فشل آخر نسخ احتياطي محلي")
+        elif not files:
+            alerts.append("لم تُنشأ نسخة محلية لقاعدة البيانات بعد")
+        elif datetime.now(timezone.utc).timestamp() - files[0].stat().st_mtime > timedelta(hours=36).total_seconds():
+            alerts.append("آخر نسخة محلية أقدم من 36 ساعة")
+    from app.services.local_backup import directory
+    verification = directory() / "verification.json"
+    try:
+        if verification.is_file() and not verification.is_symlink():
+            result = json.loads(verification.read_text())
+            if result.get("state") == "failed":
+                alerts.append("فشل اختبار استعادة النسخة المحلية")
+            elif result.get("state") == "passed":
+                checked = datetime.fromisoformat(result["checked_at"])
+                if datetime.now(timezone.utc) - checked > timedelta(days=9):
+                    alerts.append("اختبار استعادة النسخة المحلية متأخر")
+    except (OSError, ValueError, KeyError, TypeError):
+        alerts.append("تعذرت قراءة نتيجة اختبار الاستعادة")
+    raw = await cache.get(QUALITY + "last-complete")
+    if raw:
+        counts = json.loads(raw)["counts"]
+        if counts["missing"] or counts["invalid"]:
+            alerts.append(f"فحص المكتبة وجد {counts['missing']} مفقود و{counts['invalid']} غير صالح")
+    return {"alerts": alerts}
