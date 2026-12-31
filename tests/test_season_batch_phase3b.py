@@ -499,7 +499,9 @@ def test_encode_failure_pauses_pipeline_and_allows_retry(tmp_path, test_store):
         runner._upload_worker_thread.join(timeout=2.0)
 
     eps = test_store.get_episodes(batch["id"])
-    assert eps[0]["state"] == EpisodeState.READY.value
+    # The upload worker may finish before or after episode 2 fails. Both
+    # states preserve the completed first encode for the resumed pipeline.
+    assert eps[0]["state"] in (EpisodeState.READY.value, EpisodeState.READY_TO_UPLOAD.value)
     assert eps[1]["state"] == EpisodeState.FAILED.value
     assert eps[2]["state"] == EpisodeState.PENDING.value
     assert test_store.get_batch(batch["id"])["status"] == "PAUSED"
