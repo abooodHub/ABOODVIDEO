@@ -25,6 +25,7 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 15
     env:
+      ABOODVIDEO_TEST_STORAGE_PATH: /tmp/aboodvideo-test-storage
       ABOODVIDEO_TEST_DATABASE_URL: postgresql+asyncpg://abv_test:ci-disposable-database@127.0.0.1:15432/aboodvideo_test
       ABOODVIDEO_TEST_REDIS_QUEUE_URL: redis://127.0.0.1:16379/0
       ABOODVIDEO_TEST_REDIS_SESSION_URL: redis://127.0.0.1:16379/1

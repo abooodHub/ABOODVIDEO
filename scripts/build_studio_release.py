@@ -138,8 +138,13 @@ def main():
     version, numeric = release_version()
     before = source_manifest()
     (output / 'SOURCE_MANIFEST.json').write_text(json.dumps(before, indent=2), encoding='utf-8')
-    revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    status = subprocess.check_output(['git', 'status', '--porcelain=v1'], cwd=ROOT, text=True)
+    if (ROOT / '.abv-workspace-stage').is_file():
+        # The staged tree is identified by its source manifest, not a parent Git repository.
+        revision = None
+        status = 'workspace snapshot'
+    else:
+        revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+        status = subprocess.check_output(['git', 'status', '--porcelain=v1'], cwd=ROOT, text=True)
     env = dict(os.environ, ABOODVIDEO_FFMPEG_BIN_DIR=str(args.ffmpeg_bin.resolve()))
     with (output / 'build.log').open('w', encoding='utf-8') as log:
         subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--distpath', str(output / 'portable'),

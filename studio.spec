@@ -25,6 +25,10 @@ for binary_name in ("ffmpeg.exe", "ffprobe.exe"):
         )
     binaries.append((str(binary_path), "bin"))
 
+# Shared FFmpeg builds require their matching runtime libraries beside the tools.
+for library in ffmpeg_root.glob("*.dll"):
+    binaries.append((str(library), "bin"))
+
 # Bundle only assets used by the active v3 Studio page. The prior page remains
 # in source for legacy regression tests, but is not part of the shipped client.
 datas = [
@@ -35,6 +39,7 @@ datas = [
     (str(PROJECT_ROOT / "studio" / "web" / "static" / "css" / "studio_platform.css"), "studio/web/static/css"),
     (str(PROJECT_ROOT / "studio" / "web" / "static" / "css" / "studio_v3.css"), "studio/web/static/css"),
     (str(PROJECT_ROOT / "studio" / "web" / "static" / "js" / "studio_v3.js"), "studio/web/static/js"),
+    (str(PROJECT_ROOT / "studio" / "web" / "static" / "js" / "quality_restore.js"), "studio/web/static/js"),
     (str(PROJECT_ROOT / "studio" / "web" / "templates" / "index_v3.html"), "studio/web/templates"),
     (str(PROJECT_ROOT / "studio" / "web" / "static" / "aboodvideo.svg"), "studio/web/static"),
     (str(PROJECT_ROOT / "app.ico"), "."),
@@ -47,6 +52,9 @@ for notice, target in [("LICENSE.txt", "LICENSE")]:
     if not notice_path.is_file():
         raise RuntimeError(f"Missing FFmpeg distribution notice: {notice_path}")
     datas.append((str(notice_path), "licenses/ffmpeg"))
+
+if (ffmpeg_root.parent / "BUILD-NOTICE.txt").is_file():
+    datas.append((str(ffmpeg_root.parent / "BUILD-NOTICE.txt"), "licenses/ffmpeg"))
 datas += [(str(PROJECT_ROOT / "LICENSE"), "licenses/project"),
           (str(PROJECT_ROOT / "THIRD_PARTY_NOTICES.md"), "licenses/project")]
 
