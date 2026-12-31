@@ -57,6 +57,18 @@ async def sample():
                     issues.append(f"استخدام {label} مرتفع باستمرار ({resources[metric]}%)")
             else:
                 await cache.delete(key)
+        # PSI full measures time when all non-idle tasks are stalled on I/O.
+        # It is system-wide and does not identify the storage device or service.
+        pressure = (resources.get("io_pressure") or {}).get("full", {}).get("avg60")
+        key = STATUS + ":high:io_pressure"
+        if pressure is not None and pressure >= 20:
+            count = await cache.incr(key)
+            await cache.expire(key, 1200)
+            if count >= 3:
+                codes.append("io_pressure")
+                issues.append(f"ضغط إدخال وإخراج القرص مستمر ({pressure:.1f}% خلال دقيقة، على مستوى النظام)")
+        else:
+            await cache.delete(key)
         current = json.dumps(codes)
         previous = await cache.get(STATUS + ":notified")
         if issues and current != previous:

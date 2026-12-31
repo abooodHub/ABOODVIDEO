@@ -102,8 +102,9 @@ def main():
         parser.error(str(error))
     print('Created private configuration with unique secrets. No secret values were printed.')
     command = compose_command(env_path, include_public=bool(args.domain))
+    compose_env = dict(os.environ, ABOODVIDEO_ENV_FILE=str(env_path))
     if args.start:
-        subprocess.run(command + ['config', '--quiet'], check=True, cwd=ROOT)
+        subprocess.run(command + ['config', '--quiet'], check=True, cwd=ROOT, env=compose_env)
         services = ['postgres', 'redis', 'backend', 'nginx']
         if not args.ready_only:
             services += ['worker', 'reconciler']
@@ -112,10 +113,10 @@ def main():
         build_services = ['postgres', 'redis', 'backend', 'nginx']
         if args.domain:
             build_services.append('https')
-        subprocess.run(command + ['build', '--pull', *build_services], check=True, cwd=ROOT)
-        subprocess.run(command + ['up', '-d', '--wait', *services], check=True, cwd=ROOT)
+        subprocess.run(command + ['build', '--pull', *build_services], check=True, cwd=ROOT, env=compose_env)
+        subprocess.run(command + ['up', '-d', '--wait', *services], check=True, cwd=ROOT, env=compose_env)
         if not args.skip_owner:
-            subprocess.run(command + ['exec', 'backend', 'python', '-m', 'app.cli', 'create-owner'], check=True, cwd=ROOT)
+            subprocess.run(command + ['exec', 'backend', 'python', '-m', 'app.cli', 'create-owner'], check=True, cwd=ROOT, env=compose_env)
     print('Administration: ' + origin + '/admin')
     if args.domain:
         print('Automatic HTTPS requires DNS to this host and reachable TCP ports 80/443.')

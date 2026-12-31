@@ -5,6 +5,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+STUDIO_PACKAGE = ROOT / 'studio'
+if not STUDIO_PACKAGE.is_dir():
+    STUDIO_PACKAGE = ROOT.parent / 'Programs/Studio/src/studio'
 
 
 def test_new_studio_profile_has_no_preconfigured_server():
@@ -65,7 +68,10 @@ def test_import_interruption_retains_saved_rows_and_resumes_without_duplicates(t
 
 
 def test_bundled_notices_are_in_release_manifest():
-    spec = importlib.util.spec_from_file_location("release_manifest_notices", ROOT / "scripts/build_studio_release.py")
+    script = ROOT / "scripts/build_studio_release.py"
+    if not script.is_file():
+        script = ROOT.parent / "Programs/Studio/scripts/build_studio_release.py"
+    spec = importlib.util.spec_from_file_location("release_manifest_notices", script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     names = {row["path"] for row in module.source_manifest()["files"]}
@@ -86,12 +92,12 @@ def test_studio_import_does_not_create_directories_in_readonly_installation(tmp_
     import runpy
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "profile"))
     original = Path.mkdir
-    bundle_fonts = ROOT / "studio/fonts"
+    bundle_fonts = STUDIO_PACKAGE / "fonts"
     def protected(path, *args, **kwargs):
         if path == bundle_fonts:
             raise PermissionError("Synthetic read-only installation")
         return original(path, *args, **kwargs)
     monkeypatch.setattr(Path, "mkdir", protected)
-    config = runpy.run_path(str(ROOT / "studio/config.py"))
+    config = runpy.run_path(str(STUDIO_PACKAGE / "config.py"))
     assert config["MANAGED_FONTS_DIR"].is_dir()
     assert config["MANAGED_FONTS_DIR"].is_relative_to(tmp_path)

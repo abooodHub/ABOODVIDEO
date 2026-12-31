@@ -33,6 +33,7 @@ from app.security.api_key import (
     check_api_key_rate_limit,
 )
 from app.services.package_service import PackageService
+from app.services.upload_admission import upload_admission
 
 router = APIRouter(
     prefix="/studio/packages",
@@ -131,6 +132,7 @@ async def init_package(
     api_key: ApiKey = Depends(require_api_key_scope("packages:create")),
     db: AsyncSession = Depends(get_db),
     redis: aioredis.Redis = Depends(get_cache_redis),
+    _admission: None = Depends(upload_admission),
 ):
     """
     Initializes a new Studio package upload session with server-validated manifest.

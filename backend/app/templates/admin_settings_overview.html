@@ -23,12 +23,9 @@
   </header>
   <div class="sd-grid">
     <section class="sd-group">
-      <header><span class="sd-group-icon"><svg aria-hidden="true"><use href="/static/icons.svg#settings"/></svg></span><div><h2>{{ _('المنصة والإدارة') }}</h2><p>{{ _('الهوية وحسابات الإدارة') }}</p></div></header>
+      <header><span class="sd-group-icon"><svg aria-hidden="true"><use href="/static/icons.svg#settings"/></svg></span><div><h2>{{ _('هوية المنصة') }}</h2><p>{{ _('الاسم وألوان لوحة الإدارة') }}</p></div></header>
       <div class="sd-items">
-        {{ item('settings','اسم المنصة','تخصيص الاسم المعروض','branding') }}
-        {{ item('home','المستخدمون الإداريون','الحسابات والصلاحيات',href='/admin/users') }}
-        {{ item('key','مفاتيح API','مفاتيح الوصول البرمجي',href='/admin/api-keys') }}
-        {{ item('clock','سجل التدقيق','مراجعة تغييرات الإدارة',href='/admin/audit') }}
+        {{ item('settings','هوية المنصة','الاسم ولون لوحة الإدارة','branding') }}
       </div>
     </section>
     <section class="sd-group">
@@ -40,10 +37,9 @@
       </div>
     </section>
     <section class="sd-group">
-      <header><span class="sd-group-icon"><svg aria-hidden="true"><use href="/static/icons.svg#shield"/></svg></span><div><h2>{{ _('الحماية والوصول') }}</h2><p>{{ _('حماية المشاهدين والتضمين والحسابات') }}</p></div></header>
+      <header><span class="sd-group-icon"><svg aria-hidden="true"><use href="/static/icons.svg#shield"/></svg></span><div><h2>{{ _('حماية المشاهدة') }}</h2><p>{{ _('النطاقات والمشاهدون والتضمين') }}</p></div></header>
       <div class="sd-items">
         {{ item('shield','الحماية والنطاقات','حماية المشاهدين والنطاقات والحجب','protection') }}
-        {{ item('key','أمان الحساب','الجلسات والمصادقة الثنائية',href='/admin/security') }}
       </div>
     </section>
     <section class="sd-group">

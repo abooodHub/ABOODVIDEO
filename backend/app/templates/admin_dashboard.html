@@ -121,6 +121,7 @@
       <dl class="dash-resource-list">
         <div><dt>المعالج <small>CPU</small></dt><dd><strong id="dashCpu" dir="ltr">—</strong><meter id="dashCpuMeter" min="0" max="100" hidden aria-label="استخدام المعالج"></meter></dd></div>
         <div><dt>الذاكرة <small>RAM</small></dt><dd><strong id="dashMemory" dir="ltr">—</strong><meter id="dashMemoryMeter" min="0" max="100" hidden aria-label="استخدام الذاكرة"></meter></dd></div>
+        <div><dt>ضغط إدخال وإخراج القرص <small>PSI · 60s</small></dt><dd><strong id="dashIo" dir="ltr">—</strong><meter id="dashIoMeter" min="0" max="100" hidden aria-label="ضغط إدخال وإخراج القرص خلال دقيقة"></meter><span class="dash-resource-note">قراءة على مستوى النظام عند توفرها</span></dd></div>
         <div><dt>كرت الشاشة <small>GPU</small></dt><dd><strong id="dashGpu">—</strong><span id="dashGpuNote" class="dash-resource-note"></span></dd></div>
       </dl>
     </section>
@@ -128,5 +129,5 @@
   </div>
 </div>
 {% endblock %}
-{% block extra_js %}<script src="/static/js/admin_dashboard.js?v=slate9"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_dashboard.js?v=io1"></script>{% endblock %}
 

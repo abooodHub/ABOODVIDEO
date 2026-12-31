@@ -1,5 +1,6 @@
 """Read-only checks of managed local HLS playlists and their segment files."""
 import re
+import math
 from pathlib import Path
 from uuid import UUID
 
@@ -7,6 +8,28 @@ from app.core.config import settings
 from app.services.quality_settings import QUALITY_ORDER
 
 SEGMENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:ts|m4s|mp4|aac|m4a)", re.I)
+
+
+def valid_vod_sequence(lines):
+    """Check EXTINF/segment pairing and finite positive durations for a VOD."""
+    waiting, seen = False, set()
+    for line in lines[1:]:
+        if line.startswith("#EXTINF:"):
+            if waiting:
+                return False
+            try:
+                duration = float(line.split(":", 1)[1].split(",", 1)[0])
+            except ValueError:
+                return False
+            if not math.isfinite(duration) or duration <= 0:
+                return False
+            waiting = True
+        elif not line.startswith("#"):
+            if not waiting or line in seen:
+                return False
+            seen.add(line)
+            waiting = False
+    return bool(seen) and not waiting
 
 
 def inspect_quality(video_id, generation_id, quality, playlist, *, deep=False):
@@ -29,6 +52,8 @@ def inspect_quality(video_id, generation_id, quality, playlist, *, deep=False):
         lines = [line.strip() for line in index.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
         if not lines or lines[0] != "#EXTM3U" or "#EXT-X-ENDLIST" not in lines:
             return {"status": "invalid", "reason": "incomplete_playlist"}
+        if deep and not valid_vod_sequence(lines):
+            return {"status": "invalid", "reason": "invalid_segment_sequence"}
         segments = [line for line in lines if not line.startswith("#")]
         if not segments or len(segments) > settings.MAX_SEGMENTS:
             return {"status": "invalid", "reason": "segment_count"}
@@ -71,6 +96,8 @@ def inspect_quality(video_id, generation_id, quality, playlist, *, deep=False):
             if segment.suffix.lower() == ".ts":
                 with segment.open("rb") as stream:
                     header = stream.read(377)
+                if deep and not header.startswith(b"ID3") and segment.stat().st_size % 188:
+                    return {"status": "invalid", "reason": "segment_invalid"}
                 if not header.startswith(b"ID3") and (
                     not header or header[0] != 0x47 or
                     (len(header) >= 189 and header[188] != 0x47)):
@@ -85,7 +112,7 @@ def inspect_quality(video_id, generation_id, quality, playlist, *, deep=False):
         return {"status": "unknown", "reason": "read_error"}
 
 
-def inspect_subtitle(video_id, source, webvtt, format, playable):
+def inspect_subtitle(video_id, source, webvtt, format, playable, *, deep=False):
     """Check managed subtitle files without returning their contents or paths."""
     try:
         base = Path(settings.STORAGE_BASE_PATH).resolve()
@@ -107,6 +134,14 @@ def inspect_subtitle(video_id, source, webvtt, format, playable):
                 with path.open("rb") as stream:
                     if not stream.read(16).lstrip(b"\xef\xbb\xbf").startswith(b"WEBVTT"):
                         return {"status": "invalid", "reason": "subtitle_invalid"}
+            if deep and kind == "source" and format.lower() in ("ass", "ssa"):
+                from app.services.subtitle_repair import validate_ass
+                if path.stat().st_size > 10 * 1024 * 1024:
+                    return {"status": "unknown", "reason": "subtitle_too_large"}
+                try:
+                    validate_ass(path.read_bytes())
+                except (ValueError, UnicodeError):
+                    return {"status": "invalid", "reason": "subtitle_invalid"}
         return {"status": "ok"}
     except (OSError, ValueError, AttributeError):
         return {"status": "unknown", "reason": "read_error"}
@@ -149,7 +184,7 @@ async def scan_page(db, after=None, limit=10, user=None, *, deep=False):
             elif kind == "quality":
                 result = inspect_quality(video.id, video.active_generation_id, row.quality_label, row.playlist_path, deep=deep)
             else:
-                result = inspect_subtitle(video.id, row.source_path, row.webvtt_path, row.format, row.is_playable)
+                result = inspect_subtitle(video.id, row.source_path, row.webvtt_path, row.format, row.is_playable, deep=deep)
             counts[result["status"]] += 1
             if result["status"] != "ok":
                 label = row.quality_label if kind == "quality" else row.language_code

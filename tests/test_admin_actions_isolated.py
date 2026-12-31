@@ -6,15 +6,19 @@ from app.security.hashing import hash_password
 @pytest.fixture(scope="module")
 def portal():
     import sys,socket
-    t=subprocess.Popen([sys.executable,"-m","uvicorn","app.main:app","--port","18429","--log-level","error"])
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    t=subprocess.Popen([sys.executable,"-m","uvicorn","app.main:app","--host","127.0.0.1","--port",str(port),"--log-level","error"])
     try:
         for _ in range(150):
             if t.poll() is not None: pytest.fail("server exited")
             with socket.socket() as sock:
-                if sock.connect_ex(("127.0.0.1",18429))==0: break
+                if sock.connect_ex(("127.0.0.1",port))==0: break
             time.sleep(.1)
+        else: pytest.fail("Test server did not start")
         assert t.poll() is None
-        yield "http://127.0.0.1:18429"
+        yield f"http://127.0.0.1:{port}"
     finally:
         t.terminate()
         t.wait(8)

@@ -17,8 +17,7 @@
     {% for label, icon, entries, pages in [
       ('الإنتاج والمعالجة','processing',[('/admin/upload','الرفع والاستيراد','upload',['upload']),('/admin/processing','مركز التحويل','processing',['processing']),('/admin/processing/encoder','الإنكودر','settings',['encoder'])],['upload','processing','encoder']),
       ('تجربة المشاهدة','play',[('/admin/settings#player','مركز المشغل','play',[],'player'),('/admin/settings#banner','البنرات','video',[],'banner'),('/admin/settings#playback','سياسات التشغيل','shield',[],'playback')],[]),
-      ('المراقبة والتخزين','clock',[('/admin/analytics','تحليلات المشاهدة','clock',['analytics','system']),('/admin/storage','التخزين والنسخ الاحتياطي','storage',['storage']),('/admin/repair','مركز الإصلاح','shield',['repair'])],['analytics','system','storage','repair']),
-      ('إدارة النظام','settings',[('/admin/settings','الإعدادات والأدوات','settings',['settings']),('/admin/users','المستخدمون','home',['users']),('/admin/api-keys','مفاتيح API','key',['api-keys']),('/admin/security','الأمان','shield',['security']),('/admin/audit','سجل التدقيق','clock',['audit'])],['settings','users','api-keys','security','audit'])
+      ('المراقبة والتخزين','clock',[('/admin/analytics','تحليلات المشاهدة','clock',['analytics','system']),('/admin/storage','التخزين والنسخ الاحتياطي','storage',['storage']),('/admin/repair','مركز الإصلاح','shield',['repair'])],['analytics','system','storage','repair'])
     ] %}
       <details class="console-nav-group" {% if p in pages %}open{% endif %}>
         <summary><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons.svg#{{ icon }}"/></svg><span>{{ _(label) }}</span><i aria-hidden="true"></i></summary>
@@ -31,6 +30,15 @@
         </div>
       </details>
     {% endfor %}
+    {% from 'system_navigation_data.html' import system_sections %}
+    <details class="console-nav-group" {% if p in ['settings','users','api-keys','security','audit'] %}open{% endif %}>
+      <summary><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons.svg#settings"/></svg><span>{{ _('إدارة النظام') }}</span><i aria-hidden="true"></i></summary>
+      <div class="console-nav-links">
+        {% for key, href, icon, label, description in system_sections %}
+          {{ link(href, label, icon, [key]) }}
+        {% endfor %}
+      </div>
+    </details>
   </nav>
   <footer class="sidebar-footer console-sidebar-footer">
     <div class="sidebar-user" id="sidebarUserRow">

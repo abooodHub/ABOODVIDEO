@@ -479,7 +479,6 @@
 
 /* Settings navigation and overview */
 body.abv-interface[data-page="settings"] .settings-layout{display:block;width:100%}
-body.abv-interface[data-page="settings"] .settings-layout:has(#tab-overview.is-active) .management-settings-index{display:none!important}
 body.abv-interface[data-page="settings"] .management-settings-index{
  display:flex;flex-wrap:wrap;gap:6px;align-items:center;
  padding:8px;border:1px solid #304359;border-radius:13px;background:#132131;
@@ -494,7 +493,6 @@ body.abv-interface[data-page="settings"] .management-settings-index .settings-ta
 body.abv-interface[data-page="settings"] .management-settings-index .settings-tab-btn.is-active{
  background:#163c39;color:#83eed5;box-shadow:inset 0 0 0 1px #34776b
 }
-body[data-page="settings"] .settings-layout:has(#tab-overview.is-active) .v3-mobile-section-picker{display:none!important}
 body.abv-interface[data-page="settings"] #tab-overview{
   background:none;border:0;padding:0;box-shadow:none;gap:22px
 }

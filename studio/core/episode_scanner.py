@@ -596,6 +596,7 @@ def scan_season_folder(
             "source_width": source_width,
             "source_height": source_height,
             "source_video_codec": media_probe.get("video_codec", ""),
+            "source_is_hdr": media_probe.get("is_hdr"),
             "source_video_profile": media_probe.get("video_profile", ""),
             "source_video_level": int(media_probe.get("video_level", 0) or 0),
             "source_pixel_format": media_probe.get("pixel_format", ""),

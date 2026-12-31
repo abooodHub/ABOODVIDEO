@@ -8,6 +8,7 @@ import signal
 import shutil
 import threading
 import subprocess
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, Optional
@@ -19,6 +20,7 @@ from sqlalchemy import select, and_, delete
 from app.core.config import settings
 from app.core.logging import logger
 from app.core.database import SyncSessionLocal
+from app.services.io_counters import IoSampler
 from app.models.video import Video, VideoStatus, VideoRendition, TranscodeJob, TranscodeJobStatus
 from app.services.transcoder import (
     TranscodeError,
@@ -107,12 +109,18 @@ class WorkerHeartbeat:
             self._thread.join(timeout=2)
 
     def _run(self) -> None:
+        io_sampler = IoSampler()
         while not self._stop_event.is_set():
             try:
                 now = time.time()
                 pipe = self.redis_conn.pipeline()
                 pipe.set(f"worker:heartbeat:{self.worker_id}", "alive", ex=15)
                 pipe.set(f"worker:last_seen:{self.worker_id}", str(now), ex=3600)
+                counters = io_sampler.sample(time.monotonic())
+                if counters is not None:
+                    pipe.set(f"worker:io:{self.worker_id}", json.dumps(counters), ex=15)
+                else:
+                    pipe.delete(f"worker:io:{self.worker_id}")
                 pipe.sadd("worker:registered_workers", self.worker_id)
                 pipe.execute()
             except Exception as e:

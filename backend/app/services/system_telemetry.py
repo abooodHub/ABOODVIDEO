@@ -6,10 +6,29 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from app.services.io_counters import IoSampler
 
 _lock = threading.Lock()
 _sample_at = 0.0
 _sample = {}
+_io_sampler = IoSampler()
+
+
+def parse_io_pressure(text: str) -> dict | None:
+    """Read Linux PSI percentages. Missing or malformed sensors stay unknown."""
+    result = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if not parts or parts[0] not in ("some", "full"):
+            continue
+        fields = dict(part.split("=", 1) for part in parts[1:] if "=" in part)
+        try:
+            values = {key: float(fields[key]) for key in ("avg10", "avg60", "avg300")}
+        except (KeyError, ValueError):
+            continue
+        if all(0 <= value <= 100 for value in values.values()):
+            result[parts[0]] = values
+    return result or None
 
 
 def _cpu_ticks():
@@ -23,7 +42,12 @@ def read_system_telemetry() -> dict:
     with _lock:
         if _sample and time.monotonic() - _sample_at < 10:
             return dict(_sample)
-        result = {"cpu_percent": None, "memory_percent": None, "gpus": None}
+        result = {"cpu_percent": None, "memory_percent": None, "gpus": None, "io_pressure": None,
+                  "container_io": _io_sampler.sample(time.monotonic())}
+        try:
+            result["io_pressure"] = parse_io_pressure(Path("/proc/pressure/io").read_text())
+        except OSError:
+            pass
         try:
             total1, idle1 = _cpu_ticks()
             time.sleep(0.12)

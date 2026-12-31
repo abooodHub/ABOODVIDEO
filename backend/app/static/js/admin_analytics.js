@@ -180,9 +180,9 @@ async function loadSeriesAnalytics() {
             body.replaceChildren();
             for (const item of data.items) {
                 const tr = document.createElement('tr');
-                const qualities = item.qualities.map(q => q.quality + ' · ' + formatNumber(q.count)).join(' / ') || '—';
+                const qualities = item.qualities.map(q => q.quality + ' · ' + formatNumber(q.count) + ' · ' + q.traffic_formatted).join(' / ') || '—';
                 for (const value of [item.name, formatNumber(item.views), formatNumber(item.visitors),
-                                     item.traffic_formatted, qualities]) {
+                                     item.traffic_formatted, item.stored_rendition_formatted, qualities]) {
                     const td = document.createElement('td');
                     td.textContent = value;
                     tr.append(td);
@@ -195,7 +195,7 @@ async function loadSeriesAnalytics() {
                 async function loadEpisodes() {
                     if (!detailRow) {
                         detailRow = document.createElement('tr');
-                        const cell = document.createElement('td'); cell.colSpan = 5; detailRow.append(cell); tr.after(detailRow);
+                        const cell = document.createElement('td'); cell.colSpan = 6; detailRow.append(cell); tr.after(detailRow);
                     }
                     const cell = detailRow.firstElementChild; cell.textContent = 'جارٍ تحميل الحلقات…';
                     try {
@@ -229,7 +229,7 @@ async function loadSeriesAnalytics() {
             }
             if (!data.items.length) {
                 const tr = document.createElement('tr'), td = document.createElement('td');
-                td.colSpan = 5; td.textContent = window.AVi18n.t('لا توجد بيانات للفترة المحددة.');
+                td.colSpan = 6; td.textContent = window.AVi18n.t('لا توجد بيانات للفترة المحددة.');
                 tr.append(td); body.append(tr);
             }
             const pages = Math.max(1, Math.ceil(data.total / data.limit));
@@ -240,7 +240,7 @@ async function loadSeriesAnalytics() {
             if (request === seriesRequest) {
                 body.replaceChildren();
                 const tr = document.createElement('tr'), td = document.createElement('td');
-                td.colSpan = 5; td.textContent = window.AVi18n.t('تعذر تحميل إحصائيات المسلسلات.');
+                td.colSpan = 6; td.textContent = window.AVi18n.t('تعذر تحميل إحصائيات المسلسلات.');
                 tr.append(td); body.append(tr);
             }
         }

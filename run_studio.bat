@@ -1,12 +1,18 @@
 @echo off
 setlocal enabledelayedexpansion
-title ABOODVIDEO Studio v1.0.0
+title ABOODVIDEO Studio
 
 echo ========================================================
-echo   ABOODVIDEO Studio v1.0.0 - Desktop Launcher
+echo   ABOODVIDEO Studio - Desktop Launcher
 echo ========================================================
 
 set "SCRIPT_DIR=%~dp0"
+set "PYTHON_ARGS="
+if exist "%SCRIPT_DIR%src\studio\__init__.py" (
+    set "PYTHONPATH=%SCRIPT_DIR%src;%SCRIPT_DIR%..\..\Platform;%PYTHONPATH%"
+) else (
+    set "PYTHONPATH=%SCRIPT_DIR%;%PYTHONPATH%"
+)
 set "REPO_VENV=%SCRIPT_DIR%.venv\Scripts\python.exe"
 
 if exist "%REPO_VENV%" (
@@ -21,7 +27,8 @@ if %ERRORLEVEL% equ 0 (
     py.exe -3.12 -c "import sys" >nul 2>&1
     if !ERRORLEVEL! equ 0 (
         echo [OK] Using Python 3.12 via py launcher
-        set "PYTHON_EXEC=py.exe -3.12"
+        set "PYTHON_EXEC=py.exe"
+        set "PYTHON_ARGS=-3.12"
         goto :RUN_STUDIO
     )
 )
@@ -48,7 +55,7 @@ pause
 exit /b 1
 
 :RUN_STUDIO
-"%PYTHON_EXEC%" -m studio.main %*
+"%PYTHON_EXEC%" %PYTHON_ARGS% -m studio.main %*
 if %ERRORLEVEL% neq 0 (
     echo.
     echo [ERROR] ABOODVIDEO Studio exited with error code %ERRORLEVEL%.

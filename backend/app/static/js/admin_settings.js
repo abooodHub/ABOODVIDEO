@@ -323,25 +323,40 @@ function getEmbedFormState() {
     // --- Embed Settings Loader ---
 
 async function loadEmbedSettings() {
+        const fields = [allowedDomainsInput, embedOnlyModeCb, embedRedirectUrlInput,
+            embedDefaultColorInput, embedDefaultColorPicker, embedDefaultWatermarkInput,
+            embedDefaultSkipInput, embedDefaultOutroInput, embedBannerEnabledCb,
+            embedBannerTitleInput, embedBannerLinkInput, embedBannerTextInput].filter(Boolean);
+        const read = el => el.type === 'checkbox' ? el.checked : el.value;
+        const before = new Map(fields.map(el => [el, read(el)]));
+        function apply(el, value, related = []) {
+            if (!el || read(el) !== before.get(el) ||
+                related.some(other => other && read(other) !== before.get(other))) return;
+            if (el.type === 'checkbox') el.checked = value;
+            else el.value = value;
+        }
         try {
             const res = await fetch('/api/v1/admin/embed-settings', { credentials: 'include', cache: 'no-store' });
             if (!res.ok) throw new Error(`Embed settings HTTP ${res.status}`);
             const data = await res.json();
 
-            if (allowedDomainsInput) allowedDomainsInput.value = data.allowed_domains_raw || '';
-            if (embedOnlyModeCb) embedOnlyModeCb.checked = Boolean(data.embed_only_mode);
-            if (embedRedirectUrlInput) embedRedirectUrlInput.value = data.external_redirect_url || '';
-            if (embedDefaultColorInput) embedDefaultColorInput.value = data.default_color || '#00d2be';
-            if (embedDefaultColorPicker) embedDefaultColorPicker.value = data.default_color || '#00d2be';
-            if (embedDefaultWatermarkInput) embedDefaultWatermarkInput.value = data.default_watermark || 'ABOODVIDEO';
-            if (embedDefaultSkipInput) embedDefaultSkipInput.value = data.default_skip_intro !== undefined ? data.default_skip_intro : 85;
-            if (embedDefaultOutroInput) embedDefaultOutroInput.value = data.default_skip_outro ?? 0;
+            apply(allowedDomainsInput, data.allowed_domains_raw || '');
+            apply(embedOnlyModeCb, Boolean(data.embed_only_mode));
+            apply(embedRedirectUrlInput, data.external_redirect_url || '');
+            const colorUnchanged = [embedDefaultColorInput, embedDefaultColorPicker].every(el => !el || read(el) === before.get(el));
+            if (colorUnchanged) {
+                apply(embedDefaultColorInput, data.default_color || '#00d2be');
+                apply(embedDefaultColorPicker, data.default_color || '#00d2be');
+            }
+            apply(embedDefaultWatermarkInput, data.default_watermark || 'ABOODVIDEO');
+            apply(embedDefaultSkipInput, data.default_skip_intro !== undefined ? data.default_skip_intro : 85);
+            apply(embedDefaultOutroInput, data.default_skip_outro ?? 0);
 
             const pb = data.pause_banner || {};
-            if (embedBannerEnabledCb) embedBannerEnabledCb.checked = Boolean(pb.enabled);
-            if (embedBannerTitleInput) embedBannerTitleInput.value = pb.title || window.AVi18n.t('تابعنا على قنواتنا الرسمية');
-            if (embedBannerLinkInput) embedBannerLinkInput.value = pb.link || '';
-            if (embedBannerTextInput) embedBannerTextInput.value = pb.text || window.AVi18n.t('انضم إلينا لمتابعة جميع الحلقات والإصدارات الجديدة بجودة 4K');
+            apply(embedBannerEnabledCb, Boolean(pb.enabled));
+            apply(embedBannerTitleInput, pb.title || window.AVi18n.t('تابعنا على قنواتنا الرسمية'));
+            apply(embedBannerLinkInput, pb.link || '');
+            apply(embedBannerTextInput, pb.text || window.AVi18n.t('انضم إلينا لمتابعة جميع الحلقات والإصدارات الجديدة بجودة 4K'));
 
             initialEmbedState = {
                 allowed_domains_raw: data.allowed_domains_raw || '',

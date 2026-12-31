@@ -8,6 +8,7 @@ from app.models.user import User
 from app.security.auth import require_owner_or_admin
 from app.security.csrf import check_csrf_protection
 from app.services.upload_service import UploadService
+from app.services.upload_admission import upload_admission
 from app.schemas.upload import (
     InitiateUploadRequest,
     InitiateUploadResponse,
@@ -29,6 +30,7 @@ async def initiate_upload(
     response: Response,
     current_user: User = Depends(require_owner_or_admin),
     db: AsyncSession = Depends(get_db),
+    _admission: None = Depends(upload_admission),
 ):
     """Initiate a resumable upload session with disk reservation (Owner/Admin only)."""
     session = await UploadService.initiate_upload(

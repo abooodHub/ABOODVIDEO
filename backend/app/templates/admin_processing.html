@@ -123,6 +123,11 @@
     <section class="live-panel">
       <h2>أداء الخادم <span id="server-live"></span></h2>
       <div id="server-metrics"></div>
+      <p id="api-io-metrics" role="status">قراءة القرص غير متاحة</p>
+    </section>
+    <section class="live-panel">
+      <h2>استهلاك القرص حسب عامل التحويل</h2>
+      <div id="worker-io-metrics" role="status">قراءة القرص غير متاحة</div>
     </section>
   </div>
   
@@ -149,4 +154,4 @@
 </div><!-- /page-wrapper -->
 {% endblock %}
 
-{% block extra_js %}<script src="/static/js/admin_processing.js?v=v3-live1"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_processing.js?v=io2"></script>{% endblock %}

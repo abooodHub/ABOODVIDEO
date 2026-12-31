@@ -8,6 +8,8 @@ import tarfile
 import time
 import uuid
 import httpx
+from email.utils import parsedate_to_datetime
+from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Callable
@@ -16,8 +18,26 @@ from studio.core.upload_retry import TemporaryUploadError
 from studio.core.package_cleaner import cleanup_final_package_intermediates, build_final_package_inventory
 
 
-def _wait_upload_retry(attempt: int, cancel_event=None) -> None:
-    delay = min(15.0, 1.0 * (2 ** attempt))
+def _retry_after_seconds(response) -> float | None:
+    value = response.headers.get("Retry-After")
+    if not value:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            seconds = (parsedate_to_datetime(value) - datetime.now(timezone.utc)).total_seconds()
+        except (ValueError, TypeError, OverflowError):
+            return None
+    if not 0 <= seconds < float("inf"):
+        return None
+    return seconds
+
+
+def _wait_upload_retry(attempt: int, cancel_event=None, retry_after=None) -> None:
+    if retry_after is not None and retry_after > 120:
+        raise TemporaryUploadError("طلب الخادم تأجيل الرفع. جلسة الرفع محفوظة للاستئناف.")
+    delay = max(min(15.0, 1.0 * (2 ** attempt)), retry_after or 0)
     if cancel_event is not None:
         if cancel_event.wait(delay):
             raise RuntimeError("تم إلغاء الرفع؛ جلسة الخادم محفوظة للاستئناف.")
@@ -31,6 +51,7 @@ def _upload_archive_chunk(client, url, status_url, headers, offset, chunk, cance
     transient = {408, 409, 429, 500, 502, 503, 504, 520, 522, 524}
     last_error = None
     for attempt in range(6):
+        retry_after = None
         if cancel_event and cancel_event.is_set():
             raise RuntimeError("تم إلغاء الرفع؛ جلسة الخادم محفوظة للاستئناف.")
         try:
@@ -43,24 +64,33 @@ def _upload_archive_chunk(client, url, status_url, headers, offset, chunk, cance
             if response.status_code not in transient:
                 raise RuntimeError(f"فشل رفع كتلة الأرشيف ({response.status_code}).")
             last_error = f"HTTP {response.status_code}"
+            retry_after = _retry_after_seconds(response)
         except httpx.TransportError as exc:
             last_error = type(exc).__name__
-        try:
-            probe = client.get(status_url, headers=headers)
-            if probe.status_code == 200:
-                acknowledged = int(probe.json().get("offset", -1))
-                if acknowledged == end:
-                    return acknowledged
-                if acknowledged != offset:
-                    raise RuntimeError("موضع استئناف الأرشيف لا يطابق الكتلة الحالية.")
-            elif probe.status_code not in transient:
-                raise RuntimeError(f"تعذر التحقق من موضع الأرشيف ({probe.status_code}).")
-            else:
+        # Never resend while the acknowledgement is unknown. A lost response
+        # may have committed the chunk even if the status endpoint is offline.
+        for probe_attempt in range(6):
+            try:
+                probe = client.get(status_url, headers=headers)
+                if probe.status_code == 200:
+                    acknowledged = int(probe.json().get("offset", -1))
+                    if acknowledged == end:
+                        return acknowledged
+                    if acknowledged != offset:
+                        raise RuntimeError("موضع استئناف الأرشيف لا يطابق الكتلة الحالية.")
+                    break
+                if probe.status_code not in transient:
+                    raise RuntimeError(f"تعذر التحقق من موضع الأرشيف ({probe.status_code}).")
                 last_error = f"HTTP {probe.status_code}"
-        except httpx.TransportError as exc:
-            last_error = type(exc).__name__
+                retry_after = max(retry_after or 0, _retry_after_seconds(probe) or 0)
+            except httpx.TransportError as exc:
+                last_error = type(exc).__name__
+            if probe_attempt < 5:
+                _wait_upload_retry(probe_attempt, cancel_event, retry_after)
+        else:
+            raise TemporaryUploadError(f"انقطع رفع الأرشيف عند {offset} بايت بعد محاولات الاستئناف: {last_error}")
         if attempt < 5:
-            _wait_upload_retry(attempt, cancel_event)
+            _wait_upload_retry(attempt, cancel_event, retry_after)
     raise TemporaryUploadError(f"انقطع رفع الأرشيف عند {offset} بايت بعد محاولات الاستئناف: {last_error}")
 
 

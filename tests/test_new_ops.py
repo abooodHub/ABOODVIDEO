@@ -143,7 +143,7 @@ def test_operations_workspace_browser(portal, width):
         expect(page.locator("#work-bulk-status")).to_contain_text("تم تحديث الحلقات")
         expect(page.locator("#selected-count")).to_contain_text("0")
         page.goto(portal+"/admin/audit")
-        expect(page.get_by_role("heading", name="سجل التدقيق")).to_be_visible()
+        expect(page.get_by_role("heading", name="سجل العمليات")).to_be_visible()
         page.goto(portal+"/admin/storage")
         expect(page.get_by_role("heading", name="توقع امتلاء القرص")).to_be_visible()
         page.goto(portal+"/admin/processing")

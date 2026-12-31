@@ -32,6 +32,7 @@ from app.services.direct_import import (
     DirectImportError,
     _relative_path,
     extract_and_verify,
+    hls_video_codec,
     inspect_package,
     publish_import,
     validate_share_id,
@@ -390,10 +391,10 @@ async def _register_archive(
                     id=uuid.uuid4(), video_id=video_id, quality_label=label,
                     resolution_width=int(variant["width"]), resolution_height=height,
                     is_vip_only=False,
-                    video_codec="h264" if "avc1" in variant.get("codecs", "").lower() else "unknown",
+                    video_codec=hls_video_codec(variant.get("codecs", "")),
                     audio_codec="aac" if "mp4a" in variant.get("codecs", "").lower() else None,
                     video_bitrate=int(variant["bandwidth"]), playlist_path=full_playlist,
-                    size_bytes=inspection.size_bytes, is_ready=True,
+                    size_bytes=variant["size_bytes"], is_ready=True,
                 ))
         else:
             db.add(VideoRendition(

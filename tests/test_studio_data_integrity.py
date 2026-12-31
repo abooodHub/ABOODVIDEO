@@ -278,7 +278,7 @@ def test_queued_preset_snapshot_is_immutable_profile_and_has_size_breakdown():
     snapshot = _job_preset_snapshot(episode, "balanced", False)
     assert snapshot["preset_name"] == "balanced"
     assert snapshot["nvenc_preset"] == "p5"
-    assert snapshot["video_bitrate_bps_per_rendition"]["1080p"] == 4_500_000
+    assert snapshot["video_bitrate_bps_per_rendition"]["1080p"] == 3_600_000
     assert snapshot["selected_qualities"] == ["2160p", "1080p", "720p", "480p"]
     assert snapshot["four_k_video_mode"] == "COPY"
     assert snapshot["expected_output_is_estimate"] is True

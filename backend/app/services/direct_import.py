@@ -252,6 +252,16 @@ def _resolve_playlist_ref(uri: str, parent: PurePosixPath) -> str:
     return str(path)
 
 
+def hls_video_codec(codecs: str) -> str:
+    """Return the codec family advertised by an HLS variant."""
+    families = {part.strip().lower().split(".", 1)[0] for part in (codecs or "").split(",")}
+    if families & {"avc1", "avc3"}:
+        return "h264"
+    if families & {"hvc1", "hev1"}:
+        return "hevc"
+    return "unknown"
+
+
 def inspect_hls(root: Path, manifest: dict[str, Any], records: dict[str, dict[str, Any]]) -> ImportInspection:
     entry = str(_relative_path(manifest["entrypoint"]))
     if not entry.lower().endswith(".m3u8"):
@@ -265,6 +275,7 @@ def inspect_hls(root: Path, manifest: dict[str, Any], records: dict[str, dict[st
     total_segments = 0
     queue = [rel for rel in refs if rel.lower().endswith(".m3u8")]
     seen_playlists = {entry}
+    playlist_refs: dict[str, list[str]] = {}
     while queue:
         rel = queue.pop(0)
         if rel in seen_playlists:
@@ -276,6 +287,7 @@ def inspect_hls(root: Path, manifest: dict[str, Any], records: dict[str, dict[st
         if "#EXTM3U" not in playlist_text[:100]:
             raise DirectImportError("invalid HLS playlist")
         child_refs, child_variants, duration, segments = _playlist_refs_and_variants(playlist_text, PurePosixPath(rel).parent)
+        playlist_refs[rel] = child_refs
         all_refs.update(child_refs)
         queue.extend(ref for ref in child_refs if ref.lower().endswith(".m3u8"))
         if child_variants:
@@ -298,9 +310,24 @@ def inspect_hls(root: Path, manifest: dict[str, Any], records: dict[str, dict[st
         raise DirectImportError("HLS package contains unreferenced media assets")
     size = sum(r["size"] for r in records.values())
     aggregate = hashlib.sha256("".join(f"{p}:{records[p]['sha256']}\n" for p in sorted(records)).encode()).hexdigest()
+    # Assign shared assets once, including master-playlist overhead. This keeps
+    # the sum of rendition sizes equal to the actual imported package size.
+    assigned = {entry}
+    for variant in variants:
+        stack = [variant["playlist"]]
+        amount = 0
+        while stack:
+            rel = stack.pop()
+            if rel in assigned:
+                continue
+            assigned.add(rel)
+            amount += records[rel]["size"]
+            stack.extend(playlist_refs.get(rel, ()))
+        variant["size_bytes"] = amount
+    variants[0]["size_bytes"] += size - sum(v["size_bytes"] for v in variants)
     first = variants[0]
     codec = first.get("codecs", "")
-    return ImportInspection("hls", manifest["title"].strip(), entry, size, aggregate, total_duration, first["width"], first["height"], "h264" if "avc1" in codec.lower() else "unknown", "aac" if "mp4a" in codec.lower() else None, tuple(variants))
+    return ImportInspection("hls", manifest["title"].strip(), entry, size, aggregate, total_duration, first["width"], first["height"], hls_video_codec(codec), "aac" if "mp4a" in codec.lower() else None, tuple(variants))
 
 
 def inspect_mp4(root: Path, manifest: dict[str, Any], records: dict[str, dict[str, Any]]) -> ImportInspection:

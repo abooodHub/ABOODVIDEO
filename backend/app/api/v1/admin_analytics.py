@@ -175,19 +175,32 @@ async def series_analytics(
         total = await db.scalar(select(func.count()).select_from(totals)) or 0
     keys = [r.series_key for r in rows]
     qualities = {}
+    storage = {}
     if keys:
         qrows = (await db.execute(
-            select(b.c.series_key, b.c.quality, func.count(b.c.session_id).label("n"))
+            select(b.c.series_key, b.c.quality, func.count(b.c.session_id).label("n"),
+                   func.coalesce(func.sum(b.c.bytes_served), 0).label("traffic"))
             .where(b.c.series_key.in_(keys), b.c.quality.is_not(None), b.c.quality != "")
             .group_by(b.c.series_key, b.c.quality)
             .order_by(func.count(b.c.session_id).desc(), b.c.quality)
         )).all()
-        for key_value, quality, count in qrows:
-            qualities.setdefault(key_value, []).append({"quality": quality, "count": count})
+        for key_value, quality, count, traffic in qrows:
+            qualities.setdefault(key_value, []).append({"quality": quality, "count": count,
+                "traffic_bytes": int(traffic), "traffic_formatted": _format_bytes(traffic)})
+        # Storage is current ready-rendition metadata for the whole series, independent of the period.
+        stored = (select(key.label("series_key"), func.coalesce(func.sum(VideoRendition.size_bytes), 0).label("bytes"))
+                  .select_from(Video).join(VideoRendition, VideoRendition.video_id == Video.id)
+                  .where(Video.trashed_at.is_(None), VideoRendition.is_ready.is_(True), key.in_(keys))
+                  .group_by(key))
+        if scope is not None:
+            stored = stored.where(Video.user_id == scope)
+        storage = {r.series_key: int(r.bytes) for r in (await db.execute(stored)).all()}
     return {"page": page, "limit": limit, "total": total, "items": [
         {"key": r.series_key, "name": r.series_name, "views": int(r.views or 0),
          "visitors": int(r.visitors or 0), "traffic_bytes": int(r.traffic or 0),
          "traffic_formatted": _format_bytes(r.traffic),
+         "stored_rendition_bytes": storage.get(r.series_key, 0),
+         "stored_rendition_formatted": _format_bytes(storage.get(r.series_key, 0)),
          "qualities": qualities.get(r.series_key, [])} for r in rows
     ]}
 

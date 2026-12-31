@@ -37,7 +37,10 @@ def test_dynamic_system_labels_preserve_values():
 
 def test_all_template_literals_have_english_translations():
     files = list((PROJECT / 'backend/app/templates').glob('*.html'))
-    files.append(PROJECT / 'studio/web/templates/index_v3.html')
+    studio_template = PROJECT / 'studio/web/templates/index_v3.html'
+    if not studio_template.is_file():
+        studio_template = PROJECT.parent / 'Programs/Studio/src/studio/web/templates/index_v3.html'
+    files.append(studio_template)
     missing = {message for path in files
                for message in TemplateLiterals(path.read_text(encoding='utf-8-sig').replace('\r\n', '\n')).messages
                if message not in catalog()}

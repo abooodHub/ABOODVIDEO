@@ -524,14 +524,16 @@ async def test_f15_legitimate_titles_visible_test_flag_hidden(db_session,test_us
 def test_f14_analytics_renders_injected_data_as_text():
     sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
     script=Path("backend/app/static/js/admin_analytics.js").read_text(encoding="utf-8")
+    core=Path("backend/app/static/js/admin_analytics_core.js").read_text(encoding="utf-8")
     attack='<img src=x onerror="window.__injected=true"><b>payload</b>'
     payload={"kpis":{},"quality_distribution":[{"quality":attack,"percentage":100,"count":1}],"referrer_domains":[{"domain":attack,"views":1,"percentage":100}],"top_videos":[{"title":attack,"series_name":attack,"views":1,"visitors":1,"top_quality":attack,"bandwidth_formatted":"1 B","embed_url":'https://example.test/\" data-injected=\"yes'}]}
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True);page=browser.new_page()
         def route(r):
-            if r.request.url.endswith("/analytics.js"):r.fulfill(content_type="text/javascript",body=script)
+            if r.request.url.endswith("/core.js"):r.fulfill(content_type="text/javascript",body=core)
+            elif r.request.url.endswith("/analytics.js"):r.fulfill(content_type="text/javascript",body=script)
             elif "/api/" in r.request.url:r.fulfill(content_type="application/json",body=json.dumps(payload if "/overview" in r.request.url else {}))
-            else:r.fulfill(content_type="text/html",body='<div id="kpi-views"></div><div id="kpi-visitors"></div><div id="kpi-bandwidth"></div><div id="kpi-top-quality"></div><div id="quality-bars-container"></div><div id="referrers-container"></div><table><tbody id="analytics-videos-tbody"></tbody></table><script src="/analytics.js"></script>')
+            else:r.fulfill(content_type="text/html",body='<div id="kpi-views"></div><div id="kpi-visitors"></div><div id="kpi-bandwidth"></div><div id="kpi-top-quality"></div><div id="quality-bars-container"></div><div id="referrers-container"></div><table><tbody id="analytics-videos-tbody"></tbody></table><script src="/core.js"></script><script src="/analytics.js"></script>')
         page.route("**/*",route);page.goto("http://isolated.test/")
         page.wait_for_selector("#analytics-videos-tbody tr")
         assert attack in page.locator("#analytics-videos-tbody").inner_text()

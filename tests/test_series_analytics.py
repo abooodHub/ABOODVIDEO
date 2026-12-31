@@ -8,7 +8,7 @@ from fastapi import Response
 from app.api.v1.admin_analytics import series_analytics
 from app.models.series import Series
 from app.models.user import User, UserRole
-from app.models.video import Video, PlaybackSession, VideoStatus
+from app.models.video import Video, PlaybackSession, VideoStatus, VideoRendition
 
 
 @pytest.mark.asyncio
@@ -27,6 +27,9 @@ async def test_series_totals_scoped_and_paginated(db_session, test_user):
               for owner, sid in [(test_user.id, series.id), (other.id, other_series.id)]]
     db_session.add_all(videos)
     await db_session.flush()
+    db_session.add_all([VideoRendition(video_id=v.id, quality_label="720p",
+        resolution_width=1280, resolution_height=720, size_bytes=size, is_ready=True)
+        for v, size in zip(videos, [123456, 987654])])
     now = datetime.now(timezone.utc)
     for video, age, quality, complete in [(videos[0], 1, "1080p", True),
                                            (videos[0], 2, "720p", False),
@@ -42,6 +45,8 @@ async def test_series_totals_scoped_and_paginated(db_session, test_user):
     item, = result["items"]
     assert (item["name"], item["views"], item["visitors"], item["traffic_bytes"]) == ("Series A", 1, 2, 2048)
     assert {q["quality"] for q in item["qualities"]} == {"1080p", "720p"}
+    assert item["stored_rendition_bytes"] == 123456
+    assert all(q["traffic_bytes"] == 1024 for q in item["qualities"])
     empty = await series_analytics(Response(), 30, 2, 15, "views", db_session, test_user)
     assert empty["items"] == []
     filtered = await series_analytics(Response(), 30, 1, 15, "traffic", db_session, test_user,

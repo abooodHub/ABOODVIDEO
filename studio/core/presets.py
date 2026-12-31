@@ -13,9 +13,9 @@ RATE_PROFILES: Dict[str, Dict[str, Dict[str, int]]] = {
     },
     "balanced": {
         "2160p": {"video_bitrate_bps": 16_000_000, "audio_bitrate_bps": 192_000},
-        "1080p": {"video_bitrate_bps": 4_500_000, "audio_bitrate_bps": 160_000},
+        "1080p": {"video_bitrate_bps": 3_600_000, "audio_bitrate_bps": 160_000},
         "720p": {"video_bitrate_bps": 2_500_000, "audio_bitrate_bps": 128_000},
-        "480p": {"video_bitrate_bps": 1_200_000, "audio_bitrate_bps": 128_000},
+        "480p": {"video_bitrate_bps": 800_000, "audio_bitrate_bps": 96_000},
         "360p": {"video_bitrate_bps": 700_000, "audio_bitrate_bps": 96_000},
     },
     "quality": {

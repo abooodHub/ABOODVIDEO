@@ -12,8 +12,13 @@
     const data=await r.json(), state=data.status?.state;
     status.textContent=(data.enabled?'نسخ يومي مفعّل':'النسخ المجدول متوقف')+' · الاحتفاظ '+data.keep_days+' أيام'+
       (state==='running'?' · جارٍ النسخ':state==='failed'?' · فشل آخر نسخ':state==='complete'?' · آخر نسخة مكتملة':' · بانتظار أول نسخة');
-    if(data.verification) status.textContent+=' · '+(data.verification.state==='passed'?'نجح اختبار الاستعادة':'فشل اختبار الاستعادة')+
-      ' · '+new Date(data.verification.checked_at).toLocaleString();
+    const verification=data.verification;
+    if(verification?.state==='passed' || verification?.state==='failed') {
+      status.textContent+=' · '+(verification.state==='passed'?'نجح اختبار الاستعادة':'فشل اختبار الاستعادة')+
+        ' · '+new Date(verification.checked_at).toLocaleString();
+      if(verification.stale) status.textContent+=' · الاختبار متأخر';
+      if(verification.state==='passed' && !verification.matches_latest) status.textContent+=' · الاختبار لا يخص أحدث نسخة';
+    } else if(data.files.length) status.textContent+=' · لم يتوفر اختبار استعادة صالح';
     button.disabled=state==='running';
     files.replaceChildren();
     for(const f of data.files) {

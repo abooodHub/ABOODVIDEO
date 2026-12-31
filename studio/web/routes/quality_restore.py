@@ -87,6 +87,17 @@ async def status():
     return runner.snapshot()
 
 
+@router.post("/resume")
+async def resume():
+    try:
+        await run_in_threadpool(runner.resume)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(502, "تعذر استئناف الاستعادة") from exc
+    return {"ok": True}
+
+
 @router.post("/stop")
 async def stop():
     runner.cancel.set()

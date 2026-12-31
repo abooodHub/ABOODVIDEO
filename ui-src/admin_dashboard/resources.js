@@ -17,12 +17,14 @@ async function loadSystemMetrics() {
       const data = await response.json();
       showMetric('dashCpu', 'dashCpuMeter', data.cpu_percent);
       showMetric('dashMemory', 'dashMemoryMeter', data.memory_percent);
+      showMetric('dashIo', 'dashIoMeter', data.io_pressure?.full?.avg60 ?? null);
       const gpus = Array.isArray(data.gpus) ? data.gpus : [];
       setText('dashGpu', gpus.length ? gpus.map(gpu => `${gpu.name} · ${gpu.utilization_percent}%`).join('، ') : window.AVi18n.t('القراءة غير متاحة'));
       setText('dashGpuNote', gpus.length ? '' : window.AVi18n.t('لم تصل قراءة من بيئة التشغيل'));
     } catch (_) {
       showMetric('dashCpu', 'dashCpuMeter', null);
       showMetric('dashMemory', 'dashMemoryMeter', null);
+      showMetric('dashIo', 'dashIoMeter', null);
       setText('dashGpu', window.AVi18n.t('القراءة غير متاحة'));
       setText('dashGpuNote', window.AVi18n.t('تعذر جلب قراءات الموارد'));
     }

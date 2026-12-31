@@ -25,16 +25,25 @@ class DiskSafetyPause(RuntimeError):
 
 
 def can_copy_2160p_video(probe_info: Dict[str, Any], subtitle_mode: str = "softsub") -> bool:
-    """Use H.264 source packets for 4K HLS only inside a browser-safe envelope."""
+    """Copy SDR 4K source packets within the supported HLS profiles."""
+    codec = str(probe_info.get("video_codec", "")).lower()
+    pixel_format = str(probe_info.get("pixel_format", "")).lower()
+    profile = str(probe_info.get("video_profile", "")).lower()
+    level = int(probe_info.get("video_level", 0) or 0)
+    fps = float(probe_info.get("fps", 0) or 0)
+    h264 = (codec == "h264" and pixel_format == "yuv420p"
+            and profile in {"high", "main", "baseline", "constrained baseline"}
+            and 0 < level <= 51)
+    hevc = (codec == "hevc" and (
+                (profile == "main" and pixel_format == "yuv420p")
+                or (profile == "main 10" and pixel_format == "yuv420p10le"))
+            and 0 < level <= 153 and probe_info.get("is_hdr") is False)
     return bool(
         subtitle_mode != "hardsub"
         and int(probe_info.get("width", 0) or 0) >= 3840
         and int(probe_info.get("height", 0) or 0) >= 2160
-        and str(probe_info.get("video_codec", "")).lower() == "h264"
-        and str(probe_info.get("pixel_format", "")).lower() == "yuv420p"
-        and str(probe_info.get("video_profile", "")).lower() in {"high", "main", "baseline", "constrained baseline"}
-        and 0 < int(probe_info.get("video_level", 0) or 0) <= 51
-        and 0 < float(probe_info.get("fps", 0) or 0) <= 30
+        and (h264 or hevc)
+        and 0 < fps <= 30
     )
 
 
@@ -230,9 +239,10 @@ def transcode_package_renditions(
         gop_size = max(1, int(fps * hls_segment_duration))
 
         copy_4k = q_key == "2160p" and can_copy_2160p_video(probe_info, subtitle_mode)
-        copy_native = video_codec == "h264" and (copy_4k or (
-            q_key != "2160p" and can_copy_native_h264_video(probe_info, target_w, target_h, subtitle_mode)
-        ))
+        copy_native = copy_4k or (
+            video_codec == "h264" and q_key != "2160p"
+            and can_copy_native_h264_video(probe_info, target_w, target_h, subtitle_mode)
+        )
         use_cuda_video_path = False
         copy_audio = bool(
             has_audio
@@ -551,7 +561,8 @@ def transcode_package_renditions(
                 "speed_multiplier": round(duration / rendition_elapsed, 4),
                 "source_resolution": f"{source_w}x{source_h}",
                 "output_resolution": f"{target_w}x{target_h}",
-                "codec": "hevc" if ("hevc" in actual_encoder or "265" in actual_encoder) else "h264",
+                "codec": (str(probe_info.get("video_codec", "h264")) if copy_native else
+                          ("hevc" if ("hevc" in actual_encoder or "265" in actual_encoder) else "h264")),
                 "subtitle_mode": "softsub",
                 "fps": round(fps * duration / rendition_elapsed, 1),
                 "encoder_used": rendition_encoder,
@@ -571,6 +582,8 @@ def transcode_package_renditions(
             rend_h = min(target_h, source_h)
             rend_w = int(round(rend_h * sar / 2.0) * 2)
 
+        if copy_native:
+            rend_w, rend_h = source_w, source_h
         encoded_rendition_results.append({
             "quality_label": q_key,
             "width": rend_w,

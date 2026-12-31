@@ -61,6 +61,7 @@ def _job_preset_snapshot(episode: Dict[str, Any], preset: Any, include_360p: boo
         "video_profile": episode.get("source_video_profile", ""),
         "video_level": episode.get("source_video_level", 0),
         "pixel_format": episode.get("source_pixel_format", ""), "fps": episode.get("source_fps", 0),
+        "is_hdr": episode.get("source_is_hdr"),
     }
     four_k_copy = can_copy_2160p_video(probe)
     allowed = selected_qualities(int(episode.get("source_width") or 0), int(episode.get("source_height") or 0), include_360p)

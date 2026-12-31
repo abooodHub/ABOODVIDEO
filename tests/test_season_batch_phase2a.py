@@ -370,8 +370,12 @@ def test_pause_and_resume(sample_season_dir: Path, temp_db: Path):
 # ==============================================================================
 def test_filename_rtl_rendering_fix():
     """Verify that filenames use explicit LTR isolation to prevent BiDi 'mkv.01' inversion."""
-    css_path = Path("studio/web/static/css/studio.css")
-    js_path = Path("studio/web/static/js/studio.js")
+    project = Path(__file__).resolve().parents[1]
+    studio_web = project / "studio/web"
+    if not studio_web.is_dir():
+        studio_web = project.parent / "Programs/Studio/src/studio/web"
+    css_path = studio_web / "static/css/studio.css"
+    js_path = studio_web / "static/js/studio.js"
 
     assert css_path.exists()
     assert js_path.exists()

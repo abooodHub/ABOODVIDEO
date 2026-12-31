@@ -13,6 +13,25 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+CANONICAL = (ROOT / 'src/studio').is_dir()
+PLATFORM = ROOT.parents[1] / 'Platform' if CANONICAL else ROOT
+STUDIO_PACKAGE = ROOT / 'src/studio' if CANONICAL else ROOT / 'studio'
+
+
+def source_path(relative):
+    """Resolve a release path in either the workspace or its assembled tree."""
+    relative = Path(relative)
+    if not CANONICAL:
+        return ROOT / relative
+    if relative.parts[0] == 'studio':
+        return STUDIO_PACKAGE.joinpath(*relative.parts[1:])
+    if relative.parts[0] in {'backend', 'nginx', 'shared', 'deploy'}:
+        return PLATFORM / relative
+    if relative.parts[0] == 'scripts' and not (ROOT / relative).is_file():
+        return PLATFORM / relative
+    if len(relative.parts) == 1 and not (ROOT / relative).is_file():
+        return PLATFORM / relative
+    return ROOT / relative
 
 
 def sha256(path):
@@ -34,7 +53,7 @@ def contains_user_payload(relative_path):
 
 
 def release_version():
-    tree = ast.parse((ROOT / 'studio/__init__.py').read_text(encoding='utf-8-sig'))
+    tree = ast.parse((STUDIO_PACKAGE / '__init__.py').read_text(encoding='utf-8-sig'))
     version = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
                    and any(isinstance(t, ast.Name) and t.id == '__version__' for t in n.targets))
     match = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:-rc(\d+))?', version)
@@ -56,20 +75,21 @@ def release_version():
 def source_manifest():
     files = []
     for folder in ['studio', 'backend', 'nginx', 'shared']:
-        for path in (ROOT / folder).rglob('*'):
-            relative = path.relative_to(ROOT)
+        source = source_path(folder)
+        for path in source.rglob('*'):
+            relative = Path(folder) / path.relative_to(source)
             if (not path.is_file() or any(part in {'__pycache__', '.pytest_cache', 'node_modules', 'data', 'fonts'} for part in relative.parts)
                     or (path.name not in {'Dockerfile', 'LICENSE', 'COPYRIGHT', 'NOTICE', 'COPYING.GPLv3'} and path.suffix not in {
                         '.py', '.js', '.css', '.html', '.txt', '.ini', '.sh', '.json', '.conf', '.template',
                         '.svg', '.wasm', '.woff', '.woff2', '.map', '.png', '.ico', '.patch', '.LICENSE', '.NOTICE'})):
                 continue
             files.append({'path': relative.as_posix(), 'sha256': sha256(path)})
-    for name in ['studio.spec', 'studio_version_info.txt', 'installer.iss', 'app.ico', 'docker-compose.yml',
+    for name in ['studio.spec', 'studio_version_info.txt', 'installer.iss', 'app.ico', 'run_studio.bat', 'docker-compose.yml',
                  'studio_platform.ico', 'scripts/build_studio_release.py', 'scripts/entrypoint.sh', 'scripts/setup_test_owner.py',
                  'LICENSE', 'THIRD_PARTY_NOTICES.md', 'requirements-studio.txt', 'requirements-build.txt',
                  'compose.public.yml', 'deploy/Caddyfile', 'scripts/install_platform.py',
                  'deploy/postgres/Dockerfile', 'deploy/redis/Dockerfile', 'deploy/https/Dockerfile']:
-        files.append({'path': name, 'sha256': sha256(ROOT / name)})
+        files.append({'path': name, 'sha256': sha256(source_path(name))})
     files.sort(key=lambda row: row['path'])
     digest = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     return {'files': files, 'sha256': digest}
@@ -98,7 +118,7 @@ def validate_payload(folder, version, numeric):
             assert path.name.casefold() not in {'config.json', 'secrets.dat', 'jobs.db', '.env', 'studio.lock'}
             assert not contains_user_payload(path.relative_to(folder))
     for relative in ['static/js/studio_v3.js', 'static/css/studio_v3.css', 'templates/index_v3.html']:
-        assert sha256(folder / '_internal/studio/web' / relative) == sha256(ROOT / 'studio/web' / relative)
+        assert sha256(folder / '_internal/studio/web' / relative) == sha256(STUDIO_PACKAGE / 'web' / relative)
     pe = pefile.PE(str(folder / 'ABOODVIDEO Studio.exe'))
     assert pe.FILE_HEADER.Machine == 0x8664, 'Expected x64 executable'
     info = pe.VS_FIXEDFILEINFO[0]
@@ -113,6 +133,8 @@ def validate_payload(folder, version, numeric):
 
 
 def main():
+    if CANONICAL:
+        raise SystemExit('Build from the assembled workspace using workspace.ps1 -Action BuildStudio.')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True, help='New, empty build directory')
     parser.add_argument('--ffmpeg-bin', type=Path, required=True)

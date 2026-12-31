@@ -171,17 +171,24 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
       for (const event of data.items) {
         const tr = document.createElement('tr');
         cell(tr, new Date(event.created_at).toLocaleString((document.documentElement.lang === 'en' ? 'en-US' : 'ar')));
-        cell(tr, event.action);
-        
-        cell(tr, event.target_type);
-        cell(tr, event.result);
+        const [description, group] = window.ABVAuditLabels.describe(event.action);
+        const actionCell = cell(tr, description);
+        actionCell.className = 'audit-action-name';
+        cell(tr, group);
+        cell(tr, event.actor_name || (event.actor_id ? 'حساب غير متاح' : 'غير مسجل'));
+        const [resultLabel, resultState] = window.ABVAuditLabels.result(event);
+        const resultCell = cell(tr, resultLabel);
+        const badge = document.createElement('span');
+        badge.className = 'audit-result-badge ' + resultState;
+        badge.textContent = resultLabel;
+        resultCell.replaceChildren(badge);
         const details = document.createElement('details');
         const summary = document.createElement('summary');
-        summary.textContent = 'المعرّفات';
+        summary.textContent = 'عرض التفاصيل';
         details.append(summary);
-        for (const [label, value] of [['الفاعل',event.actor_id],['الهدف',event.target_id],['الطلب',event.request_id]]) {
+        for (const [label, value] of [['نوع العنصر',window.ABVAuditLabels.target(event.target_type)],['رمز العملية',event.action],['معرّف المنفّذ',event.actor_id],['معرّف العنصر',event.target_id],['معرّف الطلب',event.request_id]]) {
           const line = document.createElement('div');
-          line.textContent = label + ' · ' + (value || '—');
+          line.textContent = label + ' · ' + (value || 'غير مسجل');
           details.append(line);
         }
         const more = cell(tr, '');
@@ -221,7 +228,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
     });
     form.addEventListener('submit', (event) => {
       event.preventDefault(); state.auditOffset = 0;
-      state.auditAction = $('audit-action').value.trim(); state.auditResult = $('audit-result').value;
+      state.auditAction = ($('audit-code')?.value.trim() || $('audit-action').value).trim(); state.auditResult = $('audit-result').value;
       loadAudit();
     });
     $('audit-prev').addEventListener('click', () => { state.auditOffset = Math.max(0, state.auditOffset - state.limit); loadAudit(); });

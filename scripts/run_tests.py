@@ -15,15 +15,15 @@ def test_environment():
     database = make_url(url)
     if (database.drivername != "postgresql+asyncpg"
             or database.host not in {"127.0.0.1", "localhost"}
-            or database.port not in {15432, 25432}
+            or database.port not in {15432, 25432, 35432}
             or database.database != "aboodvideo_test"):
-        raise ValueError("Use only an isolated loopback aboodvideo_test database on 15432 or 25432")
+        raise ValueError("Use only an isolated loopback aboodvideo_test database on 15432, 25432 or 35432")
     for name in ("QUEUE", "SESSION", "CACHE"):
         value = env.get(f"ABOODVIDEO_TEST_REDIS_{name}_URL", "")
         redis = make_url(value)
         if (redis.drivername != "redis" or redis.host not in {"127.0.0.1", "localhost"}
-                or redis.port not in {16379, 26379}):
-            raise ValueError("Use only isolated loopback Redis on 16379 or 26379")
+                or redis.port not in {16379, 26379, 36379}):
+            raise ValueError("Use only isolated loopback Redis on 16379, 26379 or 36379")
         env[f"REDIS_{name}_URL"] = value
     storage = Path(env.get("ABOODVIDEO_TEST_STORAGE_PATH", ROOT / "tests/test_storage")).resolve()
     env.update(

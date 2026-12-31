@@ -83,7 +83,7 @@
           <div class="form-actions"><button type="button" class="button secondary" id="restore-load">تحميل الأعمال</button><button type="button" class="button secondary" id="restore-folder">اختيار المجلد وفحصه</button></div>
           <div id="restore-groups"></div>
           <label><input type="checkbox" id="restore-confirm"> راجعت مطابقة الملفات للحلقات</label>
-          <div class="form-actions"><button type="button" class="button primary" id="restore-start" disabled>بدء أو استئناف الاستعادة</button><button type="button" class="button secondary" id="restore-stop" disabled>إيقاف مؤقت</button></div>
+          <div class="form-actions"><button type="button" class="button primary" id="restore-start" disabled>بدء الاستعادة</button><button type="button" class="button secondary" id="restore-resume" hidden>استئناف الدفعة المحفوظة</button><button type="button" class="button secondary" id="restore-stop" disabled>إيقاف مؤقت</button></div>
           <progress id="restore-progress" max="1" value="0"></progress>
           <p id="restore-status" role="status" aria-live="polite"></p>
         </article>
@@ -199,7 +199,7 @@
   <div class="modal" id="first-run-modal" aria-hidden="true"><div class="modal-card"><span class="modal-icon">⌂</span><p class="eyebrow">FIRST RUN</p><h2>اختر مجلد الإخراج الدائم</h2><p>سيحفظ Studio حزم HLS النهائية هنا. مجلد التطبيق المؤقت لن يُستخدم كوجهة نهائية.</p><button class="button primary wide" id="first-run-browse">اختيار المجلد</button></div></div>
   <div class="toast-stack" id="toasts" aria-live="polite"></div>
   <script src="/static/js/studio_v3.js?v=batch16" defer></script>
-  <script src="/static/js/quality_restore.js?v=1" defer></script>
+  <script src="/static/js/quality_restore.js?v=3" defer></script>
 </body>
 </html>
 

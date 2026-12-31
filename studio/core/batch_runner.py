@@ -1811,15 +1811,20 @@ class BatchRunner:
     def _configured_worker_loop(self, pipelined=False):
         from studio.core.scheduler import run_resource_scheduler
         limits = {kind: self._execution_config[kind + "_concurrent_jobs"] for kind in ("cpu", "gpu")}
+        snapshot = []
         def pending():
-            episodes = self.store.get_episodes(self._active_batch_id)
+            nonlocal snapshot
+            snapshot = self.store.get_episodes(self._active_batch_id)
+            episodes = snapshot
             candidates = [ep for ep in episodes if ep["state"] in {EpisodeState.PENDING.value, EpisodeState.READY_TO_ENCODE.value}]
             if self._single_episode_target_id:
                 candidates = [ep for ep in candidates if ep["id"] == self._single_episode_target_id]
             return candidates
         while self._worker_may_claim() and not self._worker_stop_event.is_set():
+            bounded = (pipelined or self._pipeline_enabled.is_set()) and self._execution_config["processing_mode"] != "server"
             results = run_resource_scheduler(pending, self._process_single_episode, self._resource_kind, limits,
-                lambda: self._pause_requested or self._worker_stop_event.is_set() or (self._stop_after_current_requested and not self._single_episode_target_id))
+                lambda: self._pause_requested or self._worker_stop_event.is_set() or (self._stop_after_current_requested and not self._single_episode_target_id),
+                can_submit=(lambda active: self._pipeline_has_room(active, snapshot)) if bounded else None)
             episodes = self.store.get_episodes(self._active_batch_id)
             if any(x is False for x in results.values()) or self._pause_requested or self._stop_after_current_requested:
                 self.store.update_batch(self._active_batch_id, status="PAUSED")
@@ -3192,6 +3197,12 @@ class BatchRunner:
             self._pipeline_enabled.set()
             self._single_episode_target_id = None
             self.pipeline_window = max(pipeline_window,self._execution_config["cpu_concurrent_jobs"],self._execution_config["gpu_concurrent_jobs"])
+            # A resumed batch may already contain a local backlog. Preserve
+            # local preparation in that case until the backlog has drained.
+            self._resumed_backlog = sum(
+                ep["state"] == EpisodeState.READY_TO_UPLOAD.value
+                for ep in self.store.get_episodes(bid)
+            ) > self.pipeline_window
             self._pause_requested = False
             self._stop_after_current_requested = False
             self._worker_stop_event.clear()
@@ -3246,6 +3257,18 @@ class BatchRunner:
 
 
         return {"status": "STARTED", **self.get_current_batch_data()}
+
+    def _pipeline_has_room(self, active=(), episodes=None) -> bool:
+        """Bound prepared and in-flight episodes ahead of the uploader."""
+        if episodes is None:
+            episodes = self.store.get_episodes(self._active_batch_id)
+        waiting = {ep["id"] for ep in episodes if ep["state"] == EpisodeState.READY_TO_UPLOAD.value}
+        if getattr(self, "_resumed_backlog", False):
+            if len(waiting) >= max(1, self.pipeline_window):
+                return True
+            self._resumed_backlog = False
+        waiting.update(ep["id"] for ep in active)
+        return len(waiting) < max(1, self.pipeline_window)
 
     def _pipelined_encoder_loop(self) -> None:
         """Background encoder worker loop for pipelined processing.
@@ -3305,6 +3328,11 @@ class BatchRunner:
                 None,
             )
             if not next_to_encode:
+                with self._pipeline_condition:
+                    self._pipeline_condition.wait(timeout=0.5)
+                continue
+
+            if not self._pipeline_has_room(episodes=episodes):
                 with self._pipeline_condition:
                     self._pipeline_condition.wait(timeout=0.5)
                 continue

@@ -282,6 +282,33 @@ function showDevices(kind, devices) {
         }
     }
 
+    function ioDescription(io) {
+        if (!io || !Number.isFinite(io.read_bytes_per_second) || !Number.isFinite(io.write_bytes_per_second))
+            return window.AVi18n.t('قراءة القرص غير متاحة');
+        const rate = n => (Math.max(0, n) / 1048576).toFixed(2) + ' MiB/s';
+        return window.AVi18n.t('قراءة') + ' ' + rate(io.read_bytes_per_second) + ' · ' +
+            window.AVi18n.t('كتابة') + ' ' + rate(io.write_bytes_per_second);
+    }
+
+    async function fetchWorkerIo() {
+        const root = document.getElementById('worker-io-metrics');
+        if (!root) return;
+        try {
+            const response = await fetch('/api/v1/admin/operations/workers', {
+                credentials:'include', cache:'no-store', signal:AbortSignal.timeout(6500)
+            });
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            root.replaceChildren();
+            for (const worker of (data.workers || []).filter(item => item.online)) {
+                const row = document.createElement('p');
+                row.textContent = worker.id + ' · ' + ioDescription(worker.io);
+                root.append(row);
+            }
+            if (!root.childNodes.length) root.textContent = window.AVi18n.t('قراءة القرص غير متاحة');
+        } catch (_) { root.textContent = window.AVi18n.t('قراءة القرص غير متاحة'); }
+    }
+
     async function fetchSystem() {
         try {
             const response = await fetch('/api/v1/admin/dashboard/system', {
@@ -289,11 +316,16 @@ function showDevices(kind, devices) {
             });
             if (!response.ok) throw new Error();
             const data = await response.json();
+            const io = document.getElementById('api-io-metrics');
+            if (io) io.textContent = window.AVi18n.t('حاوية الواجهة البرمجية') + ' · ' + ioDescription(data.container_io);
             showDevices('server', [{cpu:data.cpu_percent, memory:data.memory_percent,
                 gpu_name:data.gpus?.[0]?.name, gpu:data.gpus?.[0]?.utilization_percent}]);
         } catch (_) {
             showDevices('server', []);
+            const io = document.getElementById('api-io-metrics');
+            if (io) io.textContent = ioDescription(null);
         } finally {
+            await fetchWorkerIo();
             window.setTimeout(fetchSystem, 5000);
         }
     }

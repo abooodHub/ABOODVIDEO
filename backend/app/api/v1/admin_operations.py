@@ -37,14 +37,18 @@ async def workers(response: Response, _user=Depends(require_permission(Permissio
     rows = []
     names_page = names[:100]
     values = await queue.mget([key for name in names_page for key in
-        (f"worker:heartbeat:{name}", f"worker:last_seen:{name}")]) if names_page else []
+        (f"worker:heartbeat:{name}", f"worker:last_seen:{name}", f"worker:io:{name}")]) if names_page else []
     for index, name in enumerate(names_page):
-        alive, seen = values[index * 2:index * 2 + 2]
+        alive, seen, io = values[index * 3:index * 3 + 3]
         try:
             age = max(0, round(time.time() - float(seen))) if seen else None
         except (ValueError, TypeError):
             age = None
-        rows.append({"id": name, "online": bool(alive), "last_seen_seconds": age})
+        try:
+            counters = json.loads(io) if alive and io else None
+        except (ValueError, TypeError):
+            counters = None
+        rows.append({"id": name, "online": bool(alive), "last_seen_seconds": age, "io": counters})
     return {"workers": rows, "registered": len(names), "queued": await queue.llen("rq:queue:transcode")}
 
 

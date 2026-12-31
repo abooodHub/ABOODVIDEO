@@ -12,6 +12,9 @@ from shared.i18n import WEB_DIR, TemplateLiterals, catalog, configure_environmen
 
 def main():
     messages = catalog()
+    studio_templates = ROOT / 'studio/web/templates'
+    if not studio_templates.is_dir():
+        studio_templates = ROOT.parent / 'Programs/Studio/src/studio/web/templates'
     browser = (WEB_DIR / 'catalog.js').read_text(encoding='utf-8')
     assert json.loads(browser.split('=', 1)[1].strip().rstrip(';')) == messages
     for key, value in messages.items():
@@ -19,7 +22,7 @@ def main():
         assert set(re.findall(r'\{\d+\}', key)) == set(re.findall(r'\{\d+\}', value)), key
     count = 0
     for folder, names in ((ROOT / 'backend/app/templates', None),
-                          (ROOT / 'studio/web/templates', ['index_v3.html'])):
+                          (studio_templates, ['index_v3.html'])):
         env = configure_environment(Environment(loader=FileSystemLoader(folder)))
         for path in folder.glob('*.html'):
             if names is not None and path.name not in names:

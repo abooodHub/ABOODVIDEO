@@ -72,9 +72,21 @@ def test_console_responsive(portal, width):
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), route
             if route in ["/admin/storage", "/admin/shares", "/admin/upload", "/admin/settings"]:
                 page.screenshot(path=str(shots / (route.rsplit("/",1)[1] + f"-{width}.png")), full_page=True)
+        page.add_init_script("""(() => {
+            const original = window.fetch.bind(window);
+            const gate = new Promise(resolve => { window.releaseEmbedSettings = resolve; });
+            window.fetch = async (...args) => {
+                const response = await original(...args);
+                if (location.hash === '#player' && String(args[0]).endsWith('/admin/embed-settings')) await gate;
+                return response;
+            };
+        })()""")
         page.goto(portal+"/admin/settings#player")
         expect(page.locator("#tab-player")).to_have_class(__import__("re").compile("is-active"))
         page.locator('[data-player-color="#3b82f6"]').click()
+        expect(page.locator("#embed-default-color")).to_have_value("#3b82f6")
+        page.evaluate("window.releaseEmbedSettings()")
+        expect(page.locator("#sticky-save-bar")).to_have_class(__import__("re").compile("is-visible"))
         expect(page.locator("#embed-default-color")).to_have_value("#3b82f6")
         preview = page.locator("#player-preview").bounding_box()
         panel = page.locator(".player-panel:has(#player-preview)").bounding_box()

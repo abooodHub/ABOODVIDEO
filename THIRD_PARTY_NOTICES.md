@@ -25,10 +25,9 @@ retain their own licenses and notices. Do not remove these files from distributi
 
 - jsVectorMap: retain `backend/app/static/vendor/jsvectormap/LICENSE`.
 - IBM Plex Arabic fonts: retain the OFL notice under `backend/app/static/fonts/`.
-- HLS.js 1.5.8 is served locally from `backend/app/static/js/vendor/hls.min.js`.
-  Its bytes match the npm 1.5.8 release. Retain the adjacent `hls.LICENSE`,
-  `hls.NOTICE` and `hls.PROVENANCE.json`; upstream is
-  <https://github.com/video-dev/hls.js/tree/v1.5.8> (Apache-2.0).
+- HLS.js 1.7.5 is served locally from `backend/app/static/js/vendor/hls.min.js`.
+  Retain the adjacent `hls.LICENSE` and `hls.PROVENANCE.json`; upstream is
+  <https://github.com/video-dev/hls.js/tree/v1.7.5> (Apache-2.0).
 
 Studio runtime data, extracted user fonts and uploaded media are not project
 assets and are excluded from Git and release manifests. Supply external font

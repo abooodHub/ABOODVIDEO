@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.audit import AuditLog
+from app.models.user import User
 from app.security.auth import Permission, require_permission
 
 
@@ -28,6 +29,9 @@ ACTION_GROUPS = {
     "media": ("video", "quality", "subtitle", "drive", "series", "season", "episode"),
     "processing": ("transcode", "upload", "package", "processing"),
     "storage": ("storage", "backup", "replica"),
+    "accounts": ("login", "logout", "user_", "user.", "admin_2fa", "admin_new_device"),
+    "keys": ("api_key",),
+    "subscriptions": ("subscription",),
 }
 
 
@@ -37,7 +41,7 @@ async def list_audit_events(
     action: Optional[str] = Query(default=None, min_length=1, max_length=100),
     target: Optional[str] = Query(default=None, min_length=1, max_length=100),
     result: Optional[str] = Query(default=None, min_length=1, max_length=30),
-    category: Optional[Literal["media", "processing", "storage", "other"]] = Query(default=None),
+    category: Optional[Literal["media", "processing", "storage", "accounts", "keys", "subscriptions", "other"]] = Query(default=None),
     since: Optional[datetime] = Query(default=None),
     until: Optional[datetime] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
@@ -65,7 +69,12 @@ async def list_audit_events(
     if until:
         filters.append(AuditLog.created_at < until)
     if result:
-        filters.append(AuditLog.metadata_json["result"].astext == result)
+        recorded_result = AuditLog.metadata_json["result"].astext == result
+        inferred_actions = {
+            "success": ("LOGIN_SUCCESS",),
+            "failure": ("LOGIN_FAILED", "ADMIN_2FA_FAILED"),
+        }.get(result, ())
+        filters.append(or_(recorded_result, AuditLog.action.in_(inferred_actions)) if inferred_actions else recorded_result)
     if filters:
         query = query.where(*filters)
         count_query = count_query.where(*filters)
@@ -73,11 +82,14 @@ async def list_audit_events(
         query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).offset(offset).limit(limit)
     )).scalars().all()
     total = await db.scalar(count_query)
+    actor_ids = {event.user_id for event in events if event.user_id}
+    actors = dict((await db.execute(select(User.id, User.username).where(User.id.in_(actor_ids)))).all()) if actor_ids else {}
     return {
         "items": [
             {
                 "id": str(event.id),
                 "actor_id": str(event.user_id) if event.user_id else None,
+                "actor_name": actors.get(event.user_id),
                 "action": event.action,
                 "target_type": event.target_entity,
                 "target_id": event.target_id,

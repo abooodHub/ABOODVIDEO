@@ -27,6 +27,7 @@ from app.security.api_key import require_all_api_key_scopes
 from app.security.ownership import require_video_owner
 from app.api.v1.admin_quality_settings import Quality, restore_candidate, restore_quality
 from app.services.quality_restore import MAX_BYTES
+from app.services.upload_admission import upload_admission
 from app.services.quality_settings import QUALITY_ORDER
 
 router = APIRouter(prefix="/studio/quality-restore", tags=["Studio Quality Restore"])
@@ -140,7 +141,8 @@ async def catalog(response: Response, name: str | None = Query(None, max_length=
 
 
 @router.post("/init")
-async def init(payload: RestoreInit, user=Depends(restore_owner), db: AsyncSession = Depends(get_db)):
+async def init(payload: RestoreInit, user=Depends(restore_owner), db: AsyncSession = Depends(get_db),
+               _admission: None = Depends(upload_admission)):
     await authorized_video(db, payload.video_id, user)
     identity = f"abv-restore-v1:{user.id}:{payload.video_id}:{payload.quality}:{payload.sha256}"
     if payload.digest_mode != "sha256":

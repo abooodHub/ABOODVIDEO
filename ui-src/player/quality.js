@@ -136,7 +136,7 @@ function initialBandwidthEstimate(connection) {
                     [360,480,720,1080,1440,2160].includes(qualityTier(hls.levels[level] || {}))
                         ? qualityTier(hls.levels[level]) + 'p' : null);
                 pendingQualityIndex = null; isQualitySwitching = false; selectedQualityIndex = -1;
-                hls.currentLevel = -1;
+                hls.loadLevel = -1;
                 updateQualityMenuSelection(actualQualityIndex);
                 showQualityToast(window.AVi18n.t('تعذر تبديل الجودة. عاد التشغيل إلى التلقائي.'), 'warn', 4000);
             }
@@ -160,9 +160,9 @@ function initialBandwidthEstimate(connection) {
         const bandwidth = Number(hls.bandwidthEstimate || 0);
         // Retry sooner only when the buffer and estimated bandwidth can sustain the target.
         if (bitrate > 0 && bandwidth >= bitrate * 1.5 && bufferedAhead >= 3) {
-            return Math.min(4000, Math.max(2000, duration * 1000));
+            return Math.min(4000, Math.max(2000, duration * 800));
         }
-        return Math.min(8000, Math.max(4000, duration * 1500));
+        return Math.min(6000, Math.max(3000, duration * 1200));
     }
 
     function videoElementPaused() {
@@ -189,7 +189,7 @@ function initialBandwidthEstimate(connection) {
                 stallTimer = null;
             }
             stallStartTime = null;
-            hls.nextLevel = -1; // Let ABR adapt freely
+            hls.loadLevel = -1; // Enable ABR without flushing the buffered video.
             updateQualityMenuSelection(actualQualityIndex);
             showQualityToast(window.AVi18n.t('تلقائي (Auto)'), false, 2500);
             return;

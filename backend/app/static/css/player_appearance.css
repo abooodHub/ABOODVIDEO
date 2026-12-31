@@ -1,7 +1,5 @@
-body[data-page="settings"] .settings-layout .management-settings-index {display:none!important}
 .settings-back {display:inline-flex; align-items:center; gap:8px; color:#8bdcca; text-decoration:none; font-size:14px; margin:0 0 16px; padding:8px 0}
 .settings-layout:has(#tab-overview.is-active) .settings-back {display:none!important}
-body[data-page="settings"] .settings-layout .v3-mobile-section-picker {display:none!important}
 .player-settings {display:grid; gap:16px}
 .player-settings-heading {padding:22px 24px; border:1px solid #30475a; border-radius:16px; background:linear-gradient(115deg,#142231,#173539)}
 .player-kicker {font-size:12px; color:#75ddc9}

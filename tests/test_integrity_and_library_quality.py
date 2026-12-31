@@ -87,3 +87,13 @@ def test_managed_encrypted_segments_are_checked(tmp_path, monkeypatch):
     assert inspect_quality(video, generation, "720p", playlist, deep=True)["status"] == "ok"
     monkeypatch.setattr(hls_crypto, "get_generation_key", lambda *_: None)
     assert inspect_quality(video, generation, "720p", playlist)["reason"] == "encrypted_key_unavailable"
+
+
+def test_deep_vod_sequence_rejects_duplicate_and_invalid_durations():
+    from app.services.quality_integrity import valid_vod_sequence
+    def playlist(*lines):
+        return ["#EXTM3U", *lines, "#EXT-X-ENDLIST"]
+    assert valid_vod_sequence(playlist("#EXTINF:6,", "a.ts", "#EXTINF:5,", "b.ts"))
+    assert not valid_vod_sequence(playlist("#EXTINF:6,", "a.ts", "#EXTINF:5,", "a.ts"))
+    assert not valid_vod_sequence(playlist("#EXTINF:nan,", "a.ts"))
+    assert not valid_vod_sequence(playlist("#EXTINF:6,"))

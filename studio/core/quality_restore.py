@@ -1,5 +1,6 @@
 """Local HLS quality restoration with deterministic archives and resumable transfer."""
 import hashlib
+import json
 import re
 import threading
 import time
@@ -7,13 +8,15 @@ import zipfile
 from pathlib import Path
 
 import httpx
-from studio.config import TEMP_DIR, load_studio_config
+from studio.config import TEMP_DIR, USER_DATA_DIR, load_studio_config
 from studio.core.uploader import clean_server_url, _upload_archive_chunk
+from studio.core import quality_restore_checkpoint as checkpoint
 
 QUALITIES = {"360p", "480p", "720p", "1080p", "1440p", "2160p"}
 SEGMENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*\.ts")
 MAX_BYTES = 8 * 1024**3
 CHUNK = 16 * 1024**2
+CHECKPOINT = USER_DATA_DIR / "quality-restore-checkpoint.json"
 
 
 def connection():
@@ -106,6 +109,14 @@ class RestoreRunner:
         self.lock = threading.Lock()
         self.cancel = threading.Event()
         self.state = {"status": "idle", "completed": 0, "total": 0}
+        try:
+            saved = json.loads(CHECKPOINT.read_text(encoding="utf-8")) if CHECKPOINT.stat().st_size <= 64 * 1024 * 1024 else {}
+            if (saved.get("state") in ("running", "paused", "failed")
+                    and 0 <= saved.get("completed", 0) < len(saved.get("tasks", []))):
+                self.state = {"status": "interrupted", "completed": saved.get("completed", 0),
+                              "total": len(saved.get("tasks", [])), "can_resume": True}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
 
     def snapshot(self):
         with self.lock:
@@ -119,14 +130,24 @@ class RestoreRunner:
         with self.lock:
             if self.state["status"] == "running":
                 raise ValueError("توجد استعادة جارية")
+            base, headers = connection()
+            self.saved = checkpoint.create(tasks, [base, headers.get("Host", "")])
+            checkpoint.save(CHECKPOINT, self.saved)
             self.cancel.clear()
             self.state = {"status": "running", "completed": 0, "total": len(tasks), "stage": "prepare"}
         threading.Thread(target=self.run, args=(tasks,), daemon=True, name="QualityRestore").start()
+
+    def resume(self):
+        base, headers = connection()
+        tasks = checkpoint.load_remaining(CHECKPOINT, [base, headers.get("Host", "")], QUALITIES)
+        self.start(tasks)
 
     def run(self, tasks):
         import tempfile
         try:
             base, headers = connection()
+            if self.saved["server"] != [base, headers.get("Host", "")]:
+                raise ValueError("تغير خادم الاستعادة. أعد مراجعة إعدادات الاتصال.")
             started = time.monotonic()
             sent = 0
             total_bytes = sum(p.stat().st_size for _, _, files in tasks for p in files)
@@ -135,6 +156,8 @@ class RestoreRunner:
                 for number, (video_id, quality, files) in enumerate(tasks):
                     if self.cancel.is_set():
                         break
+                    if [checkpoint.signature(p) for p in files] != self.saved["tasks"][number]["files"]:
+                        raise ValueError("تغيرت ملفات الاستعادة المحلية. أعد مراجعة المجلد.")
                     self.update(stage="prepare", video_id=video_id, quality=quality, fraction=0)
                     with tempfile.TemporaryDirectory(prefix="quality-restore-", dir=TEMP_DIR) as tmp:
                         archive = Path(tmp) / "quality.zip"
@@ -169,10 +192,23 @@ class RestoreRunner:
                         else:
                             accounted += size
                     self.update(completed=number + 1)
-            self.update(status="paused" if self.cancel.is_set() else "complete", stage="done")
+                    self.saved["completed"] = number + 1
+                    checkpoint.save(CHECKPOINT, self.saved)
+            self.saved["state"] = "paused" if self.cancel.is_set() else "complete"
+            checkpoint.save(CHECKPOINT, self.saved)
+            self.update(status="paused" if self.cancel.is_set() else "complete", stage="done",
+                        can_resume=self.cancel.is_set() and self.saved["completed"] < len(self.saved["tasks"]))
         except Exception as exc:
             # Do not include URLs, credentials, or remote response bodies in the UI.
-            self.update(status="paused" if self.cancel.is_set() else "failed", error=str(exc) if isinstance(exc, ValueError)
+            if hasattr(self, "saved"):
+                self.saved["state"] = "paused" if self.cancel.is_set() else "failed"
+                try:
+                    checkpoint.save(CHECKPOINT, self.saved)
+                except OSError:
+                    pass
+            self.update(status="paused" if self.cancel.is_set() else "failed",
+                        can_resume=bool(hasattr(self, "saved") and self.saved["completed"] < len(self.saved["tasks"])),
+                        error=str(exc) if isinstance(exc, ValueError)
                         else "انقطع الاتصال أو تعذر تجهيز الملفات. أعد المحاولة لاستئناف الرفع.")
 
 

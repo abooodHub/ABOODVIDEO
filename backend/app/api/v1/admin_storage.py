@@ -184,11 +184,9 @@ async def local_backups(response: Response, _user: User = Depends(require_permis
     response.headers["Cache-Control"] = "no-store"
     raw = await get_cache_client().get(PREFIX + "status")
     files = await asyncio.to_thread(snapshots)
-    verification = directory() / "verification.json"
-    try:
-        verified = json.loads(verification.read_text()) if verification.is_file() and not verification.is_symlink() else None
-    except (OSError, ValueError):
-        verified = None
+    from app.services.backup_check_status import read_verification
+    verified = await asyncio.to_thread(read_verification, directory() / "verification.json",
+                                       files[0].name if files else None)
     return {"enabled": settings.LOCAL_BACKUP_ENABLED, "keep_days": settings.LOCAL_BACKUP_KEEP_DAYS,
             "verification": verified, "status": json.loads(raw) if raw else None,
             "files": [{"name": p.name, "bytes": p.stat().st_size} for p in files[:30]]}
@@ -279,19 +277,17 @@ async def operational_alerts(response: Response, _user: User = Depends(require_p
             alerts.append("لم تُنشأ نسخة محلية لقاعدة البيانات بعد")
         elif datetime.now(timezone.utc).timestamp() - files[0].stat().st_mtime > timedelta(hours=36).total_seconds():
             alerts.append("آخر نسخة محلية أقدم من 36 ساعة")
-    from app.services.local_backup import directory
-    verification = directory() / "verification.json"
-    try:
-        if verification.is_file() and not verification.is_symlink():
-            result = json.loads(verification.read_text())
-            if result.get("state") == "failed":
-                alerts.append("فشل اختبار استعادة النسخة المحلية")
-            elif result.get("state") == "passed":
-                checked = datetime.fromisoformat(result["checked_at"])
-                if datetime.now(timezone.utc) - checked > timedelta(days=9):
-                    alerts.append("اختبار استعادة النسخة المحلية متأخر")
-    except (OSError, ValueError, KeyError, TypeError):
-        alerts.append("تعذرت قراءة نتيجة اختبار الاستعادة")
+    from app.services.local_backup import directory, snapshots
+    from app.services.backup_check_status import read_verification
+    files = await asyncio.to_thread(snapshots)
+    verification = await asyncio.to_thread(read_verification, directory() / "verification.json",
+                                           files[0].name if files else None)
+    if verification["state"] == "failed":
+        alerts.append("فشل اختبار استعادة النسخة المحلية")
+    elif files and verification["state"] in ("missing", "invalid"):
+        alerts.append("لم تتوفر نتيجة صالحة لاختبار استعادة النسخة المحلية")
+    elif files and verification["stale"]:
+        alerts.append("اختبار استعادة النسخة المحلية متأخر")
     raw = await cache.get(QUALITY + "last-complete")
     if raw:
         counts = json.loads(raw)["counts"]

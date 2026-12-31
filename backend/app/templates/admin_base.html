@@ -32,6 +32,7 @@
 <script src="/static/js/studio-console.js?v=2" defer></script>
 <link rel="stylesheet" href="/static/css/console-layout.css?v=1">
 <link rel="stylesheet" href="/static/css/console-workflows.css?v=1">
+<link rel="stylesheet" href="/static/css/system-management.css?v=2">
 </head>
 <body class="abv-interface{% if embed_mode|default(false) %} upload-embed-mode{% endif %}" data-page="{{ page_id | default('') }}" data-server-transcoding="{{ 'true' if server_transcoding_enabled|default(true) else 'false' }}" data-csrf-cookie-name="{{ csrf_cookie_name|default('aboodvideo_csrf') }}">
     {% if not embed_mode|default(false) %}
@@ -70,7 +71,7 @@
         </header>
         {% endif %}
         <div class="page-content{% if embed_mode|default(false) %} upload-embed-content{% endif %}">
-            {% if embed_mode|default(false) and page_id|default('') in ['users','api-keys','security','audit'] %}
+            {% if page_id|default('') in ['settings','users','api-keys','security','audit'] %}
               {% include "admin_management_nav.html" %}
             {% endif %}
             {% if not embed_mode|default(false) and page_id|default('') in ['content','series','series-detail','shares','video-detail','subtitles','quality'] %}{% include "library_nav.html" %}{% endif %}

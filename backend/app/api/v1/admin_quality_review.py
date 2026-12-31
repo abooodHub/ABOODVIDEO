@@ -17,6 +17,7 @@ from app.security.csrf import check_csrf_protection
 from app.security.ownership import require_video_owner
 from app.services.quality_integrity import scan_page
 from app.services.quality_settings import QUALITY_ORDER
+from app.services.upload_admission import upload_admission
 
 router = APIRouter(prefix="/admin/quality-review", tags=["Quality Review"],
     dependencies=[Depends(require_owner_or_admin), Depends(check_csrf_protection)])
@@ -86,7 +87,7 @@ async def restore_subtitle(subtitle_id: UUID, file: UploadFile = File(...), user
 
 @router.post("/restore-sessions")
 async def start_session(payload: sessions.RestoreInit, user=Depends(require_owner_or_admin),
-                        db: AsyncSession = Depends(get_db)):
+                        db: AsyncSession = Depends(get_db), _admission: None = Depends(upload_admission)):
     return await sessions.init(payload, user, db)
 
 

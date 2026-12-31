@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const el = id => document.getElementById('restore-' + id);
-  const series=el('series'), groups=el('groups'), confirm=el('confirm'), start=el('start'), stop=el('stop');
+  const series=el('series'), groups=el('groups'), confirm=el('confirm'), start=el('start'), stop=el('stop'), resume=el('resume');
   const status=el('status'), progress=el('progress');
   let episodes=[], preview=null, mappings=[], running=false, timer=null;
   const say = text => { status.textContent=text; };
@@ -83,6 +83,7 @@
   });
   async function poll() {
     try { const s=await request('status'); running=s.status==='running';
+      resume.hidden=running || !s.can_resume;
       progress.max=Math.max(1,s.total||1); progress.value=(s.completed||0)+(running && s.stage==='upload' ? (s.fraction||0) : 0);
       const stages={prepare:'تجهيز الملفات',upload:'رفع',verify:'تحقق واعتماد',done:'انتهت العملية'};
       const eta=running && s.stage==='upload' && Number.isFinite(s.remaining_seconds)
@@ -92,6 +93,7 @@
     } catch(e) { say(e.message); }
   }
   start.addEventListener('click',async()=>{
+    if (!resume.hidden && !window.confirm('توجد دفعة استعادة غير مكتملة. هل تريد استبدالها بالدفعة الجديدة؟')) return;
     const items=mappings.filter(m=>m.video.value).map(m=>({group:m.group,video_id:m.video.value,
       qualities:m.qualities.filter((q,i)=>m.checks[i].checked)})).filter(m=>m.qualities.length);
     try { await request('start',{preview:preview.preview,series:series.value,mappings:items,confirmed:confirm.checked});
@@ -99,6 +101,12 @@
     } catch(e) { say(e.message); }
   });
   stop.addEventListener('click',async()=>{try { await request('stop',{}); say('جارٍ الإيقاف بعد الجزء الحالي…'); } catch(e) { say(e.message); }});
+  resume.addEventListener('click',async()=>{
+    resume.disabled=true;
+    try { await request('resume',{}); running=true; update(); if(!timer) timer=setInterval(poll,1500); await poll(); }
+    catch(e) { say(e.message); }
+    finally { resume.disabled=false; }
+  });
   confirm.addEventListener('change',update);
-  update();
+  update(); poll();
 })();

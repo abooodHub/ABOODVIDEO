@@ -1,0 +1,34 @@
+body.abv-interface[data-page=audit] .audit-action-name {
+  font-weight: 650;
+  color: #e3f0f6;
+}
+body.abv-interface[data-page=audit] .audit-result-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 20px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.audit-result-badge.success {background:#153d35;color:#80e5bd}
+.audit-result-badge.failure {background:#482931;color:#ffb2b6}
+.audit-result-badge.unknown {background:#263647;color:#afc1d0}
+body.abv-interface[data-page=audit] .audit-results details summary {
+  color:#b9a5f7;
+  cursor:pointer;
+  white-space:nowrap;
+}
+body.abv-interface[data-page=audit] .audit-results details div {
+  font-size:12px;
+  overflow-wrap:anywhere;
+  margin-top:5px;
+}
+body.abv-interface[data-page=audit] .audit-advanced {
+  margin-top:12px;
+  color:#a9bdcf;
+}
+body.abv-interface[data-page=audit] .audit-advanced summary {cursor:pointer;font-size:13px}
+body.abv-interface[data-page=audit] .audit-advanced[open] {
+  display:grid;
+  gap:6px;
+}
+body.abv-interface[data-page=audit] .audit-advanced input {max-width:360px}

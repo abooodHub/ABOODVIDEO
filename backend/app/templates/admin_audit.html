@@ -1,19 +1,38 @@
 {% extends "admin_base.html" %}
 {% block title %}سجل التدقيق{% endblock %}
 {% block topbar_title %}سجل التدقيق{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_platform.css?v=m6-admin-platform-20261016-fix2">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/admin_platform.css?v=m6-admin-platform-20261016-fix2"><link rel="stylesheet" href="/static/css/audit-readable.css?v=1">{% endblock %}
 {% block content %}
 <section class="platform-page" aria-labelledby="audit-heading">
-  <header class="platform-heading"><div><p class="platform-eyebrow">سجل غير قابل للتحرير من الواجهة</p><h1 id="audit-heading">سجل التدقيق</h1><p>الأحداث الإدارية معرّفة بطلبها ونتيجتها؛ افتح التفاصيل لعرض معرّف الفاعل والطلب.</p></div></header>
-  <div class="audit-layout"><details class="v3-audit-filters" open><summary>فلاتر السجل</summary><form id="audit-filters" class="platform-toolbar">
-    <label for="audit-category">نوع العملية</label><select id="audit-category" name="category"><option value="">كل العمليات</option><option value="media">المحتوى والجودات</option><option value="processing">الرفع والمعالجة</option><option value="storage">التخزين والنسخ</option><option value="other">أخرى</option></select>
-    <label for="audit-action">الحدث</label><input id="audit-action" name="action" maxlength="100" placeholder="مثال: USER_DISABLED">
-    <label for="audit-result">النتيجة</label><select id="audit-result" name="result"><option value="">الكل</option><option value="success">نجاح</option><option value="failure">فشل</option></select>
-    <button class="btn btn-primary" type="submit">تطبيق</button><button class="btn btn-secondary" type="reset">مسح الفلاتر</button>
-  </form></details>
-  <div class="audit-results"><p id="audit-status" class="platform-status" role="status" aria-live="polite">جارٍ تحميل الأحداث…</p>
-  <div class="platform-table-wrap"><table class="platform-table"><thead><tr><th scope="col">الوقت</th><th scope="col">الحدث</th><th scope="col">الهدف</th><th scope="col">النتيجة</th><th scope="col">التفاصيل</th></tr></thead><tbody id="audit-rows"></tbody></table></div>
-  <nav class="platform-pagination" aria-label="صفحات التدقيق"><button id="audit-prev" class="btn btn-secondary" type="button">السابق</button><span id="audit-page" aria-live="polite"></span><button id="audit-next" class="btn btn-secondary" type="button">التالي</button></nav>
-</div></div></section>
+  <header class="platform-heading">
+    <div><h1 id="audit-heading">سجل العمليات</h1><p>تابع ما حدث في المنصة ووقت حدوثه، وافتح التفاصيل لمعرفة معرّفات العملية.</p></div>
+  </header>
+  <div class="audit-layout">
+    <details class="v3-audit-filters" open>
+      <summary>فلاتر السجل</summary>
+      <form id="audit-filters" class="platform-toolbar">
+        <div class="audit-field"><label for="audit-category">القسم</label><select id="audit-category" name="category"><option value="">كل الأقسام</option><option value="accounts">الحسابات والدخول</option><option value="media">المحتوى والجودات</option><option value="processing">الرفع والمعالجة</option><option value="storage">التخزين والنسخ</option><option value="keys">مفاتيح API</option><option value="subscriptions">الاشتراكات</option><option value="other">أخرى</option></select></div>
+        <div class="audit-field"><label for="audit-action">العملية</label><select id="audit-action" name="action">
+          <option value="">كل العمليات</option><option value="LOGIN_SUCCESS">تسجيل الدخول</option>
+          <option value="LOGIN_FAILED">فشل تسجيل الدخول</option><option value="LOGOUT">تسجيل الخروج</option>
+          <option value="VIDEO_METADATA_UPDATED">تعديل بيانات فيديو</option><option value="VIDEO_DELETED">حذف فيديو</option>
+          <option value="VIDEO_QUALITIES_REMOVED">حذف جودات</option><option value="VIDEO_QUALITY_RESTORED">استعادة جودة</option>
+          <option value="api_key.create">إنشاء مفتاح API</option><option value="api_key.revoke">إلغاء مفتاح API</option>
+        </select></div>
+        <div class="audit-field"><label for="audit-result">النتيجة</label><select id="audit-result" name="result"><option value="">الكل</option><option value="success">نجاح</option><option value="failure">فشل</option></select></div>
+        <div class="audit-actions"><button class="btn btn-primary" type="submit">تطبيق</button><button class="btn btn-secondary" type="reset">مسح الفلاتر</button></div>
+      </form>
+      <details class="audit-advanced"><summary>بحث برمز عملية أخرى</summary>
+        <label for="audit-code">رمز العملية التقني</label><input id="audit-code" form="audit-filters" maxlength="100" dir="ltr" placeholder="USER_DISABLED">
+        <small>عند إدخال رمز، يُستخدم بدل اختيار العملية أعلاه.</small>
+      </details>
+    </details>
+    <div class="audit-results">
+      <p id="audit-status" class="platform-status" role="status" aria-live="polite">جارٍ تحميل الأحداث…</p>
+      <div class="platform-table-wrap"><table class="platform-table"><thead><tr><th scope="col">الوقت</th><th scope="col">ماذا حدث؟</th><th scope="col">القسم</th><th scope="col">من نفّذها؟</th><th scope="col">النتيجة</th><th scope="col">التفاصيل</th></tr></thead><tbody id="audit-rows"></tbody></table></div>
+      <nav class="platform-pagination" aria-label="صفحات التدقيق"><button id="audit-prev" class="btn btn-secondary" type="button">السابق</button><span id="audit-page" aria-live="polite"></span><button id="audit-next" class="btn btn-secondary" type="button">التالي</button></nav>
+    </div>
+  </div>
+</section>
 {% endblock %}
-{% block extra_js %}<script src="/static/js/admin_platform.js?v=audit-categories-2" defer></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/audit-labels.js?v=1" defer></script><script src="/static/js/admin_platform.js?v=audit-readable-3" defer></script>{% endblock %}
