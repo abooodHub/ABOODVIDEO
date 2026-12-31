@@ -306,7 +306,8 @@ def test_runner_persists_incrementally_and_refreshes_sibling_font_audit(tmp_path
     import studio.core.batch_runner as runner_module
     import studio.core.episode_scanner as scanner
     for name in ("01.mkv", "02.mkv"):
-        (tmp_path / name).write_bytes(b"fixture")
+        # Distinct episodes must not trigger the duplicate-content review rule.
+        (tmp_path / name).write_bytes(("fixture-" + name).encode())
     store = BatchStore(tmp_path / "jobs.db")
     runner = BatchRunner(store)
     seen_second = False
