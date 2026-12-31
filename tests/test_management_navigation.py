@@ -6,10 +6,10 @@ def test_management_pages_share_navigation():
     for page in ("settings", "users", "api-keys", "security", "audit"):
         html = template.render(page_id=page)
         assert 'href="/admin/settings"' in html
-        if page != "settings":
-            assert 'class="management-nav"' in html
-            for path in ("settings", "users", "api-keys", "security", "audit"):
-                assert f'href="/admin/{path}"' in html
+        # Management links live in the shared sidebar on full pages.
+        assert 'id="adminSidebar"' in html
+        for path in ("settings", "users", "api-keys", "security", "audit"):
+            assert f'href="/admin/{path}"' in html
 
 
 def test_settings_index_covers_available_sections():

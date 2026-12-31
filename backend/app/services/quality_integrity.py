@@ -41,15 +41,16 @@ def inspect_quality(video_id, generation_id, quality, playlist, *, deep=False):
         # Normal scans sample three headers; deep scans read every header.
         # Neither mode establishes that every frame decodes correctly.
         sample = segments if deep else {segments[0], segments[len(segments) // 2], segments[-1]}
-        # Encrypted TS segments cannot be inspected as clear transport streams.
-        encrypted = any(line.startswith("#EXT-X-KEY:") and "METHOD=NONE" not in line for line in lines)
-        if encrypted:
-            return {"status": "unknown", "reason": "encrypted_segments"}
         from app.services import hls_crypto
         metadata = index.parent.parent / hls_crypto.ENCRYPTION_META_FILENAME
         key = hls_crypto.get_generation_key(video_id, generation_id) if metadata.exists() else None
         if metadata.exists() and key is None:
             return {"status": "unknown", "reason": "encrypted_key_unavailable"}
+        # Managed generations can be checked locally using their generation key.
+        # Other encrypted playlists require a provider-specific verifier.
+        encrypted = any(line.startswith("#EXT-X-KEY:") and "METHOD=NONE" not in line for line in lines)
+        if encrypted and key is None:
+            return {"status": "unknown", "reason": "encrypted_segments"}
         sequence = {name: i for i, name in enumerate(segments)}
         for name in sample:
             segment = index.parent / name

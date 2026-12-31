@@ -35,6 +35,12 @@ async def sample():
         if disk_percent >= policy['disk_percent']:
             codes.append('disk')
             issues.append(f'التخزين {disk_percent:.1f}%')
+        history = await cache.hgetall(disk_forecast.KEY)
+        forecast = disk_forecast.forecast(history, disk.free, disk.total)
+        days = forecast['days_remaining']
+        if days is not None and days <= 14 and disk_percent < policy['disk_percent']:
+            codes.append('disk_forecast')
+            issues.append(f'التخزين قد يمتلئ خلال {days:.1f} يوم حسب معدل النمو')
         if playback.get('startup_count', 0) >= policy['min_samples'] and playback.get('stall_percent', 0) >= policy['stall_percent']:
             codes.append('playback_stall')
             issues.append(f"تقطيع التشغيل {playback['stall_percent']}% خلال ساعة")

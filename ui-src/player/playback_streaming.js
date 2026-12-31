@@ -6,6 +6,7 @@ initSubtitleSize(container);
             hls = new Hls({
                 capLevelToPlayerSize: true,
                 autoStartLoad: true,
+                abrEwmaDefaultEstimate: initialBandwidthEstimate(navigator.connection),
                 renderTextTracksNatively: false,
                 maxBufferLength: (navigator.deviceMemory && navigator.deviceMemory <= 4) ? 20 : 30,
                 maxMaxBufferLength: (navigator.deviceMemory && navigator.deviceMemory <= 4) ? 40 : 60,

@@ -164,6 +164,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
       const query = new URLSearchParams({ limit: String(state.limit), offset: String(state.auditOffset) });
       if (state.auditAction) query.set('action', state.auditAction);
       if (state.auditResult) query.set('result', state.auditResult);
+      const category = $('audit-category')?.value;
+      if (category) query.set('category', category);
       const data = await api(`/api/v1/admin/audit?${query}`);
       target.replaceChildren();
       for (const event of data.items) {
@@ -214,6 +216,7 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
   function setupAudit() {
     const form = $('audit-filters'); if (!form) return;
     form.addEventListener('reset', () => {
+      if ($('audit-category')) $('audit-category').value = '';
       state.auditAction = ''; state.auditResult = ''; state.auditOffset = 0; loadAudit();
     });
     form.addEventListener('submit', (event) => {

@@ -80,7 +80,7 @@ def test_managed_encrypted_segments_are_checked(tmp_path, monkeypatch):
     folder = root / "720p"
     folder.mkdir(parents=True)
     (root / hls_crypto.ENCRYPTION_META_FILENAME).write_text("{}")
-    (folder / "index.m3u8").write_text("#EXTM3U\n#EXTINF:6,\nseg.ts\n#EXT-X-ENDLIST\n")
+    (folder / "index.m3u8").write_text('#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key"\n#EXTINF:6,\nseg.ts\n#EXT-X-ENDLIST\n')
     (folder / "seg.ts").write_bytes((b"\x47" + bytes(187)) * 2)
     encrypt_segments(folder, ["seg.ts"], key)
     playlist = f"generations/{generation}/720p/index.m3u8"

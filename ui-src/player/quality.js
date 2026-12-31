@@ -1,4 +1,13 @@
-function populateQualityMenu(levels) {
+function initialBandwidthEstimate(connection) {
+        if (!connection) return 500000;
+        if (connection.saveData || ['slow-2g', '2g'].includes(connection.effectiveType)) return 400000;
+        const downlink = Number(connection.downlink);
+        // Network Information is an approximate Mbps hint, never a guarantee.
+        return Number.isFinite(downlink) && downlink > 0
+            ? Math.max(400000, Math.min(8000000, downlink * 800000)) : 500000;
+    }
+
+    function populateQualityMenu(levels) {
         const menu = document.getElementById('quality-menu');
         if (!menu) return;
         menu.replaceChildren();

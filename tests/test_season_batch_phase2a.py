@@ -308,15 +308,19 @@ def test_skip_episode_and_continue(sample_season_dir: Path, temp_db: Path):
 # ==============================================================================
 # 11: Stop after current
 # ==============================================================================
-def test_stop_after_current(sample_season_dir: Path, temp_db: Path):
+def test_stop_after_current(sample_season_dir: Path, temp_db: Path, monkeypatch):
     """Stop-after-current allows current episode to reach READY_TO_UPLOAD then pauses before next."""
     store = BatchStore(db_path=temp_db)
     runner = BatchRunner(store=store)
     runner.import_season_folder(sample_season_dir)
     episodes = store.get_episodes(runner.active_batch_id)
 
-    # Signal stop after current right at start
-    runner.stop_after_current()
+    # Start grants a new run. Request the stop during the first episode.
+    process = runner._process_single_episode
+    def stop_during_first(episode):
+        runner.stop_after_current()
+        return process(episode)
+    monkeypatch.setattr(runner, "_process_single_episode", stop_during_first)
     runner.start_batch()
 
     timeout = 30.0

@@ -347,6 +347,12 @@ async def _run_one_cycle(package_threshold_minutes: int, transcode_threshold_min
         recovered = await reconcile_stalled_package_jobs(threshold_minutes=package_threshold_minutes)
         abandoned = await reconcile_stalled_transcode_jobs(threshold_minutes=transcode_threshold_minutes)
         async with get_db_context() as db:
+            from app.services.transcode_recovery import recover_abandoned, enqueue_recovery
+            try:
+                await recover_abandoned(db, enqueue_recovery)
+            except Exception as exc:
+                await db.rollback()
+                logger.warning("[RECONCILER] Automatic retry deferred: %s", type(exc).__name__)
             recovered += await reconcile_failed_package_video_states(db)
             await cleanup_expired_user_sessions(db, batch_size=250)
             await prune_playback_analytics(db)

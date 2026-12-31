@@ -6,6 +6,7 @@
 <section class="platform-page" aria-labelledby="audit-heading">
   <header class="platform-heading"><div><p class="platform-eyebrow">سجل غير قابل للتحرير من الواجهة</p><h1 id="audit-heading">سجل التدقيق</h1><p>الأحداث الإدارية معرّفة بطلبها ونتيجتها؛ افتح التفاصيل لعرض معرّف الفاعل والطلب.</p></div></header>
   <div class="audit-layout"><details class="v3-audit-filters" open><summary>فلاتر السجل</summary><form id="audit-filters" class="platform-toolbar">
+    <label for="audit-category">نوع العملية</label><select id="audit-category" name="category"><option value="">كل العمليات</option><option value="media">المحتوى والجودات</option><option value="processing">الرفع والمعالجة</option><option value="storage">التخزين والنسخ</option><option value="other">أخرى</option></select>
     <label for="audit-action">الحدث</label><input id="audit-action" name="action" maxlength="100" placeholder="مثال: USER_DISABLED">
     <label for="audit-result">النتيجة</label><select id="audit-result" name="result"><option value="">الكل</option><option value="success">نجاح</option><option value="failure">فشل</option></select>
     <button class="btn btn-primary" type="submit">تطبيق</button><button class="btn btn-secondary" type="reset">مسح الفلاتر</button>
@@ -15,4 +16,4 @@
   <nav class="platform-pagination" aria-label="صفحات التدقيق"><button id="audit-prev" class="btn btn-secondary" type="button">السابق</button><span id="audit-page" aria-live="polite"></span><button id="audit-next" class="btn btn-secondary" type="button">التالي</button></nav>
 </div></div></section>
 {% endblock %}
-{% block extra_js %}<script src="/static/js/admin_platform.js?v=audit-restore-1" defer></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_platform.js?v=audit-categories-2" defer></script>{% endblock %}

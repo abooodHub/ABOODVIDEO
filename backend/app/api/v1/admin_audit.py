@@ -1,11 +1,11 @@
 """Bounded read-only administrative audit history endpoint."""
 
 from datetime import datetime
-from typing import Optional
+from typing import Optional, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -24,6 +24,12 @@ SAFE_CONTEXT_KEYS = {
     "request_id", "count", "protocol_version", "capability",
 }
 
+ACTION_GROUPS = {
+    "media": ("video", "quality", "subtitle", "drive", "series", "season", "episode"),
+    "processing": ("transcode", "upload", "package", "processing"),
+    "storage": ("storage", "backup", "replica"),
+}
+
 
 @router.get("")
 async def list_audit_events(
@@ -31,6 +37,7 @@ async def list_audit_events(
     action: Optional[str] = Query(default=None, min_length=1, max_length=100),
     target: Optional[str] = Query(default=None, min_length=1, max_length=100),
     result: Optional[str] = Query(default=None, min_length=1, max_length=30),
+    category: Optional[Literal["media", "processing", "storage", "other"]] = Query(default=None),
     since: Optional[datetime] = Query(default=None),
     until: Optional[datetime] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
@@ -40,6 +47,13 @@ async def list_audit_events(
     query = select(AuditLog)
     count_query = select(func.count(AuditLog.id))
     filters = []
+    if category:
+        def matches(group):
+            return or_(*(func.lower(AuditLog.action).contains(word) for word in group))
+        if category == "other":
+            filters.append(~matches(tuple(word for group in ACTION_GROUPS.values() for word in group)))
+        else:
+            filters.append(matches(ACTION_GROUPS[category]))
     if actor_id:
         filters.append(AuditLog.user_id == actor_id)
     if action:
