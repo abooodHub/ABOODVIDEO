@@ -6,7 +6,32 @@ document.addEventListener('DOMContentLoaded', () => {
     const next = document.getElementById('duplicateNext');
     const pageLabel = document.getElementById('duplicatePage');
     const t = message => window.AVi18n.t(message);
-    let page = 1;
+    const tabs = [document.getElementById('duplicateDigitalTab'), document.getElementById('duplicateVisualTab')];
+    const panes = [document.getElementById('duplicateDigitalPane'), document.getElementById('duplicateVisualPane')];
+    const footer = dialog.querySelector('.duplicate-review-footer');
+    function selectTab(index, focus = false) {
+        tabs.forEach((tab, i) => {
+            tab.setAttribute('aria-selected', String(i === index));
+            tab.tabIndex = i === index ? 0 : -1;
+            panes[i].hidden = i !== index;
+        });
+        footer.hidden = index !== 0 || pageCount <= 1;
+        if (index === 1 && dialog.open) loadVisual();
+        if (focus) tabs[index].focus();
+    }
+    tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => selectTab(index));
+        tab.addEventListener('keydown', event => {
+            if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+            event.preventDefault();
+            const rtl = document.documentElement.dir === 'rtl';
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 :
+                (index + (event.key === (rtl ? 'ArrowLeft' : 'ArrowRight') ? 1 : -1) + 2) % 2;
+            selectTab(next, true);
+        });
+    });
+
+    let page = 1, pageCount = 1;
     const limit = 10;
     let request;
     const visualButton = document.getElementById('startVisualReview');
@@ -26,7 +51,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const busy = ['queued', 'started', 'deferred', 'scheduled'].includes(data.status);
         visualButton.disabled = busy;
         if (busy) {
-            visualResults.textContent = t('الفحص البصري جارٍ') + ' · ' + (data.progress || 0) + ' / ' + (data.total || '—');
+            const label = document.createElement('p');
+            label.textContent = t('الفحص البصري جارٍ') + ' · ' + (data.progress || 0) + ' / ' + (data.total || '—');
+            visualResults.append(label);
+            const progress = document.createElement('progress');
+            progress.max = Math.max(1, Number(data.total) || 1);
+            progress.value = Math.min(progress.max, Math.max(0, Number(data.progress) || 0));
+            progress.setAttribute('aria-label', t('الفحص البصري جارٍ'));
+            visualResults.append(progress);
             visualTimer = setTimeout(loadVisual, 3000);
         } else if (data.status === 'finished') {
             const result = data.result || {};
@@ -116,6 +148,7 @@ document.addEventListener('DOMContentLoaded', () => {
         request = new AbortController();
         const signal = request.signal;
         results.textContent = t('جارٍ فحص البصمات…');
+        footer.hidden = true;
         prev.disabled = next.disabled = true;
         try {
             const response = await fetch(`/api/v1/drive/duplicates?page=${page}&limit=${limit}`,
@@ -124,7 +157,16 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await response.json();
             if (signal.aborted) return;
             results.replaceChildren();
-            if (!data.items.length) results.textContent = t('لا توجد مطابقات للبصمات المسجلة.');
+            if (!data.items.length) {
+                const empty = document.createElement('div');
+                empty.className = 'duplicate-empty';
+                const icon = document.createElement('span');
+                icon.setAttribute('aria-hidden', 'true');
+                icon.textContent = '✓';
+                const label = document.createElement('p');
+                label.textContent = t('لا توجد مطابقات للبصمات المسجلة.');
+                empty.append(icon, label); results.append(empty);
+            }
             for (const group of data.items) {
                 const section = document.createElement('section');
                 section.className = 'duplicate-review-group';
@@ -154,6 +196,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 results.append(note);
             }
             const pages = Math.max(1, Math.ceil(data.total / limit));
+            pageCount = pages;
+            footer.hidden = pages <= 1 || tabs[1].getAttribute('aria-selected') === 'true';
             pageLabel.textContent = `${page} / ${pages}`;
             prev.disabled = page <= 1;
             next.disabled = page >= pages;
@@ -164,8 +208,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('openDuplicateReview').addEventListener('click', () => {
         page = 1;
         dialog.showModal();
+        selectTab(0);
         load();
-        loadVisual();
     });
     document.getElementById('closeDuplicateReview').addEventListener('click', () => dialog.close());
     dialog.addEventListener('close', () => {

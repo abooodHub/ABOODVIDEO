@@ -2992,5 +2992,9 @@ window.AV_MESSAGES = {
   "رأس مقطع غير صالح": "Invalid segment header",
   "مفقودة": "Missing",
   "تحديث التنبيهات": "Refresh alerts",
-  "تعذر تحديث بعض التنبيهات": "Some alerts could not be refreshed"
+  "تعذر تحديث بعض التنبيهات": "Some alerts could not be refreshed",
+  "طرق المطابقة": "Matching methods",
+  "راجع المطابقات قبل اتخاذ أي إجراء. لا تُحذف الملفات تلقائيًا.": "Review matches before taking action. Files are never deleted automatically.",
+  "تعرض الملفات المتطابقة بالبصمة الرقمية المسجلة. اختلاف الترميز قد يمنع المطابقة.": "Shows files with identical recorded fingerprints. Different encoding may prevent a match.",
+  "يفحص المكتبة المتاحة على دفعات ويقارن عينات الصورة. النتائج مرشحة للمراجعة اليدوية.": "Scans the available library in batches and compares image samples. Candidates require manual review."
 };

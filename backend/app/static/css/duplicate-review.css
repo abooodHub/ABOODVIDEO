@@ -1,0 +1,65 @@
+/* Desktop duplicate review dialog */
+dialog#duplicateReview {
+  position:fixed!important; inset:0!important; margin:auto!important;
+  width:min(960px,calc(100vw - 64px))!important; max-width:none!important;
+  height:fit-content!important; max-height:min(820px,calc(100dvh - 64px))!important;
+  padding:0!important; overflow:hidden!important; transform:none!important;
+  background:#111c2a!important; color:#edf4fc!important;
+  border:1px solid #344a61!important; border-radius:18px!important;
+  box-shadow:0 24px 80px #0007!important; box-sizing:border-box;
+}
+dialog#duplicateReview:not([open]){display:none!important}
+dialog#duplicateReview[open]{display:flex!important;flex-direction:column}
+dialog#duplicateReview::backdrop{background:#060d18b8;backdrop-filter:blur(2px)}
+#duplicateReview .duplicate-review-header{
+  display:flex;justify-content:space-between;align-items:flex-start;gap:20px;
+  padding:24px 28px 18px;border-bottom:1px solid #293b50;
+  background:linear-gradient(110deg,#142334,#173038);
+}
+#duplicateReview h2,#duplicateReview h3,#duplicateReview p{margin:0}
+#duplicateReview h2{font-size:24px;line-height:1.5;color:#f2f7ff}
+#duplicateReview .duplicate-eyebrow{font-size:12px;color:#76ddc7;font-weight:700;margin-bottom:4px}
+#duplicateReview .duplicate-review-header p:not(.duplicate-eyebrow),
+#duplicateReview .duplicate-section-heading p{color:#afc1d5;font-size:14px;line-height:1.7;margin-top:5px}
+#duplicateReview .duplicate-review-tabs{
+  display:flex;gap:6px;padding:10px 28px 0;border-bottom:1px solid #293b50;flex:none
+}
+#duplicateReview .duplicate-review-tabs button{
+  border:0;border-bottom:2px solid transparent;background:transparent;color:#adbed2;
+  padding:10px 16px;font:inherit;font-weight:650;cursor:pointer
+}
+#duplicateReview .duplicate-review-tabs button[aria-selected=true]{border-bottom-color:#65dfc7;color:#89f4dc}
+#duplicateReview .duplicate-review-body{padding:20px 28px;overflow:auto;min-height:180px;overscroll-behavior:contain}
+#duplicateReview [hidden]{display:none!important}
+#duplicateReview .duplicate-section-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px}
+#duplicateReview .duplicate-section-heading h3{font-size:18px;color:#edf4fc}
+#duplicateReview #duplicateReviewResults,#duplicateReview #visualReviewResults{display:grid;gap:12px;line-height:1.7}
+#duplicateReview .duplicate-review-group{
+  padding:14px 16px;border:1px solid #304359;border-radius:12px;background:#172536
+}
+#duplicateReview .duplicate-review-group h3{font-size:15px}
+#duplicateReview .duplicate-review-group ul{margin:8px 0 0;padding-inline-start:20px}
+#duplicateReview .duplicate-review-group a{color:#83e9d4}
+#duplicateReview .duplicate-review-footer{
+  flex:none;display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:12px 28px;border-top:1px solid #293b50;background:#142131;color:#adbed2
+}
+#duplicateReview .visual-pair-videos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:10px}
+#duplicateReview .visual-pair-videos a{display:grid;gap:8px;align-content:start;min-width:0;overflow-wrap:anywhere}
+#duplicateReview .visual-pair-videos img{width:100%;max-width:320px;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:9px;background:#0c1622}
+#duplicateReview .visual-review-pages{display:flex;align-items:center;justify-content:center;gap:12px}
+#duplicateReview progress{width:100%;accent-color:#5bdbc1}
+@media(max-width:700px){
+  dialog#duplicateReview{width:calc(100vw - 20px)!important;max-height:calc(100dvh - 20px)!important}
+  #duplicateReview :is(.duplicate-review-header,.duplicate-review-body,.duplicate-review-footer){padding:14px}
+  #duplicateReview .duplicate-review-tabs{padding-inline:10px}
+  #duplicateReview .duplicate-section-heading{align-items:flex-start;flex-wrap:wrap}
+}
+
+#duplicateReview .duplicate-empty{
+  display:grid;justify-items:center;align-content:center;gap:12px;min-height:150px;
+  border:1px dashed #344b60;border-radius:12px;background:#142333;color:#b8c9da;text-align:center
+}
+#duplicateReview .duplicate-empty span{
+  display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#173d39;color:#82e9d1;font-size:20px
+}

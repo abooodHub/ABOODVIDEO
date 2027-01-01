@@ -1,7 +1,7 @@
 {% extends 'admin_base.html' %}
 {% set page_id = 'content' %}
 {% block title %}مكتبة المحتوى{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/work-library.css?v=3"><link rel="stylesheet" href="/static/css/series-folder-import.css?v=1"><link rel="stylesheet" href="/static/css/bulk_quality_restore.css?v=1"><link rel="stylesheet" href="/static/css/drive.css?v=bulk-quality-3">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/work-library.css?v=3"><link rel="stylesheet" href="/static/css/series-folder-import.css?v=1"><link rel="stylesheet" href="/static/css/bulk_quality_restore.css?v=1"><link rel="stylesheet" href="/static/css/drive.css?v=bulk-quality-3"><link rel="stylesheet" href="/static/css/duplicate-review.css?v=2">{% endblock %}
 {% block content %}
 {% include "series_folder_dialog.html" %}
 <section id="work-library" hidden>
@@ -21,26 +21,33 @@
   </div>
   {% include "bulk_quality_restore_panel.html" %}
   <dialog id="duplicateReview" class="duplicate-review" aria-labelledby="duplicateReviewTitle">
-    <div class="duplicate-review-header">
-      <h2 id="duplicateReviewTitle">مراجعة الفيديوهات المكررة</h2>
+    <header class="duplicate-review-header">
+      <div><p class="duplicate-eyebrow">مكتبة المحتوى</p><h2 id="duplicateReviewTitle">مراجعة الفيديوهات المكررة</h2>
+        <p>راجع المطابقات قبل اتخاذ أي إجراء. لا تُحذف الملفات تلقائيًا.</p></div>
       <button type="button" class="btn btn-secondary" id="closeDuplicateReview">إغلاق</button>
+    </header>
+    <div class="duplicate-review-tabs" role="tablist" aria-label="طرق المطابقة">
+      <button type="button" role="tab" id="duplicateDigitalTab" aria-controls="duplicateDigitalPane" aria-selected="true">المطابقة الرقمية</button>
+      <button type="button" role="tab" id="duplicateVisualTab" aria-controls="duplicateVisualPane" aria-selected="false" tabindex="-1">المطابقة البصرية</button>
     </div>
-    <p>يعرض الفحص الملفات المتطابقة بالبصمة الرقمية. اختلاف الترميز قد يمنع المطابقة. لا تُحذف الملفات تلقائيًا.</p>
-      <section class="duplicate-review-group" aria-labelledby="visualReviewTitle">
-        <h3 id="visualReviewTitle">المطابقة البصرية</h3>
-        <p>يفحص أحدث 30 فيديو مصرحًا بها بحثًا عن تشابه بصري. قد يستغرق الفحص وقتًا، وتحتاج النتائج مراجعة بشرية.</p>
-        <p>يفحص الفحص المكتبة المتاحة كاملة على دفعات، ويحفظ البصمات لإعادة استخدامها. راجع النتائج يدويًا.</p>
-        <button type="button" class="btn btn-secondary" id="startVisualReview">بدء الفحص البصري</button>
-        <div id="visualReviewResults" role="status" aria-live="polite"></div>
-        <link rel="stylesheet" href="/static/css/visual_review.css?v=1">
+    <div class="duplicate-review-body">
+      <section id="duplicateDigitalPane" role="tabpanel" aria-labelledby="duplicateDigitalTab">
+        <div class="duplicate-section-heading"><div><h3>المطابقة الرقمية</h3>
+          <p>تعرض الملفات المتطابقة بالبصمة الرقمية المسجلة. اختلاف الترميز قد يمنع المطابقة.</p></div></div>
+        <div id="duplicateReviewResults" aria-live="polite"></div>
       </section>
-      <h3>المطابقة الرقمية</h3>
-    <div id="duplicateReviewResults" aria-live="polite"></div>
-    <div class="duplicate-review-footer">
-      <button type="button" class="btn btn-secondary" id="duplicatePrev">السابق</button>
-      <span id="duplicatePage"></span>
-      <button type="button" class="btn btn-secondary" id="duplicateNext">التالي</button>
+      <section id="duplicateVisualPane" role="tabpanel" aria-labelledby="duplicateVisualTab" hidden>
+        <div class="duplicate-section-heading"><div><h3>المطابقة البصرية</h3>
+          <p>يفحص المكتبة المتاحة على دفعات ويقارن عينات الصورة. النتائج مرشحة للمراجعة اليدوية.</p></div>
+          <button type="button" class="btn btn-primary" id="startVisualReview">بدء الفحص البصري</button></div>
+        <div id="visualReviewResults" role="status" aria-live="polite"></div>
+      </section>
     </div>
+    <footer class="duplicate-review-footer">
+      <button type="button" class="btn btn-secondary" id="duplicatePrev">السابق</button>
+      <span id="duplicatePage" aria-live="polite"></span>
+      <button type="button" class="btn btn-secondary" id="duplicateNext">التالي</button>
+    </footer>
   </dialog>
             <!-- DRIVE CONTENT: Full-width explorer -->
             <div class="drive-content">
@@ -716,5 +723,5 @@
     <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="false"></div>
 
 {% endblock %}
-{% block extra_js %}<script src="/static/js/work-library.js?v=4"></script><script src="/static/js/bulk_quality_restore.js?v=3" defer></script><script src="/static/js/series-folder-import.js?v=3"></script><script src="/static/js/drive.js?v=folder4"></script><script src="/static/js/duplicate_review.js?v=visual-full-1"></script><script src="/static/js/bulk_quality.js?v=2"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/work-library.js?v=4"></script><script src="/static/js/bulk_quality_restore.js?v=3" defer></script><script src="/static/js/series-folder-import.js?v=3"></script><script src="/static/js/drive.js?v=folder4"></script><script src="/static/js/duplicate_review.js?v=desktop-review-3"></script><script src="/static/js/bulk_quality.js?v=2"></script>{% endblock %}
 

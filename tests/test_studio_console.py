@@ -70,6 +70,23 @@ def test_console_responsive(portal, width):
             assert response and response.ok, route
             expect(page.locator("#adminSidebar")).to_have_count(1)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), route
+            if route == "/admin/videos":
+                page.route("**/api/v1/drive/duplicates?*", lambda r: r.fulfill(json={"items":[],"total":0,"unindexed":0}))
+                page.route("**/api/v1/drive/visual-review*", lambda r: r.fulfill(json={"status":"idle"}))
+                page.locator("#openDuplicateReview").click()
+                dialog = page.locator("#duplicateReview")
+                expect(dialog).to_be_visible()
+                box = dialog.bounding_box()
+                assert box and abs(box["x"] + box["width"]/2 - width/2) < 3
+                assert abs(box["y"] + box["height"]/2 - 860/2) < 3
+                page.locator("#duplicateVisualTab").click()
+                expect(page.locator("#duplicateVisualPane")).to_be_visible()
+                expect(page.locator(".duplicate-review-footer")).to_be_hidden()
+                page.locator("#duplicateVisualTab").press("Home")
+                expect(page.locator("#duplicateDigitalPane")).to_be_visible()
+                page.screenshot(path=str(shots / f"duplicate-{width}.png"))
+                page.keyboard.press("Escape")
+                expect(dialog).to_be_hidden()
             if route == "/admin/settings":
                 items = page.locator("#tab-overview .sd-item:visible")
                 expect(items.first).to_be_visible()
