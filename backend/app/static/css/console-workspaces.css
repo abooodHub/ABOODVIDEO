@@ -72,3 +72,60 @@ body.abv-interface .page-content :is(.platform-heading,.analytics-header,.overvi
  body.abv-interface .page-content :is(.hero-actions,.analytics-actions,.page-actions){display:flex;flex-wrap:wrap;gap:8px}
  body.abv-interface .page-content :is(.hero-actions,.analytics-actions,.page-actions) :is(button,a){max-width:100%}
 }
+
+/* Account administration */
+body.abv-interface[data-page=security] .security-panel-heading{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px
+}
+body.abv-interface[data-page=security] .security-panel-heading h2{margin:0}
+body.abv-interface[data-page=security] #security-message:empty{display:none}
+body.abv-interface[data-page=security] #security-sessions{display:grid;gap:10px}
+body.abv-interface[data-page=security] .device-record{
+ display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;
+ padding:14px 16px;border:1px solid var(--sc-line);border-radius:12px;background:#101b28
+}
+body.abv-interface[data-page=security] .device-record.is-current{border-color:#35776e;background:#122b30}
+body.abv-interface[data-page=security] .device-record details{flex:1 1 180px;min-width:0}
+body.abv-interface[data-page=security] .device-record summary{font-weight:700;cursor:pointer}
+body.abv-interface[data-page=security] .device-record small{color:var(--sc-muted);overflow-wrap:anywhere}
+body.abv-interface[data-page=security] .device-record>small{flex:1 1 170px}
+body.abv-interface[data-page=security] .platform-panel form:not([hidden]){
+ display:grid;gap:12px;max-width:460px;margin-block:16px
+}
+body.abv-interface[data-page=security] .platform-panel form[hidden]{display:none!important}
+body.abv-interface[data-page=security] .platform-panel form label{display:grid;gap:6px}
+body.abv-interface[data-page=security] .platform-panel form button{justify-self:start}
+body.abv-interface[data-page=users] .platform-inline-action{
+ display:flex;align-items:center;flex-wrap:wrap;gap:6px
+}
+body.abv-interface[data-page=users] .platform-toolbar{
+ display:grid;grid-template-columns:auto minmax(160px,1fr) auto auto;gap:12px;align-items:center
+}
+body.abv-interface[data-page=users] #users-status{margin:0}
+body.abv-interface[data-page=audit] .audit-results .platform-table th{
+ position:sticky;top:0;z-index:1
+}
+@media(max-width:850px){
+ body.abv-interface[data-page=users] .platform-toolbar{grid-template-columns:minmax(0,1fr) auto}
+ body.abv-interface[data-page=users] .platform-toolbar label,
+ body.abv-interface[data-page=users] #users-search{grid-column:1/-1;min-width:0;width:100%}
+ body.abv-interface:is([data-page=users],[data-page=audit]) .platform-table-wrap{overflow:visible;background:transparent;border:0}
+ body.abv-interface:is([data-page=users],[data-page=audit]) .platform-table{
+  display:block;min-width:0;width:100%;border:0
+ }
+ body.abv-interface:is([data-page=users],[data-page=audit]) .platform-table thead{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
+ }
+ body.abv-interface:is([data-page=users],[data-page=audit]) .platform-table tbody{display:grid;gap:10px}
+ body.abv-interface:is([data-page=users],[data-page=audit]) .platform-table tbody tr{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+  background:var(--sc-surface);border:1px solid var(--sc-line);border-radius:12px;padding:14px
+ }
+ body.abv-interface:is([data-page=users],[data-page=audit]) .platform-table tbody td{
+  display:block;min-width:0;overflow-wrap:anywhere;border:0!important;padding:0!important
+ }
+ body.abv-interface:is([data-page=users],[data-page=audit]) .platform-table tbody td::before{
+  content:attr(data-label);display:block;color:var(--sc-muted);font-size:12px;margin-bottom:4px
+ }
+ body.abv-interface:is([data-page=users],[data-page=audit]) .platform-table tbody td:last-child{grid-column:1/-1}
+}

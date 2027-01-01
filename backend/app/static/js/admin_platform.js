@@ -78,9 +78,13 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
               option.selected = user.role === value; select.append(option);
             }
             const save = document.createElement('button'); save.type = 'button'; save.className = 'btn btn-secondary'; save.textContent = window.AVi18n.t('حفظ الرتبة');
+            save.disabled = true;
+            select.addEventListener('change', () => { save.disabled = select.value === user.role; });
             save.addEventListener('click', async () => {
+              save.disabled = true;
+              select.disabled = true;
               try { await api(`/api/v1/admin/users/${encodeURIComponent(user.id)}/role`, { method: 'PATCH', body: JSON.stringify({ role: select.value }) }); await loadUsers(); }
-              catch (error) { status(stat, window.AVi18n.t(error.message), true); }
+              catch (error) { status(stat, window.AVi18n.t(error.message), true); select.disabled = false; save.disabled = select.value === user.role; }
             });
             const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'btn btn-secondary'; toggle.textContent = user.active ? window.AVi18n.t('تعطيل') : window.AVi18n.t('تفعيل');
             toggle.addEventListener('click', async () => {
@@ -93,6 +97,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
           }
           actions.append(rowActions); tr.append(actions);
         }
+        const headings = [...body.closest('table').querySelectorAll('thead th')];
+        [...tr.cells].forEach((td, index) => { td.dataset.label = headings[index]?.textContent.trim() || ''; });
         body.append(tr);
       }
       const end = Math.min(state.userOffset + data.items.length, data.total);
@@ -210,6 +216,8 @@ window.AVi18n ||= {t: value => value, tpl: (parts, ...values) => parts.reduce((o
           });
           more.append(restore);
         }
+        const headings = [...target.closest('table').querySelectorAll('thead th')];
+        [...tr.cells].forEach((td, index) => { td.dataset.label = headings[index]?.textContent.trim() || ''; });
         target.append(tr);
       }
       const end = Math.min(state.auditOffset + data.items.length, data.total);

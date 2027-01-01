@@ -75,7 +75,7 @@
     if (!rows.length) container.textContent = tr('لا توجد جلسات مسجلة.');
     rows.forEach(row => {
       const item = document.createElement('div');
-      item.className = 'device-record';
+      item.className = 'device-record' + (row.current ? ' is-current' : '');
       const agent = row.device || '';
       const browser = /Edg/.test(agent) ? 'Edge' : /Firefox/.test(agent) ? 'Firefox' :
         /Chrome/.test(agent) ? 'Chrome' : /Safari/.test(agent) ? 'Safari' : '';
@@ -138,6 +138,14 @@
   // Each section must report its own loading failure, including when the
   // account-factor section is currently hidden.
   status().catch(err => { byId('factor-status').textContent = err.message; });
+  byId('security-refresh').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    message.textContent = '';
+    try { await sessions(); }
+    catch (err) { message.textContent = err.message; }
+    finally { button.disabled = false; }
+  });
   sessions().catch(err => { byId('security-sessions').textContent = err.message; });
   protection().catch(err => {
     byId('security-activity').textContent = err.message;

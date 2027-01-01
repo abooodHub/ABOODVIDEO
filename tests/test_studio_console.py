@@ -86,6 +86,17 @@ def test_console_responsive(portal, width):
                     expect(toggle).to_have_attribute("aria-expanded", "false")
                     toggle.click()
                     expect(page.locator("#adminSidebar")).to_be_visible()
+            if route == "/admin/security":
+                with page.expect_response(lambda r: r.url.endswith("/auth/security/sessions") and r.request.method == "GET") as refreshed:
+                    page.locator("#security-refresh").click()
+                assert refreshed.value.ok
+                expect(page.locator("#security-refresh")).to_be_enabled()
+            if route in ["/admin/users", "/admin/audit"]:
+                rows = page.locator("#users-rows tr" if route.endswith("users") else "#audit-rows tr")
+                expect(rows.first).to_be_visible()
+                assert rows.first.locator("td").first.get_attribute("data-label")
+                if width < 850:
+                    assert rows.first.evaluate("row => getComputedStyle(row).display") == "grid"
             if route in ["/admin/storage", "/admin/shares", "/admin/upload", "/admin/settings"]:
                 page.screenshot(path=str(shots / (route.rsplit("/",1)[1] + f"-{width}.png")), full_page=True)
         page.add_init_script("""(() => {
