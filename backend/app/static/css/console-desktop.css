@@ -1,0 +1,72 @@
+/* Shared desktop surfaces and navigation */
+html body.abv-interface,html body.login-body {
+ --sc-bg:#090f19; --sc-side:#0e1724; --sc-surface:#121e2e; --sc-raised:#1b2b40;
+ --sc-line:#28394e; --sc-text:#f2f6fc; --sc-muted:#aec0d5; --sc-radius:14px;
+ --sc-shadow:0 4px 14px #03081324; --sc-ink:#042620;
+ background:radial-gradient(ellipse at 85% 0%,#13344288,transparent 46rem),var(--sc-bg)!important;
+ font-variant-numeric:tabular-nums;
+}
+html body.abv-interface #adminSidebar {
+ background:linear-gradient(180deg,#101d2c,#0c1420 70%)!important;
+ border-inline-end:1px solid var(--sc-line)!important;box-shadow:none!important;
+}
+html body.abv-interface #adminSidebar .console-brand-row{border-bottom:1px solid var(--sc-line);padding-inline:18px!important}
+html body.abv-interface #adminSidebar .console-nav :is(summary,.nav-item){
+ min-height:42px;padding-inline:13px!important;border-radius:9px!important;font-size:14px!important;
+}
+html body.abv-interface #adminSidebar .console-nav .nav-item.is-active {
+ background:linear-gradient(100deg,#15303b,#1a4247)!important;color:#91ffeb!important;
+ box-shadow:inset -3px 0 #4cddc9!important;border-color:transparent!important
+}
+html body.abv-interface .console-topbar{background:#0d1622f7!important;border-bottom:1px solid var(--sc-line)!important;box-shadow:0 3px 14px #0001!important}
+html body.abv-interface .console-topbar .console-search-launch{background:#152235!important;border:1px solid #304258!important;border-radius:10px!important}
+#desktopRail{display:none}
+@media(min-width:1200px){
+ #desktopRail{display:inline-grid;place-items:center;background:transparent;border:1px solid var(--sc-line);border-radius:8px;color:var(--sc-muted);width:33px;height:33px;cursor:pointer;flex:none}
+ #desktopRail:hover{background:var(--sc-raised);color:var(--sc-text)}
+ html body.abv-interface.rail-hidden #adminSidebar{display:none!important}
+ html body.abv-interface.rail-hidden .main-content{margin-inline:0!important}
+ html body.abv-interface .main-content .page-content:not(.upload-embed-content){max-width:1840px!important;padding:26px clamp(24px,2.1vw,42px) 54px!important}
+ html body.abv-interface .console-page-context .console-context-root,html body.abv-interface .console-page-context .console-context-divider{display:none!important}
+ html body.abv-interface .page-content .system-nav{display:none!important}
+ html body.abv-interface.rail-hidden .page-content .system-nav{display:block!important}
+ html body.abv-interface .page-content :is(.page-header,.analytics-header,.platform-heading,.library-page-heading,.overview-title,.studio-page-heading){
+ padding:0 0 4px!important;margin:0 0 20px!important;border:0!important}
+ html body.abv-interface .page-content h1{font-size:27px!important;line-height:1.5}
+ html body.abv-interface .page-content .studio-home .brief {
+ background:linear-gradient(110deg,#142239,#112833)!important;gap:0!important;border:1px solid #2b4356!important;border-radius:16px!important;
+ }
+ html body.abv-interface[data-page=dashboard] .studio-home .brief a.brief-item{
+ background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;min-height:104px;padding:16px 24px!important}
+ html body.abv-interface[data-page=dashboard] .studio-home .brief a.brief-item+a.brief-item{border-inline-start:1px solid #304456!important}
+ html body.abv-interface[data-page=dashboard] .studio-home .brief a.brief-item:hover{background:#ffffff06!important}
+ html body.abv-interface[data-page=dashboard] .studio-home .brief a[href*=processing] svg{background:#252e50!important;stroke:#a9b9ff!important}
+ html body.abv-interface[data-page=dashboard] .studio-home .brief a[href*=storage] svg{background:#39312a!important;stroke:#ffca80!important}
+ html body.abv-interface .studio-home .brief .brief-value{font-size:28px!important;letter-spacing:0}
+ html body.abv-interface .studio-home .brief .brief-label{font-size:14px;color:#d7e4ef}
+}
+html body.abv-interface .page-content :is(.data-table,.platform-table,.drive-table,table) th{
+ background:#19293e!important;color:#c2d3e8!important;font-size:13px!important;text-align:start;padding-block:13px!important}
+html body.abv-interface .page-content table tbody td{font-size:13.5px;border-color:#27374b!important;vertical-align:middle}
+html body.abv-interface .page-content table tbody tr:hover td{background:#48799720!important}
+html body.abv-interface .page-content table tbody tr:has(input[type=checkbox]:checked) td{background:#198f861f!important}
+html body.abv-interface .page-content :is(.input,select,textarea,input[type=text],input[type=search]){background:#0c1624!important;border-color:#354861!important;border-radius:9px!important}
+html body.abv-interface :is(.btn-primary,.console-upload-button):not(:disabled){box-shadow:0 3px 9px #0002!important;border-radius:9px!important;font-weight:700}
+html body.abv-interface :is(.btn,.nav-item,.console-upload-button,summary):hover:not(:disabled){filter:brightness(1.13)}
+html body.abv-interface :is(a,button,summary,input,select,textarea):focus-visible{outline:2px solid #69ead7!important;outline-offset:3px}
+html body.abv-interface dialog::backdrop{background:#040914b8;backdrop-filter:blur(4px)}
+html body.login-body .login-card{background:#101d2eee!important;border:1px solid #31475b!important;border-radius:20px!important;box-shadow:0 24px 70px #0005!important}
+@media(prefers-reduced-motion:no-preference){
+ body.abv-interface :is(.nav-item,.btn,.console-upload-button,summary,td){transition:background-color .16s,border-color .16s,filter .16s}
+ body.abv-interface dialog[open]{animation:console-open .16s ease-out}
+ @keyframes console-open{from{opacity:.2;translate:0 5px}to{opacity:1;translate:0}}
+}
+@media(max-width:1199px){
+ html body.abv-interface[data-page=settings] #tab-overview .sd-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:12px!important}
+ html body.abv-interface[data-page=settings] #tab-overview .sd-grid .sd-group:not([hidden]):has(.sd-item:not([hidden])),
+ html body.abv-interface[data-page=settings] #tab-overview .sd-group .sd-items{display:block!important;min-width:0!important;width:100%!important;grid-column:auto!important;grid-row:auto!important}
+ html body.abv-interface[data-page=settings] #tab-overview .sd-group>header{display:none!important}
+ html body.abv-interface[data-page=settings] #tab-overview .sd-group .sd-item:not([hidden]){display:flex!important;width:100%!important;align-items:center;min-width:0!important;gap:12px!important;padding:15px!important}
+ html body.abv-interface[data-page=settings] #tab-overview .sd-item .sd-copy{flex:1;min-width:0;white-space:normal}
+ html body.abv-interface[data-page=settings] #tab-overview .sd-search{width:100%!important;max-width:none!important}
+}

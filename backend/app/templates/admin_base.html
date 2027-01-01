@@ -33,6 +33,8 @@
 <link rel="stylesheet" href="/static/css/console-layout.css?v=1">
 <link rel="stylesheet" href="/static/css/console-workflows.css?v=1">
 <link rel="stylesheet" href="/static/css/system-management.css?v=2">
+<link rel="stylesheet" href="/static/css/console-desktop.css?v=1">
+<link rel="stylesheet" href="/static/css/console-workspaces.css?v=1">
 </head>
 <body class="abv-interface{% if embed_mode|default(false) %} upload-embed-mode{% endif %}" data-page="{{ page_id | default('') }}" data-server-transcoding="{{ 'true' if server_transcoding_enabled|default(true) else 'false' }}" data-csrf-cookie-name="{{ csrf_cookie_name|default('aboodvideo_csrf') }}">
     {% if not embed_mode|default(false) %}
@@ -53,6 +55,9 @@
         <header class="console-topbar" aria-label="شريط الأدوات">
             <button type="button" id="sidebarToggleBtn" class="console-icon-button console-menu-toggle" aria-label="فتح القائمة" aria-controls="adminSidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
             <div class="console-page-context">
+              <button type="button" id="desktopRail" aria-controls="adminSidebar" aria-expanded="true" aria-label="القائمة الرئيسية" title="القائمة الرئيسية">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
+              </button>
               <a class="console-context-root" href="/admin">لوحة الإدارة</a><span class="console-context-divider" aria-hidden="true">/</span>
               <strong>{{ page_title|default('إدارة المنصة') }}</strong>
             </div>
@@ -112,7 +117,6 @@
     {% block extra_js %}{% endblock %}
 <script src="/static/js/atelier-motion.js?v=m6-admin-platform-20261016-fix2-i18n-110" defer></script>
 <script src="/static/js/v3-workspace.js?v=2" defer></script>
+<script src="/static/js/desktop-rail.js?v=1"></script>
 </body>
 </html>
-
-

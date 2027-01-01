@@ -70,6 +70,22 @@ def test_console_responsive(portal, width):
             assert response and response.ok, route
             expect(page.locator("#adminSidebar")).to_have_count(1)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), route
+            if route == "/admin/settings":
+                items = page.locator("#tab-overview .sd-item:visible")
+                expect(items.first).to_be_visible()
+                assert items.evaluate_all("""items => items.every(item => {
+                    const box = item.getBoundingClientRect();
+                    const group = item.closest('.sd-group').getBoundingClientRect();
+                    return box.left >= group.left - 1 && box.right <= group.right + 1;
+                })""")
+                if width >= 1200:
+                    toggle = page.locator("#desktopRail")
+                    toggle.click()
+                    expect(page.locator("#adminSidebar")).to_be_hidden()
+                    page.reload()
+                    expect(toggle).to_have_attribute("aria-expanded", "false")
+                    toggle.click()
+                    expect(page.locator("#adminSidebar")).to_be_visible()
             if route in ["/admin/storage", "/admin/shares", "/admin/upload", "/admin/settings"]:
                 page.screenshot(path=str(shots / (route.rsplit("/",1)[1] + f"-{width}.png")), full_page=True)
         page.add_init_script("""(() => {
