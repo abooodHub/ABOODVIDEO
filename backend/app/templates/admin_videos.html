@@ -83,6 +83,7 @@
             <section class="library-main">
                 <div class="library-toolbar-container">
                     <!-- Tier 1: Primary Toolbar -->
+                    <div class="library-page-selection"><label><input id="select-page-videos" type="checkbox" aria-label="تحديد كل الفيديوهات المعروضة"> تحديد كل الفيديوهات المعروضة</label></div>
                     <div class="filter-bar" role="search">
                         <div class="search-input-wrap">
                             <span class="search-icon" aria-hidden="true">
@@ -524,4 +525,4 @@
     <div id="actions-menu" class="actions-menu" role="menu" aria-hidden="true"></div>
 {% endblock %}
 
-{% block extra_js %}<script src="/static/js/admin_videos.js?v=github-readiness-20261019-i18n-110"></script><script src="/static/js/bulk_quality_restore.js?v=3" defer></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/admin_videos.js?v=library-selection-4"></script><script src="/static/js/bulk_quality_restore.js?v=3" defer></script>{% endblock %}

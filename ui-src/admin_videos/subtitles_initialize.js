@@ -44,6 +44,11 @@ initFromUrl();
         updateBulkBar();
     });
 
+    document.getElementById('select-page-videos').addEventListener('change', event => {
+        const header = document.getElementById('select-all-videos');
+        header.checked = event.target.checked;
+        header.dispatchEvent(new Event('change'));
+    });
     document.getElementById('select-all-videos').addEventListener('change', event => {
         currentVideos.forEach(video => event.target.checked ? selectedVideoIds.add(video.id) : selectedVideoIds.delete(video.id));
         updateBulkBar();

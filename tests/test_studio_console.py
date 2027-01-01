@@ -86,6 +86,29 @@ def test_console_responsive(portal, width):
                     expect(toggle).to_have_attribute("aria-expanded", "false")
                     toggle.click()
                     expect(page.locator("#adminSidebar")).to_be_visible()
+            if route == "/admin/quality":
+                calls = []
+                def health_response(route):
+                    calls.append(route.request.url)
+                    if len(calls) == 1:
+                        route.fulfill(status=503, json={"detail":"unavailable"})
+                    elif len(calls) == 2:
+                        route.fulfill(json={"videos":1,"counts":{"ok":0,"missing":1,"invalid":0,"unknown":0},
+                            "issues":[{"video_id":"test","title":"Test","status":"missing","reason":"segment_missing"}],"next":"cursor"})
+                    else:
+                        route.fulfill(json={"videos":1,"counts":{"ok":1,"missing":0,"invalid":0,"unknown":0},"issues":[],"next":None})
+                page.route("**/quality-review/integrity?*", health_response)
+                page.locator("#health-start").click()
+                expect(page.locator("#health-start")).to_be_enabled()
+                page.locator("#health-start").click()
+                expect(page.locator("#health-issues li")).to_have_count(1)
+                expect(page.locator("#health-start")).to_be_disabled()
+                assert "after=cursor" in calls[-1]
+                page.locator("#health-filter").select_option("invalid")
+                expect(page.locator("#health-issues li")).to_have_count(0)
+                page.locator("#health-reset").click()
+                expect(page.locator("#health-start")).to_be_enabled()
+                page.unroute("**/quality-review/integrity?*", health_response)
             if route == "/admin/security":
                 with page.expect_response(lambda r: r.url.endswith("/auth/security/sessions") and r.request.method == "GET") as refreshed:
                     page.locator("#security-refresh").click()

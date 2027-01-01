@@ -2,7 +2,10 @@
   const box = document.getElementById('consoleOperationalAlerts');
   if (!box) return;
   const list = document.getElementById('consoleAlertList');
-  let busy = false, storage = [], processing = null;
+  let busy = false, storage = [], processing = null, failures = 0;
+  const status = document.getElementById('consoleAlertStatus');
+  const refreshButton = document.getElementById('consoleAlertRefresh');
+  const t = value => window.AVi18n?.t(value) || value;
   async function read(url) {
     const response = await fetch(url, {cache:'no-store', credentials:'same-origin'});
     if (!response.ok) throw new Error();
@@ -25,18 +28,22 @@
     }
     const count = storage.length + (processing?.failed_count || 0);
     document.getElementById('consoleAlertCount').textContent = count;
-    box.hidden = !count;
+    box.hidden = !count && !failures;
+    status.textContent = failures ? t('تعذر تحديث بعض التنبيهات') : t('آخر تحديث') + ' · ' + new Date().toLocaleTimeString();
   }
   async function refresh() {
     if (busy || document.hidden) return;
-    busy = true;
+    busy = true; refreshButton.disabled = true;
     const [a, b] = await Promise.allSettled([
       read('/api/v1/admin/storage/operational-alerts'), read('/api/v1/admin/console-activity')
     ]);
     if (a.status === 'fulfilled') storage = a.value.alerts || [];
     if (b.status === 'fulfilled') processing = b.value;
-    render(); busy = false;
+    failures = Number(a.status === 'rejected') + Number(b.status === 'rejected');
+    render(); busy = false; refreshButton.disabled = false;
   }
+  refreshButton.addEventListener('click', refresh);
+  box.addEventListener('toggle', () => { if (box.open) refresh(); });
   refresh(); setInterval(refresh, 300000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 })();

@@ -58,7 +58,7 @@ function renderJobRow(job) {
                         <span class="font-mono text-number dir-ltr">${boundedProgress}٪</span>
                         <span class="text-xs text-secondary font-mono">${esc(renditionLabel)}</span>
                     </div>
-                    <div class="job-progress-bar">
+                    <div class="job-progress-bar" role="progressbar" aria-label="${window.AVi18n.t('التقدم')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${boundedProgress}">
                         <svg class="job-progress-svg" viewBox="0 0 100 6" preserveAspectRatio="none"><rect x="0" y="0" width="${boundedProgress}" height="6" rx="3"></rect></svg>
                     </div>
                 </div>`;

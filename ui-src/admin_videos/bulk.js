@@ -1,6 +1,14 @@
 function updateBulkBar() {
     document.getElementById('bulk-bar').classList.toggle('hidden', selectedVideoIds.size === 0);
     document.getElementById('selected-count').textContent = window.AVi18n.tpl`${selectedVideoIds.size} فيديو محدد`;
+    const count = currentVideos.filter(video => selectedVideoIds.has(video.id)).length;
+    for (const id of ['select-all-videos', 'select-page-videos']) {
+        const input = document.getElementById(id);
+        if (!input) continue;
+        input.checked = currentVideos.length > 0 && count === currentVideos.length;
+        input.indeterminate = count > 0 && count < currentVideos.length;
+        input.disabled = !currentVideos.length;
+    }
     document.querySelectorAll('.video-select').forEach(input => { input.checked = selectedVideoIds.has(input.dataset.id); });
 }
 

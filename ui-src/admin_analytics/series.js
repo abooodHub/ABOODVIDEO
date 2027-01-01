@@ -26,6 +26,12 @@ async function loadSeriesAnalytics() {
                     td.textContent = value;
                     tr.append(td);
                 }
+                if (item.name) {
+                    const link = document.createElement('a');
+                    link.href = '/admin/series/detail?s=' + encodeURIComponent(item.name);
+                    link.textContent = item.name;
+                    tr.firstElementChild.replaceChildren(link);
+                }
                 const expand = document.createElement('button');
                 expand.type = 'button'; expand.className = 'btn btn-secondary'; expand.textContent = 'الحلقات';
                 expand.setAttribute('aria-expanded', 'false');

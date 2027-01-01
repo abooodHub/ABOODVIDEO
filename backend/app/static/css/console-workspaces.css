@@ -129,3 +129,16 @@ body.abv-interface[data-page=audit] .audit-results .platform-table th{
  }
  body.abv-interface:is([data-page=users],[data-page=audit]) .platform-table tbody td:last-child{grid-column:1/-1}
 }
+
+/* Library selection and video health */
+.library-page-selection{display:flex;align-items:center;gap:8px;padding:8px 4px;color:var(--sc-muted)}
+.library-page-selection label,.health-actions label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.health-workspace{margin-block:18px;scroll-margin-top:90px}
+.health-workspace>header,.health-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.health-actions{justify-content:flex-start;margin-block:14px}
+.health-workspace #health-status{color:var(--sc-muted);line-height:1.7}
+.health-issues{display:grid;gap:8px;padding:0;list-style:none;margin-block:14px}
+.health-issues li{display:grid;gap:5px;padding:12px 14px;border:1px solid var(--sc-line);border-radius:10px;background:var(--sc-surface)}
+.health-issues a,.analytics-panel-card td a{color:#80e9d2}
+.health-issues small{color:var(--sc-muted);overflow-wrap:anywhere}
+@media(max-width:600px){.health-workspace>header{align-items:flex-start;flex-direction:column}}

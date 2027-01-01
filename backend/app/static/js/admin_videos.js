@@ -550,6 +550,14 @@ function applyTreeFilter({ category = '', series_name = '', season_number = '' }
 function updateBulkBar() {
     document.getElementById('bulk-bar').classList.toggle('hidden', selectedVideoIds.size === 0);
     document.getElementById('selected-count').textContent = window.AVi18n.tpl`${selectedVideoIds.size} فيديو محدد`;
+    const count = currentVideos.filter(video => selectedVideoIds.has(video.id)).length;
+    for (const id of ['select-all-videos', 'select-page-videos']) {
+        const input = document.getElementById(id);
+        if (!input) continue;
+        input.checked = currentVideos.length > 0 && count === currentVideos.length;
+        input.indeterminate = count > 0 && count < currentVideos.length;
+        input.disabled = !currentVideos.length;
+    }
     document.querySelectorAll('.video-select').forEach(input => { input.checked = selectedVideoIds.has(input.dataset.id); });
 }
 
@@ -908,6 +916,11 @@ document.addEventListener('DOMContentLoaded', () => {
         updateBulkBar();
     });
 
+    document.getElementById('select-page-videos').addEventListener('change', event => {
+        const header = document.getElementById('select-all-videos');
+        header.checked = event.target.checked;
+        header.dispatchEvent(new Event('change'));
+    });
     document.getElementById('select-all-videos').addEventListener('change', event => {
         currentVideos.forEach(video => event.target.checked ? selectedVideoIds.add(video.id) : selectedVideoIds.delete(video.id));
         updateBulkBar();
