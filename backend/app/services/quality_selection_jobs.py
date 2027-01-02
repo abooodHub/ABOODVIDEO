@@ -81,7 +81,6 @@ async def _run(payload, owner, state):
         request = QualitySelectionPayload.model_validate(payload.model_dump(exclude={"job_id"}))
         async with AsyncSessionLocal() as db:
             result = await delete_selected_qualities(request, Response(), db, SimpleNamespace(id=owner))
-        await save("completed", result=result)
     except HTTPException as exc:
         try:
             await save("failed", error_code=exc.status_code)
@@ -93,6 +92,18 @@ async def _run(payload, owner, state):
             await save("failed", error_code=500)
         except RedisError:
             log.exception("Could not record quality job failure")
+    else:
+        # The operation may already have committed. Never report it as failed
+        # merely because recording its result temporarily failed.
+        for attempt in range(3):
+            try:
+                await save("completed", result=result)
+                break
+            except RedisError:
+                if attempt < 2:
+                    await asyncio.sleep(1)
+                else:
+                    log.exception("Could not record completed quality job: %s", payload.job_id)
     finally:
         try:
             await redis.eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",

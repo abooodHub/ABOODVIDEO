@@ -54,7 +54,11 @@
         await sleep(1000 * (attempt + 1));
         continue; // Same job ID makes retries idempotent.
       }
-      if (!response.ok) throw new Error(errorFor(response.status));
+      if (!response.ok) {
+        const error = new Error(errorFor(response.status));
+        error.terminal = response.status >= 400 && response.status < 500;
+        throw error;
+      }
       return response.json();
     }
   }
@@ -74,7 +78,11 @@
       failures = 0;
       const job = await response.json();
       if (job.status === 'completed') return job.result;
-      if (job.status === 'failed') throw new Error(errorFor(job.error_code));
+      if (job.status === 'failed') {
+        const error = new Error(errorFor(job.error_code));
+        error.terminal = true;
+        throw error;
+      }
       if (job.status === 'unknown') throw new Error(errorFor(0));
     }
   }
@@ -152,7 +160,8 @@
       finish(await waitJob(id));
     } catch (e) {
       digest = '';
-      result.textContent = e.message + ' رقم العملية محفوظ في هذه الجلسة.';
+      if (e.terminal) sessionStorage.removeItem(pendingKey);
+      result.textContent = e.message + (e.terminal ? '' : ' رقم العملية محفوظ في هذه الجلسة.');
     } finally { busy = false; sync(); }
   });
   // Recover the status after a refresh without submitting another deletion.
@@ -162,6 +171,7 @@
     dialog.showModal(); sync();
     result.textContent = 'جارٍ التحقق من حالة عملية الحذف السابقة…';
     waitJob(pending).then(finish).catch(e => {
+      if (e.terminal) sessionStorage.removeItem(pendingKey);
       result.textContent = e.message + ' تحقق من حالة الملفات قبل بدء عملية جديدة.';
     }).finally(() => { busy = false; sync(); });
   }
