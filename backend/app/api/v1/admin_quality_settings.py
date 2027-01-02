@@ -482,6 +482,9 @@ class QualitySelectionPayload(SeriesDeletePayload):
     items: list[QualitySelectionItem] = Field(min_length=1, max_length=500)
     preview_digest: str | None = Field(default=None, min_length=64, max_length=64)
 
+class QualitySelectionJobPayload(QualitySelectionPayload):
+    job_id: UUID
+
 @router.post("/selection/delete")
 async def delete_selected_qualities(payload: QualitySelectionPayload, response: Response,
                                     db: AsyncSession = Depends(get_db), actor=Depends(require_owner_or_admin)):
@@ -508,4 +511,24 @@ async def delete_selected_qualities(payload: QualitySelectionPayload, response: 
         raise HTTPException(409, "Selection changed. Preview again.")
     removed, pending = await remove_plan(db, plan, actor=actor)
     return {**result, "removed_bytes": removed, "pending_cleanup_count": pending}
+
+
+@router.post("/selection/jobs", status_code=202)
+async def start_quality_selection_job(payload: QualitySelectionJobPayload, response: Response,
+                                      actor=Depends(require_owner_or_admin)):
+    from app.services.quality_selection_jobs import start_job
+    response.headers["Cache-Control"] = "no-store"
+    if len(set(payload.qualities)) != len(payload.qualities):
+        raise HTTPException(422, "Duplicate quality")
+    if payload.confirm and not payload.preview_digest:
+        raise HTTPException(422, "Preview required")
+    return await start_job(payload, actor.id)
+
+
+@router.get("/selection/jobs/{job_id}")
+async def quality_selection_job_status(job_id: UUID, response: Response,
+                                       actor=Depends(require_owner_or_admin)):
+    from app.services.quality_selection_jobs import read_job
+    response.headers["Cache-Control"] = "no-store"
+    return await read_job(job_id, actor.id)
 

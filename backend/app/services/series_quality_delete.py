@@ -1,7 +1,9 @@
 """Bulk removal of isolated local quality directories."""
 import asyncio
 import logging
+import os
 import shutil
+import stat
 import uuid
 from pathlib import Path
 from sqlalchemy import select
@@ -27,10 +29,15 @@ def inspect_directory(video_id, generation, quality, playlist, fingerprint):
     if directory.resolve() != directory or not directory.is_dir() or not (directory / "index.m3u8").is_file():
         return None
     size = 0
-    for entry in directory.iterdir():
-        if entry.is_symlink() or not entry.is_file() or entry.suffix.lower() not in EXTENSIONS:
-            return None
-        size += entry.stat().st_size
+    # scandir reuses directory metadata and avoids repeated path lookups per segment.
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            if Path(entry.name).suffix.lower() not in EXTENSIONS:
+                return None
+            info = entry.stat(follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode):
+                return None
+            size += info.st_size
     return directory, size
 
 async def build_plan(db, name, qualities, lock=False, video_id=None, video_ids=None):

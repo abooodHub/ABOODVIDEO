@@ -1,6 +1,7 @@
 """ABOODVIDEO FastAPI Application Factory, Lifespan, and Middleware."""
 from pathlib import Path
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -39,7 +40,7 @@ async def lifespan(app: FastAPI):
     maintenance_task = None
     quality_task = None
     operations_task = None
-    if settings.ENVIRONMENT != "test":
+    if settings.ENVIRONMENT != "test" and os.environ.get("ABV_QUALITY_JOBS_ONLY") != "1":
         from app.services.quality_monitor import run as quality_monitor
         quality_task = asyncio.create_task(quality_monitor())
         from app.services.local_backup import maintenance
